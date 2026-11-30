@@ -66,8 +66,10 @@ function formatServerRelativeTime(value, options) {
     var days = Math.floor(hours / 24);
     if (days < 30) return days + space + '天前';
     if (opts.showMonthsYears) {
-        var months = Math.floor(days / 30);
-        if (months < 12) return months + space + '个月前';
+        if (days < 365) {
+            var months = Math.min(11, Math.floor(days / 30));
+            return months + space + '个月前';
+        }
         return Math.floor(days / 365) + space + '年前';
     }
     return opts.dateOnly ? formatServerDate(date) : formatServerDateTime(date);
