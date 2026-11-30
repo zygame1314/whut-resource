@@ -63,7 +63,7 @@ function showLoginRequired() {
     `;
     document.getElementById('login-btn').onclick = () => {
         const returnUrl = encodeURIComponent(window.location.href);
-        window.location.href = `index.html?oauth_redirect=${returnUrl}`;
+        window.location.href = `/?oauth_redirect=${returnUrl}`;
     };
 }
 

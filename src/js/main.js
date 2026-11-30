@@ -20,7 +20,8 @@ function resolveOAuthRedirect(value) {
     }
     if (target.origin !== window.location.origin) return null;
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
-    if (target.pathname !== '/authorize.html') return null;
+    const allowedPaths = ['/authorize', '/authorize/', '/authorize.html'];
+    if (!allowedPaths.includes(target.pathname)) return null;
     return target.pathname + target.search + target.hash;
 }
 
@@ -198,6 +199,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const initialSearch = urlParams.get('search') || '';
     const initialPage = parseInt(urlParams.get('page') || '1');
     window.history.replaceState({ prefix: initialPrefix, searchTerm: initialSearch, page: initialPage }, '', window.location.href);
+    const pendingOAuthRedirect = resolveOAuthRedirect(urlParams.get('oauth_redirect'));
+    if (pendingOAuthRedirect && !localStorage.getItem('authToken')) {
+        if (!document.querySelector('.auth-modal') && typeof showAuthModal === 'function') {
+            showAuthModal('login');
+        }
+    }
     createParticleBackground();
     if (fileListElement) {
         fileListElement.innerHTML = `
