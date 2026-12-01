@@ -362,8 +362,14 @@ function showForgotPasswordModal(prefillEmail = '') {
                     });
                 };
             } else {
-                showNotification(data.error, 'error');
-                if (resetPowCtrl) resetPowCtrl.reset();
+                if (data.envMissing && data.envMissing.length && resetPowCtrl) {
+                    resetPowCtrl.reset();
+                    resetPowCtrl.setEnvFallback(true);
+                    showNotification(`${data.error}。已切换为加强人机验证，请重新点击验证`, 'error', 6000);
+                } else {
+                    showNotification(data.error, 'error');
+                    if (resetPowCtrl) resetPowCtrl.reset();
+                }
                 getCodeBtn.disabled = false;
                 getCodeBtn.innerHTML = '获取验证码';
             }
@@ -715,8 +721,14 @@ function showChangeEmailModal() {
                     });
                 };
             } else {
-                showNotification(data.error, 'error');
-                if (changeEmailPowCtrl) changeEmailPowCtrl.reset();
+                if (data.envMissing && data.envMissing.length && changeEmailPowCtrl) {
+                    changeEmailPowCtrl.reset();
+                    changeEmailPowCtrl.setEnvFallback(true);
+                    showNotification(`${data.error}。已切换为加强人机验证，请重新点击验证`, 'error', 6000);
+                } else {
+                    showNotification(data.error, 'error');
+                    if (changeEmailPowCtrl) changeEmailPowCtrl.reset();
+                }
                 getCodeBtn.disabled = false;
                 getCodeBtn.innerHTML = '获取验证码';
             }

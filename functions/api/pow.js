@@ -84,7 +84,7 @@ const ENV_FLAG_LABELS = [
   [ENV_FLAG_HARDWARE, 'hardware'],
   [ENV_FLAG_TIMING, 'timing']
 ];
-const ENV_FALLBACK_ACTIONS = ['login', 'whut-login'];
+const ENV_FALLBACK_ACTIONS = ['login', 'whut-login', 'prepare-register', 'prepare-reset', 'prepare-change-email'];
 const ENV_FALLBACK_BITS = 4;
 
 function missingEnvFlags(flagsOk, required) {

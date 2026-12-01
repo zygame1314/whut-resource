@@ -47,10 +47,15 @@ function canonicalJson(value) {
 }
 
 const ENV_FONT_CANDIDATES = [
-    'Arial', 'Times New Roman', 'Courier New', 'Georgia', 'Verdana', 'Tahoma',
-    'Trebuchet MS', 'Impact', 'Comic Sans MS', 'Segoe UI', 'Calibri', 'Cambria',
-    'Helvetica Neue', 'Roboto', 'Ubuntu', 'Noto Sans CJK SC', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'SimSun', 'SimHei', 'KaiTi', 'WenQuanYi Micro Hei'
+    'Arial', 'Helvetica', 'Helvetica Neue', 'Times New Roman', 'Times',
+    'Courier New', 'Courier', 'Georgia', 'Verdana', 'Tahoma', 'Trebuchet MS',
+    'Impact', 'Comic Sans MS', 'Segoe UI', 'Calibri', 'Cambria', 'Consolas',
+    'Roboto', 'Droid Sans', 'Droid Sans Fallback', 'Ubuntu',
+    'Liberation Sans', 'DejaVu Sans', 'WenQuanYi Micro Hei', 'WenQuanYi Zen Hei',
+    'Noto Sans', 'Noto Sans SC', 'Noto Sans CJK SC', 'Noto Serif CJK SC', 'Source Han Sans SC',
+    'PingFang SC', 'Hiragino Sans GB', 'Heiti SC', 'STHeiti', 'Songti SC', 'Menlo', 'Monaco',
+    'Microsoft YaHei', 'Microsoft JhengHei', 'SimSun', 'SimHei', 'KaiTi', 'FangSong',
+    'MiSans', 'HarmonyOS Sans', 'HarmonyOS Sans SC', 'OPPO Sans', 'Apple Color Emoji', 'Noto Color Emoji'
 ];
 
 function envProbeCanvas(nonce) {
@@ -159,34 +164,61 @@ function envProbeAudio(nonce) {
 }
 
 function envProbeFonts(nonce) {
+    const bases = ['monospace', 'sans-serif', 'serif'];
+    const sampleText = 'mmmmmmmmmmlliWHUT' + nonce.slice(0, 6) + '资源';
+    let count = 0;
     try {
-        const bases = ['monospace', 'sans-serif', 'serif'];
-        const span = document.createElement('span');
-        span.style.cssText = 'position:absolute;left:-9999px;top:-9999px;font-size:72px;white-space:nowrap;';
-        span.textContent = 'mmmmmmmmmmlliWHUT' + nonce.slice(0, 6) + '资源';
-        document.body.appendChild(span);
-        const baseline = {};
-        for (const b of bases) {
-            span.style.fontFamily = b;
-            baseline[b] = span.offsetWidth + 'x' + span.offsetHeight;
-        }
-        let count = 0;
-        for (const font of ENV_FONT_CANDIDATES) {
-            let detected = false;
+        const host = document.body || document.documentElement;
+        if (host) {
+            const span = document.createElement('span');
+            span.style.cssText = 'position:absolute;left:-9999px;top:-9999px;font-size:72px;white-space:nowrap;line-height:normal;';
+            span.textContent = sampleText;
+            host.appendChild(span);
+            const baseline = {};
             for (const b of bases) {
-                span.style.fontFamily = `'${font}',${b}`;
-                if (span.offsetWidth + 'x' + span.offsetHeight !== baseline[b]) {
-                    detected = true;
-                    break;
-                }
+                span.style.setProperty('font-family', b, 'important');
+                baseline[b] = span.offsetWidth + 'x' + span.offsetHeight;
             }
-            if (detected) count++;
+            for (const font of ENV_FONT_CANDIDATES) {
+                let detected = false;
+                for (const b of bases) {
+                    span.style.setProperty('font-family', `'${font}',${b}`, 'important');
+                    if (span.offsetWidth + 'x' + span.offsetHeight !== baseline[b]) {
+                        detected = true;
+                        break;
+                    }
+                }
+                if (detected) count++;
+            }
+            span.remove();
         }
-        span.remove();
-        return count;
     } catch (e) {
-        return 0;
     }
+    if (count > 0) return count;
+    try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+            const baseline = {};
+            for (const b of bases) {
+                ctx.font = `72px ${b}`;
+                baseline[b] = ctx.measureText(sampleText).width;
+            }
+            for (const font of ENV_FONT_CANDIDATES) {
+                let detected = false;
+                for (const b of bases) {
+                    ctx.font = `72px "${font}", ${b}`;
+                    if (Math.abs(ctx.measureText(sampleText).width - baseline[b]) > 0.01) {
+                        detected = true;
+                        break;
+                    }
+                }
+                if (detected) count++;
+            }
+        }
+    } catch (e) {
+    }
+    return count;
 }
 
 function envProbeHardware() {
@@ -379,6 +411,7 @@ async function fetchPowChallenge(hashRate, escalateBits, action, bindHash, envFa
         interval: data.interval,
         envNonce: data.envNonce || '',
         requiresBrowser: !!data.requiresBrowser,
+        envFallback: !!data.envFallback,
         expiresIn: data.expiresIn,
         penalty: normalizePowPenalty(data.penalty)
     };

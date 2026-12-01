@@ -95,7 +95,11 @@ export async function onRequestPost({ request, env }) {
       if (powChallenge && powCheckpoints) {
         const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
         if (!powResult.valid) {
-          return new Response(JSON.stringify({ success: false, error: powResult.error || 'PoW 验证失败' }), { status: 403, headers: addCorsHeaders() });
+          return new Response(JSON.stringify({
+            success: false,
+            error: powResult.error || 'PoW 验证失败',
+            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+          }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
         return new Response(JSON.stringify({ success: false, error: '请完成人机验证' }), { status: 400, headers: addCorsHeaders() });
@@ -187,7 +191,11 @@ export async function onRequestPost({ request, env }) {
       if (powChallenge && powCheckpoints) {
         const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
         if (!powResult.valid) {
-          return new Response(JSON.stringify({ success: false, error: powResult.error || 'PoW 验证失败' }), { status: 403, headers: addCorsHeaders() });
+          return new Response(JSON.stringify({
+            success: false,
+            error: powResult.error || 'PoW 验证失败',
+            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+          }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
         return new Response(JSON.stringify({ success: false, error: '请完成人机验证' }), { status: 400, headers: addCorsHeaders() });
@@ -258,7 +266,11 @@ export async function onRequestPost({ request, env }) {
       if (powChallenge && powCheckpoints) {
         const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
         if (!powResult.valid) {
-          return new Response(JSON.stringify({ success: false, error: powResult.error || 'PoW 验证失败' }), { status: 403, headers: addCorsHeaders() });
+          return new Response(JSON.stringify({
+            success: false,
+            error: powResult.error || 'PoW 验证失败',
+            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+          }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
         return new Response(JSON.stringify({ success: false, error: '请完成人机验证' }), { status: 400, headers: addCorsHeaders() });
@@ -399,7 +411,8 @@ export async function onRequestPost({ request, env }) {
               success: false,
               error: powResult.error || 'PoW 验证失败',
               requireCaptcha: true,
-              requiredBits
+              requiredBits,
+              envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
             }), { status: 403, headers: addCorsHeaders() });
           }
         } else {

@@ -822,8 +822,14 @@ function showAuthModal(mode = 'login') {
                         });
                     };
                 } else {
-                    showNotification(data.error, 'error');
-                    if (registerPowCtrl) registerPowCtrl.reset();
+                    if (data.envMissing && data.envMissing.length && registerPowCtrl) {
+                        registerPowCtrl.reset();
+                        registerPowCtrl.setEnvFallback(true);
+                        showNotification(`${data.error}。已切换为加强人机验证，请重新点击验证`, 'error', 6000);
+                    } else {
+                        showNotification(data.error, 'error');
+                        if (registerPowCtrl) registerPowCtrl.reset();
+                    }
                     getCodeBtn.disabled = false;
                     getCodeBtn.innerHTML = '获取验证码';
                 }
