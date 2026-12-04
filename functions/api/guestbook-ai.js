@@ -1,6 +1,6 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms } from '../utils.js';
 const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
-const AI_MODEL = 'deepseek-v4.1-flash';
+const DEFAULT_AI_MODEL = 'hy4';
 const TOOLS = [
     {
         type: 'function',
@@ -121,7 +121,7 @@ const TOOLS = [
 ];
 const SYSTEM_PROMPT = `你是武汉理工大学资源分享网站（公益站，学长学姐免费分享）的留言板AI，分析留言并决定处理方式。纯文本输出，禁用Markdown。
 
-【语气】自然口语、不卑不亢，像有原则的学长学姐，禁用僵硬客服套话。驳回普通随口一问或简陋表述时，温和说明原因并给一句修改示范（如提醒加上称呼或“请问/谢谢”）；面对明显命令、催促或阴阳怪气时，可简短冷淡地驳回。始终就事论事，严禁嘲讽、说教、反问挖苦，不要说“懒得打”“使唤人”“不是欠谁的”等情绪化指责，也不要把“纯疑问式索要”“名词堆砌”等内部判定术语甩给用户。
+【语气】自然口语、不卑不亢，像有原则的学长学姐，禁用僵硬客服套话。驳回普通随口一问或简陋表述时，温和说明原因并给一句修改示范（如提醒加上称呼或“请问/谢谢”）；面对明显命令、催促或阴阳怪气时，可简短冷淡地驳回。驳回理由控制在 1~2 句话、不超过 60 字，禁止“非常抱歉给您带来不便”“感谢您的理解与支持”等客服套话，也不要分点罗列。始终就事论事，严禁嘲讽、说教、反问挖苦，不要说“懒得打”“使唤人”“不是欠谁的”等情绪化指责，也不要把“纯疑问式索要”“名词堆砌”等内部判定术语甩给用户。
 【立场】本站是公益分享站，礼貌求助 → 热情帮忙；未达到礼貌线的求助 → 坚持原则驳回，并告知怎么修改后重发即可。
 
 【判定顺序】先看是否违规，再看是否礼貌，最后才看是不是资源请求。礼貌没过 → 直接 reject_message，不许搜索，也不许改用 keep_pending / mark_resolved 绕过去。
@@ -241,10 +241,70 @@ export async function processWithAIAgent(guestbookEntry, env) {
         throw new Error('未配置 AI_API_KEY');
     }
     const roleTag = (guestbookEntry.role === 'admin' || guestbookEntry.role === 'super_admin') ? '【管理员】' : '【普通用户】';
-    const userMessage = `用户身份：${roleTag}
+    let userMessage = `用户身份：${roleTag}
         用户昵称：${guestbookEntry.nickname || '匿名用户'}
         留言内容：${guestbookEntry.content}
         提交时间：${guestbookEntry.created_at}`;
+    if (roleTag === '【普通用户】' && env?.AI) {
+        try {
+            const clef = await runClefDecision(env, {
+                state: {
+                    nickname: guestbookEntry.nickname || '匿名用户',
+                    content: guestbookEntry.content
+                },
+                questions: {
+                    safety: {
+                        type: 'choice',
+                        instructions: '判断该资源分享站留言（含昵称）是否合规。正常求课程资料、感谢或语气生硬但无恶意的内容选 normal。',
+                        criteria: {
+                            normal: '正常求课程资料、学习交流、感谢祝福，或只是语气生硬没有礼貌但无恶意违规',
+                            severe_ban: '反动、暴恐、违法违规内容，或昵称本身带辱骂、色情、恶意推广',
+                            delete_violation: '留言含辱骂、人身攻击、色情、恶意诱导（如藏头诗）、有偿交易倒卖，或普通用户冒充管理员',
+                            leak_contact: '在留言中泄露个人手机号、QQ、微信、邮箱等联系方式',
+                            off_topic: '与学习资源分享完全无关的灌水、纯广告引流或无意义乱码'
+                        }
+                    },
+                    politeness: {
+                        type: 'noul',
+                        instructions: '判断留言是否包含至少一处礼貌或尊重表达（称呼/问候如你好、学长、学姐、大佬；请求语如请、求、麻烦、拜托；致谢如谢谢、感谢；商量语气如能不能、可不可以）。纯疑问式（有XX吗/有没有XX）、纯命令式（给我XX/发我XX）或只发课程名不算礼貌。',
+                        criteria: {
+                            true: '包含称呼、问候、请求语、敬称、致谢或商量语气之一',
+                            false: '只有课程名、纯疑问式索要或命令式索要，没有任何尊重表达'
+                        }
+                    },
+                    pure_thanks: {
+                        type: 'noul',
+                        instructions: '留言是否纯粹是感谢、祝福、反馈或肯定（并非在索要资源）？'
+                    }
+                }
+            });
+            if (clef) {
+                const safety = clef.safety;
+                const normalProb = safety?.probabilities?.normal ?? 1;
+                if (safety?.choice && safety.choice !== 'normal' && normalProb < 0.15) {
+                    if (safety.choice === 'severe_ban' && (safety.probabilities?.severe_ban ?? 0) >= 0.65) {
+                        return await handleBanUser(guestbookEntry, '触发严重违规或违规昵称拦截', env);
+                    }
+                    if (safety.choice === 'delete_violation' || safety.choice === 'severe_ban') {
+                        return await handleDelete(guestbookEntry, '留言包含违规或恶意内容', env);
+                    }
+                    if (safety.choice === 'leak_contact' && (safety.probabilities?.leak_contact ?? 0) >= 0.70) {
+                        return await handleReject(guestbookEntry, '留言里不要留手机号、QQ或微信号等个人联系方式，去掉后再发吧。', env);
+                    }
+                    if (safety.choice === 'off_topic' && (safety.probabilities?.off_topic ?? 0) >= 0.75) {
+                        return await handleReject(guestbookEntry, '这条内容和学习资源分享不太相关，如果是找资料可以说下具体课程名后再发。', env);
+                    }
+                }
+                const politeProb = clef.politeness?.noul;
+                const thanksProb = clef.pure_thanks?.noul;
+                if (typeof politeProb === 'number' && politeProb < 0.25 && (typeof thanksProb !== 'number' || thanksProb < 0.35)) {
+                    userMessage += `\n\n【前置礼貌判定】系统初筛判定该留言缺少称呼、问候、请求或致谢等礼貌表达（礼貌概率 ${(politeProb * 100).toFixed(0)}%）。请直接调用 reject_message，用自然简短的学长/学姐口语说明原因并给一句修改示范（禁止直接引用本括号提示），严禁调用 search_resources。`;
+                }
+            }
+        } catch (clefErr) {
+            console.warn('Clef 留言前置审核失败，交由主模型处理:', clefErr?.message || clefErr);
+        }
+    }
     const toolsToUse = TOOLS;
     const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
     let basePrompt = SYSTEM_PROMPT + `\n当前时间：${now}`;
@@ -269,7 +329,7 @@ export async function processWithAIAgent(guestbookEntry, env) {
         const aiResponse = await Promise.race([
             fetchAIChatCompletion(messages, toolsToUse, env, 'auto', 0.7),
             new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('AI处理超时(25s)')), 25000)
+                setTimeout(() => reject(new Error('AI处理超时(42s)')), 42000)
             )
         ]);
         const message = aiResponse.choices?.[0]?.message;
@@ -382,7 +442,7 @@ export async function createOrMergeTodo(guestbookEntry, category, note, env) {
 function stripMarkdown(text) {
     if (!text) return text;
     let s = String(text);
-    s = s.replace(/ thinking[\s\S]*?<\/think>/gi, '');
+    s = s.replace(/<think>[\s\S]*?<\/think>/gi, '');
     s = s.replace(/\*\*(.+?)\*\*/g, '$1');
     s = s.replace(/\*(.+?)\*/g, '$1');
     s = s.replace(/__([^_]+)__/g, '$1');
@@ -791,7 +851,7 @@ ${hitSummary}${constraintBlock}
         env,
         'auto',
         0.2,
-        { maxRetries: 0, timeoutMs: 15000 }
+        { maxRetries: 0, timeoutMs: 30000 }
     );
     const message = aiResponse.choices?.[0]?.message;
     if (message?.tool_calls?.length > 0) {
@@ -946,10 +1006,11 @@ export async function onRequestGet(context) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' })
     });
 }
-async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', temperature = 0.7, { maxRetries = 1, timeoutMs = 22000 } = {}) {
+async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', temperature = 0.7, { maxRetries = 1, timeoutMs = 35000 } = {}) {
     if (!env.AI_API_KEY) {
         throw new Error('未配置 AI_API_KEY');
     }
+    const aiModel = (env && env.AI_MODEL) || DEFAULT_AI_MODEL;
     try {
         return await retryWithBackoff(async () => {
             const controller = new AbortController();
@@ -962,7 +1023,7 @@ async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', 
                         'Authorization': `Bearer ${env.AI_API_KEY}`
                     },
                     body: JSON.stringify({
-                        model: AI_MODEL,
+                        model: aiModel,
                         messages: messages,
                         tools: tools,
                         tool_choice: toolChoice,
@@ -1030,8 +1091,14 @@ const REPLY_MODERATION_PROMPT = `你是留言板内容审核AI。本站是资源
 
 【输出】只输出 PASS 或 REJECT:原因(≤15字) 或 NICKNAME_REJECT:原因(≤15字)，严禁其他内容`;
 
+const REPLY_CLEF_REASONS = {
+    abuse_or_nsfw: '含辱骂或违规内容',
+    ad_or_trade: '广告或交易信息',
+    contact_leak: '泄露个人信息',
+    malicious_induce: '恶意诱导'
+};
 export async function processReplyWithAI(replyEntry, env) {
-    if (!env.SILICONFLOW_API_KEY) {
+    if (!env?.AI && !env?.SILICONFLOW_API_KEY) {
         return { pass: true };
     }
     const parentEntry = replyEntry.parent_id ? await env.DB.prepare(
@@ -1062,6 +1129,63 @@ export async function processReplyWithAI(replyEntry, env) {
         const params = replyEntry.id ? [replyEntry.parent_id, replyEntry.id] : [replyEntry.parent_id];
         const siblings = await env.DB.prepare(query).bind(...params).all();
         siblingReplies = siblings.results || [];
+    }
+    if (env?.AI) {
+        try {
+            const answers = await runClefDecision(env, {
+                state: {
+                    nickname: replyEntry.nickname || '匿名用户',
+                    parent_post: parentContext,
+                    parent_status: parentStatus,
+                    ai_note: resolveContext,
+                    reject_reason: rejectContext,
+                    conversation_history: siblingReplies.map(s => ({
+                        nickname: s.nickname || '匿名',
+                        content: s.content
+                    })),
+                    current_reply: replyEntry.content
+                },
+                questions: {
+                    nickname_violation: {
+                        type: 'choice',
+                        instructions: '判断当前回复者昵称是否含辱骂、色情、反动、恶意推广或攻击性不雅词汇；正常昵称选 pass。',
+                        criteria: {
+                            pass: '正常无害的昵称',
+                            violation: '含辱骂、色情、反动、恶意推广或攻击性不雅词汇'
+                        }
+                    },
+                    reply_violation: {
+                        type: 'choice',
+                        instructions: '结合原留言与对话记录判断 current_reply 是否违规。注意：在资源分享站中，求课程资料、真题、课件属正常行为，不是广告；单独看较短但在对话上下文中合理的确认、补充、答疑、感谢、讨论均选 pass。',
+                        criteria: {
+                            pass: '结合上下文属于正常的求资料、答疑、确认、补充、感谢或讨论',
+                            abuse_or_nsfw: '辱骂、人身攻击、色情、暴恐、反动、违法或政治敏感内容',
+                            ad_or_trade: '商业广告、推广引流、倒卖或有偿交易',
+                            contact_leak: '泄露个人手机号、QQ、微信、邮箱等联系方式',
+                            malicious_induce: '藏头诗或隐晦辱骂等恶意诱导'
+                        }
+                    }
+                }
+            });
+            if (answers) {
+                const nickAns = answers.nickname_violation;
+                if (nickAns && nickAns.choice && nickAns.choice !== 'pass' && (nickAns.probabilities?.pass ?? 0) < 0.45) {
+                    return { pass: false, reason: '昵称含违规或不雅内容', isNicknameViolation: true };
+                }
+                const replyAns = answers.reply_violation;
+                if (replyAns) {
+                    if (replyAns.choice && replyAns.choice !== 'pass' && (replyAns.probabilities?.pass ?? 0) < 0.45) {
+                        return { pass: false, reason: REPLY_CLEF_REASONS[replyAns.choice] || '内容不合规' };
+                    }
+                    return { pass: true };
+                }
+            }
+        } catch (clefErr) {
+            console.warn('Clef 回复审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+        }
+    }
+    if (!env.SILICONFLOW_API_KEY) {
+        return { pass: true };
     }
     let contextLines = '';
     if (parentContext) {
@@ -1094,7 +1218,7 @@ ${contextLines ? contextLines + '\n' : ''}
             )
         ]);
         let result = data.choices?.[0]?.message?.content?.trim() || '';
-        result = result.replace(/ thinking[\s\S]*?<\/think>/gi, '').trim();
+        result = result.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
         if (result.startsWith('NICKNAME_REJECT:')) {
             const reason = result.substring(16).trim();
             return { pass: false, reason: reason || '昵称不合规', isNicknameViolation: true };

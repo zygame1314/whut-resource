@@ -31,3 +31,6 @@ queue = "whut-resource-file"
 bindings = [
     { name = "DOWNLOAD_LOGGER", class_name = "DownloadLogger", script_name = "whut-resource-do" }
 ]
+
+[ai]
+binding = "AI"

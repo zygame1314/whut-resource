@@ -1,4 +1,4 @@
-import { addCorsHeaders, isAdmin, isSuperAdmin, fetchSiliconFlowChat, logAdminAction, getUserFromRequest } from '../utils.js';
+import { addCorsHeaders, isAdmin, isSuperAdmin, fetchSiliconFlowChat, runClefDecision, logAdminAction, getUserFromRequest } from '../utils.js';
 const MAX_CONTENT_LENGTH = 200;
 const DAILY_LIMIT = 5;
 const MODERATION_PROMPT = `你是大学资源分享网站的评论审核助手。审核用户对文件资源的简短评论（最多200字）。
@@ -15,9 +15,63 @@ const MODERATION_PROMPT = `你是大学资源分享网站的评论审核助手�
 - 评论违规：REJECT:简短原因（不超过15字）
 - 通过审核：PASS
 严禁输出其他内容，只输出 PASS 或 REJECT:原因 或 NICKNAME_REJECT:原因`;
+const BOOST_CLEF_REASONS = {
+    abuse_or_nsfw: '违规内容',
+    ad_or_trade: '广告或交易信息',
+    contact_leak: '泄露个人信息',
+    spam: '无意义内容',
+    malicious_induce: '恶意诱导'
+};
 async function moderateContent(content, nickname, env) {
+    if (env?.AI) {
+        try {
+            const questions = {
+                comment_violation: {
+                    type: 'choice',
+                    instructions: '审核大学资源分享站的文件评论（最多200字），判断是否违反以下任一规则；正常课程反馈、资源建议、感谢、提问或学习讨论选 pass。',
+                    criteria: {
+                        pass: '正常课程反馈、资源建议、感谢、提问或学习讨论',
+                        abuse_or_nsfw: '辱骂、人身攻击、色情、暴恐、反动、违法或政治敏感内容',
+                        ad_or_trade: '商业广告、推广引流或有偿交易信息',
+                        contact_leak: '泄露个人手机号、QQ号、微信号、邮箱等联系方式',
+                        spam: '无意义刷屏、纯符号、重复字符或乱码',
+                        malicious_induce: '藏头诗、隐晦辱骂或翻译脏话等恶意诱导'
+                    }
+                }
+            };
+            if (nickname) {
+                questions.nickname_violation = {
+                    type: 'choice',
+                    instructions: '判断用户昵称是否含辱骂、色情、反动、恶意推广或攻击性不雅词汇；正常昵称选 pass。',
+                    criteria: {
+                        pass: '正常无害的昵称',
+                        violation: '含辱骂、色情、反动、恶意推广或攻击性不雅词汇'
+                    }
+                };
+            }
+            const answers = await runClefDecision(env, {
+                state: { nickname: nickname || '', comment: content },
+                questions
+            });
+            if (answers) {
+                const nickAns = answers.nickname_violation;
+                if (nickAns && nickAns.choice && nickAns.choice !== 'pass' && (nickAns.probabilities?.pass ?? 0) < 0.45) {
+                    return { pass: false, reason: '昵称含违规或不雅内容', isNicknameViolation: true };
+                }
+                const commentAns = answers.comment_violation;
+                if (commentAns) {
+                    if (commentAns.choice && commentAns.choice !== 'pass' && (commentAns.probabilities?.pass ?? 0) < 0.45) {
+                        return { pass: false, reason: BOOST_CLEF_REASONS[commentAns.choice] || '内容不合规' };
+                    }
+                    return { pass: true };
+                }
+            }
+        } catch (clefErr) {
+            console.warn('Clef 评论审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+        }
+    }
     if (!env.SILICONFLOW_API_KEY) {
-        console.warn('未配置 SILICONFLOW_API_KEY，跳过AI审核');
+        console.warn('未配置 AI 或 SILICONFLOW_API_KEY，跳过AI审核');
         return { pass: true };
     }
     try {

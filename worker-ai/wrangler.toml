@@ -45,5 +45,8 @@ bindings = [
     { name = "DOWNLOAD_LOGGER", class_name = "DownloadLogger", script_name = "whut-resource-do" }
 ]
 
+[ai]
+binding = "AI"
+
 [vars]
-AI_MODEL = "deepseek-v4.1-flash"
+AI_MODEL = "hy4"

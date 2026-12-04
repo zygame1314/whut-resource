@@ -2026,6 +2026,28 @@ export async function fetchSiliconFlowChat(env, { messages, tools = null, toolCh
     }
   }, 1, 500);
 }
+export async function runClefDecision(env, { state, questions, model = '@cf/cloudflare/clef', timeoutMs = 8000 } = {}) {
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    return null;
+  }
+  const modelSelector = model.endsWith('clef-flash') ? 'clef-flash' : 'clef';
+  let timerId;
+  try {
+    const res = await Promise.race([
+      env.AI.run(model, {
+        model: modelSelector,
+        state,
+        questions
+      }),
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => reject(new Error(`Clef 审核超时(${timeoutMs}ms)`)), timeoutMs);
+      })
+    ]);
+    return res?.answers || res?.result?.answers || null;
+  } finally {
+    clearTimeout(timerId);
+  }
+}
 export async function retryWithBackoff(fn, maxRetries = 3, baseDelay = 1000) {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {

@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchSiliconFlowChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 import { verifyPowSolution, computePowBind, MIN_BITS, MAX_BITS } from './pow.js';
 const HIGH_RISK_MIN_BITS = 18;
@@ -24,9 +24,46 @@ PASS
 或
 REJECT:原因（不超过15字）
 严禁输出其他任何内容。`;
+const NICKNAME_CLEF_REASONS = {
+  abuse_or_nsfw: '含违规或不雅内容',
+  ad_or_contact: '含广告或联系方式',
+  impersonation: '涉嫌冒充官方身份',
+  fraud: '涉嫌欺诈诱导',
+  invalid: '无效昵称'
+};
 async function moderateNickname(nickname, env) {
+  if (env?.AI) {
+    try {
+      const answers = await runClefDecision(env, {
+        state: { nickname },
+        questions: {
+          violation: {
+            type: 'choice',
+            instructions: '判断该中文社区用户名（昵称）是否违反以下任一规则；正常无害、无误导性的普通用户名（含常见中文名、英文名、学号或普通网名）选 pass。',
+            criteria: {
+              pass: '正常无害、无误导性的普通用户名',
+              abuse_or_nsfw: '含辱骂、人身攻击、地域黑、性别歧视、色情擦边、不雅谐音脏话、暴恐违法或政治敏感内容',
+              ad_or_contact: '含广告推广、引流带货、代理兼职，或QQ/微信/手机号/网址等联系方式',
+              impersonation: '冒充官方、管理员、系统、客服、老师、学校、通知公告，或用【】《》[]等符号伪装官方标签或系统弹窗',
+              fraud: '诱导点击、钓鱼诈骗、中奖免费领、刷单贷款等欺诈诱导',
+              invalid: '过短无意义（如单个字母或数字）或纯乱码'
+            }
+          }
+        }
+      });
+      const v = answers?.violation;
+      if (v) {
+        if (v.choice && v.choice !== 'pass' && (v.probabilities?.pass ?? 0) < 0.45) {
+          return { pass: false, reason: NICKNAME_CLEF_REASONS[v.choice] || '昵称不合规' };
+        }
+        return { pass: true };
+      }
+    } catch (clefErr) {
+      console.warn('Clef 昵称审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+    }
+  }
   if (!env.SILICONFLOW_API_KEY) {
-    console.warn('未配置 SILICONFLOW_API_KEY，跳过昵称审核');
+    console.warn('未配置 AI 或 SILICONFLOW_API_KEY，跳过昵称审核');
     return { pass: true };
   }
   try {
