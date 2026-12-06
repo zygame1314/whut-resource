@@ -1,13 +1,17 @@
-import { addCorsHeaders, hybridSearch, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms } from '../utils.js';
+import { addCorsHeaders, hybridSearch, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint } from '../utils.js';
 const SEARCH_PROMPT = `把搜索语解析成检索计划，只输出一行 JSON：
 {"keywords":"...","constraint":"...","unrelated":false}
 
 keywords：核心课程名或连续词，空格分隔；简称原样保留，禁止拆成"资料""答案"等通用词。
-constraint：附加限定，写成库里可能连续出现的字面词。时间只写四位年份（如 2024），用户写明的学年学期原样保留；相对时间换算成四位年份，不要自己拼学年区间。老师只写姓名，不确定留空。
+constraint：附加限定，写成库里可能连续出现的字面词。
+- 若用户问"这学期/本学期"或具体某年某季（如"今年上半年/春季""今年下半年/秋季"），直接根据【当前学期】填对应学年学期标签（如 2026-2027-1 或 2025-2026-2）；
+- 只写"今年/去年/前年"未指定学期时，换算成四位年份（如 2026）；用户写明的学年学期原样保留；
+- 老师只写姓名，不确定留空。
 
-示例（当前 2026 年）：
+示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
 给我2024年的高数 → {"keywords":"高数","constraint":"2024","unrelated":false}
 前年的毛概 → {"keywords":"毛概","constraint":"2024","unrelated":false}
+这学期的形势与政策 → {"keywords":"形势与政策","constraint":"2026-2027-1","unrelated":false}
 张老师的线代课件 → {"keywords":"线代","constraint":"张","unrelated":false}
 今天好烦 → {"keywords":"","constraint":"","unrelated":true}`;
 export async function onRequestGet({ request, env }) {
@@ -55,7 +59,7 @@ export async function onRequestGet({ request, env }) {
         let constraint = '';
         try {
             const llmResponse = await fetchSiliconFlowChat(env, {
-                messages: [{ role: 'system', content: SEARCH_PROMPT + `\n当前时间：${now}` }, { role: 'user', content: query }],
+                messages: [{ role: 'system', content: SEARCH_PROMPT + `\n${describeCurrentTime(now)}` }, { role: 'user', content: query }],
                 maxTokens: 120
             });
             const plan = parseSearchPlan(llmResponse.choices?.[0]?.message?.content);
@@ -93,7 +97,8 @@ export async function onRequestGet({ request, env }) {
         if (literalHit) {
             const ranked = await rerankRows(env, query, literalHit, { topN: topK });
             const trimmed = filterByRelevance(ranked, { minRelevance: 0.15, relativeRatio: 0.3 });
-            filesWithScores = trimmed.map(row => ({
+            const timeRanked = prioritizeByTimeConstraint(trimmed, constraint, query, now);
+            filesWithScores = timeRanked.map(row => ({
                 ...row,
                 similarity_score: row.rerank_score ?? 1,
                 relevance: row.relevance ?? 1,
@@ -109,7 +114,7 @@ export async function onRequestGet({ request, env }) {
                     if (scope) {
                         scopedByName = scope.mode === 'name';
                         scopedPath = scope.path || '';
-                        filesWithScores = mergeScopeFirst(scope, filesWithScores);
+                        filesWithScores = prioritizeByTimeConstraint(mergeScopeFirst(scope, filesWithScores), constraint, query, now);
                     } else {
                         constraintResolved = false;
                     }

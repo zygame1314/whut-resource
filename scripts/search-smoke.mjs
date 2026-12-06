@@ -6,6 +6,8 @@ import {
   buildFtsMatchQuery,
   parseTimeConstraint,
   applyTimeConstraint,
+  prioritizeByTimeConstraint,
+  describeCurrentTime,
   filterByRelevance,
   mergeScopeFirst,
   toParentLookupKey,
@@ -186,8 +188,55 @@ test('兄弟目录查询补回尾斜杠', () => {
 test('描述性时间词不进入字面检索', () => {
   assert.deepEqual(sanitizeConstraintTerms(['2026', '第二学期']), ['2026']);
   assert.deepEqual(sanitizeConstraintTerms(['这学期']), []);
+  assert.deepEqual(sanitizeConstraintTerms(['今年', '上半年']), []);
+  assert.deepEqual(sanitizeConstraintTerms(['2026上半年']), ['2026']);
   assert.deepEqual(sanitizeConstraintTerms(['2026第二学期']), ['2026']);
   assert.deepEqual(sanitizeConstraintTerms(['张', '2024']), ['张', '2024']);
+});
+
+test('相对时间不带四位年份也能解析，且「这学期」精确锁定当前学期', () => {
+  const parsedThisTerm = parseTimeConstraint('', '这学期的形势与政策', NOW);
+  assert.ok(parsedThisTerm);
+  assert.equal(parsedThisTerm.semester, 1);
+  assert.deepEqual(parsedThisTerm.explicitTerms, [{ start: 2026, end: 2027, semester: 1 }]);
+
+  const keptThisTerm = applyTimeConstraint(xsAll, '2026', '这学期的形势与政策', NOW);
+  assert.deepEqual(keptThisTerm.map(r => r.name), ['2026-2027-1 形势与政策 PPT汇总.pdf']);
+
+  const parsedPrevTerm = parseTimeConstraint('', '上个学期的形势与政策', NOW);
+  assert.deepEqual(parsedPrevTerm.explicitTerms, [{ start: 2025, end: 2026, semester: 2 }]);
+});
+
+test('「今年的」在秋季(10月/12月)排除去年秋与明年春，并将当前学期排在最前', () => {
+  const withNextSpring = [
+    ...xsAll,
+    file('2026-2027-2 形势与政策.pdf', '0.课程资料/形势与政策/2026-2027-2/2026-2027-2 形势与政策.pdf')
+  ];
+  const kept = applyTimeConstraint(withNextSpring, '2026', '今年的形势与政策资料', NOW);
+  assert.deepEqual(kept.map(r => r.name).sort(), [
+    '2025-2026-2 形势与政策 复习题.pdf',
+    '2025-2026-2 形势与政策 客观题.pdf',
+    '2026-2027-1 形势与政策 PPT汇总.pdf'
+  ].sort());
+
+  const prioritized = prioritizeByTimeConstraint(kept, '2026', '今年的形势与政策资料', NOW);
+  assert.equal(prioritized[0].name, '2026-2027-1 形势与政策 PPT汇总.pdf');
+});
+
+test('「今年上半年」「今年下半年」「去年」「前年」精准解析', () => {
+  const firstHalf = applyTimeConstraint(xsAll, '', '今年上半年的形势与政策', NOW);
+  assert.equal(firstHalf.length, 2);
+  assert.ok(firstHalf.every(r => r.key.includes('2025-2026-2')));
+
+  const secondHalf = applyTimeConstraint(xsAll, '', '今年下半年的形势与政策', NOW);
+  assert.deepEqual(secondHalf.map(r => r.name), ['2026-2027-1 形势与政策 PPT汇总.pdf']);
+
+  const lastYear = applyTimeConstraint(GS_FINAL, '', '去年的高数真题', NOW);
+  assert.ok(lastYear.some(r => r.name.includes('2024-2025-1')));
+  assert.ok(lastYear.some(r => r.name.includes('2025-2026-1')));
+  assert.ok(!lastYear.some(r => r.name.includes('2023-2024-1')));
+
+  assert.ok(describeCurrentTime(NOW).includes('当前学期：2026-2027-1'));
 });
 
 

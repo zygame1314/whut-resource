@@ -963,20 +963,42 @@ export function buildFtsMatchQuery(input, operator = 'AND') {
 const CN_SEMESTER_DIGIT = { 一: 1, 二: 2, 1: 1, 2: 2 };
 const TERM_TAG_SOURCE = '(20\\d{2})\\s*[-~至到]\\s*(20\\d{2})\\s*[-~至到]\\s*([12])(?!\\d)';
 
-function currentSemester(now) {
-  const matched = String(now || '').match(/(20\d{2})\D{1,3}(\d{1,2})\D/);
-  let year, month;
+function parseNowDate(now) {
+  const matched = String(now || '').match(/(20\d{2})\D{1,3}(\d{1,2})(?:\D|$)/);
   if (matched) {
-    year = Number(matched[1]);
-    month = Number(matched[2]);
-  } else {
-    const date = new Date();
-    year = date.getFullYear();
-    month = date.getMonth() + 1;
+    return { year: Number(matched[1]), month: Number(matched[2]) };
   }
+  const shanghaiNow = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+  const fallback = shanghaiNow.match(/(20\d{2})\D{1,3}(\d{1,2})(?:\D|$)/);
+  if (fallback) {
+    return { year: Number(fallback[1]), month: Number(fallback[2]) };
+  }
+  const date = new Date();
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+}
+
+function currentSemester(now) {
+  const { year, month } = parseNowDate(now);
   if (month >= 9) return { year, semester: 1 };
   if (month === 1) return { year: year - 1, semester: 1 };
   return { year: year - 1, semester: 2 };
+}
+
+function previousSemester(now) {
+  const cur = currentSemester(now);
+  if (cur.semester === 2) return { year: cur.year, semester: 1 };
+  return { year: cur.year - 1, semester: 2 };
+}
+
+function formatTermTag(term) {
+  return `${term.year}-${term.year + 1}-${term.semester}`;
+}
+
+export function describeCurrentTime(now) {
+  const { year, month } = parseNowDate(now);
+  const cur = currentSemester(now);
+  const curTag = formatTermTag(cur);
+  return `当前时间：${now}（${year}年${month}月，当前学期：${curTag}；学期与自然年对应：9月~次年1月为第1学期/秋季，2月~8月为第2学期/春季，即 ${year - 1}-${year}-1 对应 ${year - 1}年9月~${year}年1月，${year - 1}-${year}-2 对应 ${year}年2月~8月，${year}-${year + 1}-1 对应 ${year}年9月~${year + 1}年1月）`;
 }
 
 function collectTermTags(text, target = []) {
@@ -990,21 +1012,70 @@ function collectTermTags(text, target = []) {
 
 export function parseTimeConstraint(constraint, query, now) {
   const text = `${constraint || ''} ${query || ''}`;
-  const years = [...new Set([...text.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map(m => Number(m[1])))];
-  const explicitTerms = collectTermTags(`${constraint || ''}`);
-  if (years.length === 0 && explicitTerms.length === 0) return null;
+  let years = [...new Set([...text.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map(m => Number(m[1])))];
+  const explicitTerms = collectTermTags(text);
+  const { year: nowYear, month: nowMonth } = parseNowDate(now);
+  const cur = currentSemester(now);
+  const relativeCurrentYear = /今年|本年/.test(text);
+  if (years.length === 0) {
+    if (relativeCurrentYear) years.push(nowYear);
+    if (/去年/.test(text)) years.push(nowYear - 1);
+    if (/前年/.test(text)) years.push(nowYear - 2);
+    if (/明年/.test(text)) years.push(nowYear + 1);
+    years = [...new Set(years)];
+  }
   let semester = 0;
+  let hasExplicitSemester = false;
   const termMatch = text.match(/第\s*([一二12])\s*学期/);
   if (termMatch) {
     semester = CN_SEMESTER_DIGIT[termMatch[1]] || 0;
+    hasExplicitSemester = semester > 0;
+  } else if (/上半年|春季|春学期/.test(text)) {
+    semester = 2;
+    hasExplicitSemester = true;
+    if (years.length === 1 && explicitTerms.length === 0) {
+      explicitTerms.push({ start: years[0] - 1, end: years[0], semester: 2 });
+    }
+  } else if (/下半年|秋季|秋学期/.test(text)) {
+    semester = 1;
+    hasExplicitSemester = true;
+    if (years.length === 1 && explicitTerms.length === 0) {
+      explicitTerms.push({ start: years[0], end: years[0] + 1, semester: 1 });
+    }
+  } else if (/上个学期|上一个学期/.test(text)) {
+    const prev = previousSemester(now);
+    semester = prev.semester;
+    hasExplicitSemester = true;
+    if (explicitTerms.length === 0) {
+      explicitTerms.push({ start: prev.year, end: prev.year + 1, semester: prev.semester });
+    }
+    if (years.length === 0) {
+      years = [prev.semester === 2 ? prev.year + 1 : prev.year];
+    }
   } else if (/上学期/.test(text)) {
     semester = 1;
+    hasExplicitSemester = true;
   } else if (/下学期/.test(text)) {
     semester = 2;
+    hasExplicitSemester = true;
   } else if (/这学期|本学期|当前学期/.test(text)) {
-    semester = currentSemester(now).semester;
+    semester = cur.semester;
+    if (explicitTerms.length === 0 && (years.length === 0 || (years.length === 1 && (years[0] === cur.year || years[0] === nowYear)))) {
+      explicitTerms.push({ start: cur.year, end: cur.year + 1, semester: cur.semester });
+    }
+    if (years.length === 0) {
+      years = [nowYear];
+    }
   }
-  return { years, semester, explicitTerms };
+  if (years.length === 0 && explicitTerms.length === 0) return null;
+  return {
+    years,
+    semester,
+    explicitTerms,
+    relativeCurrentYear: relativeCurrentYear && !hasExplicitSemester,
+    nowMonth,
+    curTerm: cur
+  };
 }
 
 function matchesTimeConstraint(row, parsed, loose = false) {
@@ -1026,7 +1097,10 @@ function matchesTimeConstraint(row, parsed, loose = false) {
     }
     if (parsed.semester === 2) return tag.end === year && tag.semester === 2;
     if (parsed.semester === 1) return tag.semester === 1 && (tag.start === year || tag.end === year);
-    return year >= tag.start && year <= tag.end;
+    if (parsed.relativeCurrentYear && parsed.nowMonth >= 9) {
+      return (tag.end === year && tag.semester === 2) || (tag.start === year && tag.semester === 1);
+    }
+    return tag.end === year || (tag.start === year && tag.semester === 1);
   }));
 }
 
@@ -1045,7 +1119,30 @@ export function applyTimeConstraint(rows, constraint, query, now) {
   const filtered = filterByTime(rows, parsed);
   return filtered.length > 0 ? filtered : null;
 }
-const NON_LITERAL_CONSTRAINT = /^(?:第?[一二三四1-4]学期|上学期|下学期|这学期|本学期|学年|今年|明年|去年|前年)$/;
+
+/**
+ * 将命中当前学期（及更近学期）的条目排到前面，保持同类条目相对顺序。
+ */
+export function prioritizeByTimeConstraint(rows, constraint, query, now) {
+  if (!Array.isArray(rows) || rows.length <= 1) return rows || [];
+  const parsed = parseTimeConstraint(constraint, query, now);
+  if (!parsed || !parsed.curTerm) return rows;
+  const cur = parsed.curTerm;
+  const prev = previousSemester(now);
+  const scoreRow = row => {
+    const tags = collectTermTags(`${row.name || ''} ${row.key || ''}`);
+    if (tags.length === 0) return 1;
+    if (tags.some(t => t.start === cur.year && t.end === cur.year + 1 && t.semester === cur.semester)) return 3;
+    if (tags.some(t => t.start === prev.year && t.end === prev.year + 1 && t.semester === prev.semester)) return 2;
+    return 0;
+  };
+  return rows
+    .map((row, idx) => ({ row, idx, tier: scoreRow(row) }))
+    .sort((a, b) => (b.tier - a.tier) || (a.idx - b.idx))
+    .map(item => item.row);
+}
+
+const NON_LITERAL_CONSTRAINT = /^(?:第?[一二三四1-4]学期|上学期|下学期|这学期|本学期|当前学期|上个学期|上一个学期|下个学期|下一个学期|上半年|下半年|春季|秋季|春学期|秋学期|学年|今年|本年|明年|去年|前年)$/;
 
 
 
@@ -1057,7 +1154,7 @@ export function sanitizeConstraintTerms(terms) {
     const term = String(raw == null ? '' : raw).trim();
     if (!term) continue;
     if (NON_LITERAL_CONSTRAINT.test(term)) continue;
-    if (/学期|学年/.test(term)) {
+    if (/学期|学年|上半年|下半年|春季|秋季|今年|本年|去年|前年|明年/.test(term)) {
       for (const year of term.match(/20\d{2}/g) || []) out.push(year);
       continue;
     }
@@ -1592,30 +1689,34 @@ TERMS: 实际用于比对的字面词，英文逗号分隔
 
 规则：
 - 限定先转成字面词，再去文件名和路径里找。TERMS 只填限定词（年份/学年/老师/版本），不填"真题""资料"等通用词，后端会复核。
-- 四位年份要展开：年份本身 + 前后学年（2024 → 2024、2023-2024、2024-2025）。
-- 用户写了学期就核对学期；只写年份时，覆盖该年的任一学期都算。
-- 相对时间按【当前时间】换算成四位年份，不要拿"去年""前年"直接比对。
+- 四位年份要结合实际学年展开：2026年春季是 2025-2026-2，2026年秋季是 2026-2027-1（2026-2027-2 是2027年春，2025-2026-1 主要是2025年秋、仅期末在2026年1月）。
+- 用户写了"这学期/本学期"只匹配【当前学期】；写了"今年"且当前在9~12月时，优先当前学期（如 2026-2027-1）及当年春季（2025-2026-2），不要把去年秋（2025-2026-1）当成今年。
+- 相对时间按【当前时间】换算，不要拿"今年""去年""前年"直接比对。
 - 找不到对应字面词的不要选，宁可少选。
 
-示例（当前 2026 年）：
+示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
 用户需求「前年的毛概」，限定「2024」，候选：1.2023-2024-1 毛概复习题.docx（路径: 0.课程资料/毛概/2023-2024-1）  2.2024-2025-1 毛概主观题.pdf（路径: 0.课程资料/毛概/2024-2025-1）  3.毛概重点整理.docx（路径: 0.课程资料/毛概）
 MATCH: 1,2
 TERMS: 2024,2023-2024,2024-2025`;
 const SCOPE_PICK_PROMPT = `从候选目录中选出符合时间限定的一个，只输出编号或 0，不要解释。
 
 规则：
-- 先把限定换算成具体年份/学年学期，不能直接用"去年""前年"比对。
-- 用户写明学期时按自然年锁定唯一学年，这条优先级最高：
-  Y年第2学期 = (Y-1)-Y-2（Y年2~8月）；Y年第1学期 = Y-(Y+1)-1（Y年9~12月）或 (Y-1)-Y-1（Y年1月）。
-  例：2026第2学期 → 2025-2026-2；2026第1学期 → 2026-2027-1 或 2025-2026-1。
-- 只写年份、没写学期时，才用"优先学年起始年等于该年份"的规则（2024 → 2024-2025-* 优先，其次覆盖该年的）。
+- 先把限定换算成具体年份/学年学期，不能直接用"今年""去年""前年""这学期"比对。
+- 用户问"这学期/本学期"时，只选【当前学期】对应的目录；问"上个学期"选前一学期。
+- 用户写明学期或春/秋/上/下半年时按自然年锁定唯一学年：
+  Y年第2学期/春季/上半年 = (Y-1)-Y-2（Y年2~8月）；Y年第1学期/秋季/下半年 = Y-(Y+1)-1（Y年9~12月）或 (Y-1)-Y-1（Y年1月，仅1月或明确写上年秋期末时）。
+  例：2026第2学期/2026上半年 → 2025-2026-2；2026秋季/2026下半年 → 2026-2027-1。
+- 用户写"今年"且未指定学期时，优先【当前学期】（如 2026年12月选 2026-2027-1，2026年5月选 2025-2026-2），其次当年另一学期，不要选下一年的 -2 学期。
 - 目录名不含时间（如"期末试卷""往年资料"）但里面按年份分试卷时，也可以选它，后续会按子项再筛。
 - 学期口径：9月~次年1月为第 1 学期，2月~8月为第 2 学期。
 - 候选里没有任何目录跟时间沾边就返回 0，不要勉强选。
 
-示例（当前 2026 年）：
+示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
 限定「2026」，用户需求「2026第二学期」，候选：1.形势与政策/2025-2026-1  2.形势与政策/2025-2026-2  3.形势与政策/2026-2027-1
 2
+
+限定「2026」，用户需求「今年的形势与政策」，候选：1.形势与政策/2025-2026-1  2.形势与政策/2025-2026-2  3.形势与政策/2026-2027-1
+3
 
 限定「2024」，候选：1.高等数学A/2023-2024-2  2.高等数学A/2024-2025-1  3.高等数学A/2025-2026-1
 2
@@ -1736,6 +1837,13 @@ function pickDirectoryByTime(candidates, parsed) {
   if (!parsed) return null;
   const exact = filterByTime(candidates, parsed);
   if (exact.length === 1) return exact[0];
+  if (exact.length > 1 && parsed.relativeCurrentYear && parsed.curTerm) {
+    const curHit = exact.filter(dir => {
+      const tag = collectTermTags(dir.key)[0];
+      return tag && tag.start === parsed.curTerm.year && tag.end === parsed.curTerm.year + 1 && tag.semester === parsed.curTerm.semester;
+    });
+    if (curHit.length === 1) return curHit[0];
+  }
   if (exact.length > 1 && parsed.years.length === 1) {
     const year = parsed.years[0];
     const sameStartYear = exact.filter(dir => {
@@ -1757,7 +1865,7 @@ async function pickDirectoryScope(env, DB, query, constraint, baseResults, now) 
     const numbered = candidates.map((d, i) => `${i + 1}. ${d.key}`).join('\n');
     const pickResponse = await fetchSiliconFlowChat(env, {
       messages: [
-        { role: 'system', content: SCOPE_PICK_PROMPT + `\n当前时间：${now}` },
+        { role: 'system', content: SCOPE_PICK_PROMPT + `\n${describeCurrentTime(now)}` },
         { role: 'user', content: `用户需求：${query}\n限定条件：${constraint}\n候选目录：\n${numbered}\n请返回最符合限定条件的目录编号：` }
       ],
       maxTokens: 32
@@ -1860,7 +1968,7 @@ async function pickNameMatched(env, DB, query, constraint, baseResults, now) {
     try {
       const pickResponse = await fetchSiliconFlowChat(env, {
         messages: [
-          { role: 'system', content: FILE_PICK_PROMPT + `\n当前时间：${now}` },
+          { role: 'system', content: FILE_PICK_PROMPT + `\n${describeCurrentTime(now)}` },
           { role: 'user', content: `用户需求：${query || constraint}\n限定条件：${constraint}\n候选资源：\n${numbered}\n请按格式返回：` }
         ],
         maxTokens: 768
@@ -1909,7 +2017,7 @@ async function pickNameMatched(env, DB, query, constraint, baseResults, now) {
   };
 }
 export async function resolveConstraintScope(env, DB, query, constraint, baseResults, now) {
-  const hasSemesterHint = /学年|学期|\d{4}\s*[-~至到]\s*\d{4}/.test(`${constraint || ''} ${query || ''}`);
+  const hasSemesterHint = /学年|学期|今年|本年|去年|前年|明年|上半年|下半年|春季|秋季|\d{4}\s*[-~至到]\s*\d{4}|(?<!\d)20\d{2}(?!\d)/.test(`${constraint || ''} ${query || ''}`);
   let directoryScope = null;
   if (hasSemesterHint) {
     try {

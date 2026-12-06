@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint } from '../utils.js';
 const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
 const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
 const TOOLS = [
@@ -69,7 +69,7 @@ const TOOLS = [
                     constraints: {
                         type: 'array',
                         items: { type: 'string' },
-                        description: '附加限定，每个元素一个库里可能连续出现的字面词，如 ["2024"]、["张"]。相对时间换算成四位年份，不要拼学年区间（后续会展开）；用户写明的学年学期原样保留。不确定传 []。'
+                        description: '附加限定，每个元素一个库里可能连续出现的字面词，如 ["2024"]、["张"]。若用户说"这学期/本学期"或具体某年某季（如"今年上半年/秋季"），直接填对应学年学期标签（如 ["2026-2027-1"]）；只说"今年/去年/前年"未指定学期时换算成四位年份（如 ["2026"]）。不确定传 []。'
                     }
                 },
                 required: ['queries']
@@ -307,7 +307,7 @@ export async function processWithAIAgent(guestbookEntry, env) {
     }
     const toolsToUse = TOOLS;
     const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
-    let basePrompt = SYSTEM_PROMPT + `\n当前时间：${now}`;
+    let basePrompt = SYSTEM_PROMPT + `\n${describeCurrentTime(now)}`;
     try {
         const existingTodos = await env.DB.prepare(
             "SELECT category FROM todos WHERE status = 'pending' ORDER BY created_at DESC LIMIT 10"
@@ -589,17 +589,19 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
         const perQueryTopK = queryList.length > 1 ? 10 : 15;
         const perQueryHits = {};
         const terms = sanitizeConstraintTerms(constraints);
+        const constraintText = normalizeConstraints(constraints);
         let literalMatched = false;
         let literalPartial = false;
         const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
         for (const q of queryList) {
             let filesWithScores = null;
             if (terms.length > 0) {
-                const literal = await searchByLiteralTerms(DB, q, terms, Math.max(perQueryTopK, 20));
-                const timeFiltered = applyTimeConstraint(literal, terms.join(' '), userContent || q, now);
+                const literal = await searchByLiteralTerms(DB, q, terms, Math.max(perQueryTopK, 50));
+                const timeFiltered = applyTimeConstraint(literal, constraintText || terms.join(' '), userContent || q, now);
                 if (timeFiltered) {
                     const ranked = await rerankRows(env, userContent || q, timeFiltered, { topN: Math.max(perQueryTopK, 20) });
-                    filesWithScores = ranked.map(row => ({
+                    const timeRanked = prioritizeByTimeConstraint(ranked, constraintText || terms.join(' '), userContent || q, now);
+                    filesWithScores = timeRanked.map(row => ({
                         ...row,
                         similarity_score: row.rerank_score ?? 1,
                         relevance: row.relevance ?? 1,
@@ -632,7 +634,6 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
         }
         let merged = [...seenIds.values()];
         merged.sort((a, b) => (b.similarity_score || 0) - (a.similarity_score || 0));
-        const constraintText = normalizeConstraints(constraints);
         let constraintResolved = true;
         let scopedPath = '';
         let scopedByName = false;
@@ -655,6 +656,7 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
         } else if (literalMatched && constraintText) {
             scopedByName = true;
         }
+        merged = prioritizeByTimeConstraint(merged, constraintText, userContent, now);
         const constraintPartial = terms.length > 0 && literalPartial && !scopeApplied;
         const filesWithScores = merged.slice(0, 20);
         if (filesWithScores.length === 0) {
@@ -774,16 +776,24 @@ async function handleSearchResults(guestbookEntry, searchResults, env, query = '
             ? `\n【附加限定】${constraint}（${scopedByName ? '已按文件名筛选' : scopedPath ? `已定位到 ${scopedPath}` : '已按限定筛选'}；标 [限定命中] 的条目已确认满足该限定${constraintPartial ? '。其余课程可能没有符合限定的资源，未标注条目必须按路径中的年份/学期逐条核对' : ''}）`
             : `\n【附加限定】${constraint}（库中未找到符合该限定的资源。下列结果不符合该限定，禁止当作满足限定的资源推荐，改填 pending_categories 并在 note 里说明已登记补充）`)
         : '';
+    const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+    const timeContext = describeCurrentTime(now);
     const secondPrompt = `搜索结果：
 ${resourceList}
 
+${timeContext}
+留言提交时间：${guestbookEntry.created_at || now}
 用户留言：${guestbookEntry.content}
 ${hitSummary}${constraintBlock}
 
 【匹配规则】只认同名或同一门课的高度相关资源。禁止靠上位概念、主题、课程类别硬凑（"发展对象"≠"党课"≠"习近平新时代中国特色社会主义思想概论"；"党课"≠"毛概/习概/马原"；"金属工艺学B"≠"汽车制造工艺学"/"金属学及热处理"；"创业学"≠培养方案目录）。宁可判未命中也不硬凑。
 【非课程请求】用户要的是培训、考试、活动、类别、证件、软件等非课程对象时，只有库里有同名对象才算命中；没有就全部进 pending_categories 或 keep_pending，【禁止】拿名字相近或主题相关的课程资料替代。
 【禁用兜底话术】禁止在 note 里写"可作参考""有助于学习""相关理论学习""供参考""先看这个"之类，把不符的资源包装成命中。note 只能陈述真实命中的课程名与路径，以及哪些没找到。
-【限定规则】用户有附加限定时，只有限定一致的资源才算匹配。标 [限定命中] 的条目已由检索确认满足限定；未标注的条目必须自己核对路径/文件名中的年份、学期是否一致，不一致即使课程名完全命中也不得推荐，禁止用"仅供参考"把不符资料当替代品。列表里没出现的目录不代表库里不存在，禁止据此断言"没有""缺失"，只能说"本次检索未命中"。
+【限定规则】用户有附加限定或相对时间（如"今年/这学期/本学期/去年/上半年/下半年"）时，只有限定与学期均一致的资源才算匹配。必须结合【当前时间】与【当前学期】核对每条结果路径/文件名中的 YYYY-YYYY-S 学年学期标签（即使标有 [限定命中] 也要复核具体学期）：
+- "这学期/本学期"仅匹配当前学期标签，不可用往年同季学期替代；
+- "今年"在9~12月优先当前学期，其次当年春季（(Y-1)-Y-2），不要把去年秋季（(Y-1)-Y-1）或明年春季（Y-(Y+1)-2）当成今年新资料；
+- 多学期并存时需在 note 中写明对应学期，若用户要的当前学期确实未命中，即使课程名完全命中也不得拿旧学期替代，应填入 pending_categories 或 keep_pending 登记补充。
+列表里没出现的目录不代表库里不存在，禁止据此断言"没有""缺失"，只能说"本次检索未命中"。
 
 有满足需求的资源就用 mark_resolved：每门命中课程的资源序号填进 matched_file_indices；未命中的课程填进 pending_categories 自动建待办。全部未命中用 keep_pending。
 优先推荐目录（📁，代表资源合集），但目录名必须与请求课程对得上，且学期不符的目录同样不得推荐。${todoHint}`;
@@ -844,7 +854,7 @@ ${hitSummary}${constraintBlock}
     ];
     const aiResponse = await fetchAIChatCompletion(
         [
-            { role: 'system', content: '你是资源匹配助手。任务是根据搜索结果判断是否真正满足用户的资源请求，宁缺毋滥：没有同名或同一门课的资源就判未命中，不得用主题相近的课程资料替代。用户请求多门课程时，可对命中部分给资源、未命中部分建待办。' },
+            { role: 'system', content: `你是资源匹配助手。任务是根据搜索结果判断是否真正满足用户的资源请求，宁缺毋滥：没有同名或同一门课或时间学期不符的资源就判未命中，不得用主题相近或旧学期的资料替代。用户请求多门课程时，可对命中部分给资源、未命中部分建待办。\n${timeContext}` },
             { role: 'user', content: secondPrompt }
         ],
         searchTools,
