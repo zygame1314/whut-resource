@@ -1,4 +1,4 @@
-import { addCorsHeaders, hybridSearch, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint } from '../utils.js';
+import { addCorsHeaders, hybridSearch, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 const SEARCH_PROMPT = `把搜索语解析成检索计划，只输出一行 JSON：
 {"keywords":"...","constraint":"...","unrelated":false}
 
@@ -94,7 +94,7 @@ export async function onRequestGet({ request, env }) {
             if (literalHit) scopedByName = true;
         }
         let filesWithScores;
-        if (literalHit) {
+        if (literalHit && hasCurrentSemesterHit(literalHit, constraint, query, now)) {
             const ranked = await rerankRows(env, query, literalHit, { topN: topK });
             const trimmed = filterByRelevance(ranked, { minRelevance: 0.15, relativeRatio: 0.3 });
             const timeRanked = prioritizeByTimeConstraint(trimmed, constraint, query, now);
@@ -115,11 +115,20 @@ export async function onRequestGet({ request, env }) {
                         scopedByName = scope.mode === 'name';
                         scopedPath = scope.path || '';
                         filesWithScores = prioritizeByTimeConstraint(mergeScopeFirst(scope, filesWithScores), constraint, query, now);
+                    } else if (literalHit) {
+                        const ranked = await rerankRows(env, query, literalHit, { topN: topK });
+                        const trimmed = filterByRelevance(ranked, { minRelevance: 0.15, relativeRatio: 0.3 });
+                        filesWithScores = prioritizeByTimeConstraint(trimmed, constraint, query, now).map(row => ({
+                            ...row,
+                            similarity_score: row.rerank_score ?? 1,
+                            relevance: row.relevance ?? 1,
+                            scoped: true
+                        }));
                     } else {
                         constraintResolved = false;
                     }
                 } catch (e) {
-                    constraintResolved = false;
+                    constraintResolved = Boolean(literalHit);
                     console.error('限定条件定位失败:', e);
                 }
             }

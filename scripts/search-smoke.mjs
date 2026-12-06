@@ -7,6 +7,7 @@ import {
   parseTimeConstraint,
   applyTimeConstraint,
   prioritizeByTimeConstraint,
+  hasCurrentSemesterHit,
   describeCurrentTime,
   filterByRelevance,
   mergeScopeFirst,
@@ -237,6 +238,16 @@ test('「今年上半年」「今年下半年」「去年」「前年」精准�
   assert.ok(!lastYear.some(r => r.name.includes('2023-2024-1')));
 
   assert.ok(describeCurrentTime(NOW).includes('当前学期：2026-2027-1'));
+});
+
+test('12月问「今年毛概」不把去年秋 2025-2026-1 当作命中，且未命中当前学期时继续触发语义检索', () => {
+  const DEC_NOW = '2026/12/06 21:57:00';
+  const oldAutumnOnly = [
+    file('2025-2026-1 毛概主观题.pdf', '0.课程资料/毛泽东思想和中国特色社会主义理论体系概论/2025-2026-1 毛概主观题.pdf')
+  ];
+  assert.equal(applyTimeConstraint(oldAutumnOnly, '2026', '求今年毛概的复习资料', DEC_NOW), null);
+  assert.equal(hasCurrentSemesterHit(XS['2025-2026-2'], '2026', '求今年毛概的复习资料', DEC_NOW), false);
+  assert.equal(hasCurrentSemesterHit(XS['2026-2027-1'], '2026', '求今年毛概的复习资料', DEC_NOW), true);
 });
 
 

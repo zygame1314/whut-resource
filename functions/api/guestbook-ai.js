@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
 const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
 const TOOLS = [
@@ -592,29 +592,40 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
         const constraintText = normalizeConstraints(constraints);
         let literalMatched = false;
         let literalPartial = false;
+        let hasLiteralSeed = false;
         const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
         for (const q of queryList) {
             let filesWithScores = null;
+            let seedLiteralHits = null;
             if (terms.length > 0) {
                 const literal = await searchByLiteralTerms(DB, q, terms, Math.max(perQueryTopK, 50));
                 const timeFiltered = applyTimeConstraint(literal, constraintText || terms.join(' '), userContent || q, now);
                 if (timeFiltered) {
                     const ranked = await rerankRows(env, userContent || q, timeFiltered, { topN: Math.max(perQueryTopK, 20) });
                     const timeRanked = prioritizeByTimeConstraint(ranked, constraintText || terms.join(' '), userContent || q, now);
-                    filesWithScores = timeRanked.map(row => ({
+                    const mappedLiteral = timeRanked.map(row => ({
                         ...row,
                         similarity_score: row.rerank_score ?? 1,
                         relevance: row.relevance ?? 1,
                         scoped: true
                     }));
-                    literalMatched = true;
+                    if (hasCurrentSemesterHit(mappedLiteral, constraintText || terms.join(' '), userContent || q, now)) {
+                        filesWithScores = mappedLiteral;
+                        literalMatched = true;
+                    } else {
+                        // 例如“今年”只字面命中了当年春季而未命中当前学期，保留结果并继续走语义/目录检索补全当前学期
+                        seedLiteralHits = mappedLiteral;
+                        hasLiteralSeed = true;
+                        literalPartial = true;
+                    }
                 } else {
                     literalPartial = true;
                 }
             }
             if (!filesWithScores) {
                 const searchResult = await hybridSearch(DB, VECTORIZE, env, q, { topK: perQueryTopK, vectorTopK: 20, ftsLimit: 20 });
-                filesWithScores = filterByRelevance(searchResult.results || []);
+                const semanticHits = filterByRelevance(searchResult.results || []);
+                filesWithScores = seedLiteralHits ? [...seedLiteralHits, ...semanticHits] : semanticHits;
             }
             perQueryHits[q] = filesWithScores.length;
             for (const f of filesWithScores) {
@@ -646,11 +657,14 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
                     scopedPath = scope.path || '';
                     merged = mergeScopeFirst(scope, merged);
                     scopeApplied = true;
+                } else if (hasLiteralSeed) {
+                    scopedByName = true;
+                    scopeApplied = true;
                 } else {
                     constraintResolved = false;
                 }
             } catch (e) {
-                constraintResolved = false;
+                constraintResolved = hasLiteralSeed;
                 console.error('留言板限定定位失败:', e);
             }
         } else if (literalMatched && constraintText) {
@@ -773,7 +787,7 @@ async function handleSearchResults(guestbookEntry, searchResults, env, query = '
         : '';
     const constraintBlock = constraint
         ? (constraintResolved
-            ? `\n【附加限定】${constraint}（${scopedByName ? '已按文件名筛选' : scopedPath ? `已定位到 ${scopedPath}` : '已按限定筛选'}；标 [限定命中] 的条目已确认满足该限定${constraintPartial ? '。其余课程可能没有符合限定的资源，未标注条目必须按路径中的年份/学期逐条核对' : ''}）`
+            ? `\n【附加限定】${constraint}（${scopedByName ? '已按文件名筛选' : scopedPath ? `已定位到 ${scopedPath}` : '已按限定筛选'}；标 [限定命中] 仅表示初筛命中限定词，仍须结合【当前时间】【当前学期】核对每条目的 YYYY-YYYY-S 标签是否真正符合用户要求${constraintPartial ? '；其余课程可能没有符合限定的资源，未标注条目必须按路径中的年份/学期逐条核对' : ''}）`
             : `\n【附加限定】${constraint}（库中未找到符合该限定的资源。下列结果不符合该限定，禁止当作满足限定的资源推荐，改填 pending_categories 并在 note 里说明已登记补充）`)
         : '';
     const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });

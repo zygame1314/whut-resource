@@ -1105,11 +1105,36 @@ function matchesTimeConstraint(row, parsed, loose = false) {
 }
 
 
+function isAllowedLooseForRelativeCurrentYear(row, parsed) {
+  const haystack = `${row.name || ''} ${row.key || ''}`;
+  const tags = collectTermTags(haystack);
+  if (tags.length === 0) return matchesTimeConstraint(row, parsed, true);
+  // 相对"今年"宽松回退时，不跨越到次年春季 (Y-(Y+1)-2)，9~12月也不回退到去年秋季 ((Y-1)-Y-1)
+  return tags.some(tag => parsed.years.some(year => {
+    if (tag.start === year && tag.semester === 2) return false;
+    if (parsed.nowMonth >= 9 && tag.end === year && tag.semester === 1) return false;
+    return year >= tag.start && year <= tag.end;
+  }));
+}
+
 function filterByTime(rows, parsed) {
   if (!parsed) return rows;
   const strict = rows.filter(row => matchesTimeConstraint(row, parsed));
   if (strict.length > 0) return strict;
+  if (parsed.relativeCurrentYear) {
+    return rows.filter(row => isAllowedLooseForRelativeCurrentYear(row, parsed));
+  }
   return rows.filter(row => matchesTimeConstraint(row, parsed, true));
+}
+
+export function hasCurrentSemesterHit(rows, constraint, query, now) {
+  const parsed = parseTimeConstraint(constraint, query, now);
+  if (!parsed || !parsed.relativeCurrentYear || !parsed.curTerm) return true;
+  if (!Array.isArray(rows) || rows.length === 0) return false;
+  const cur = parsed.curTerm;
+  return rows.some(row => collectTermTags(`${row.name || ''} ${row.key || ''}`).some(
+    tag => tag.start === cur.year && tag.end === cur.year + 1 && tag.semester === cur.semester
+  ));
 }
 
 export function applyTimeConstraint(rows, constraint, query, now) {
@@ -1817,6 +1842,9 @@ async function loadComparableDirs(DB, anchorDirs) {
   const shallowest = [...anchorDirs].sort((a, b) => depthOf(a.key) - depthOf(b.key))[0];
   const children = await loadChildDirs(DB, [shallowest.key]);
   if (children.length > 1) return children.slice(0, SCOPE_PICK_MAX_CANDIDATES);
+  if (children.length === 1 && collectTermTags(children[0].key).length > 0) {
+    return children;
+  }
 
   const parentSet = [...new Set(
     anchorDirs.map(d => toParentLookupKey(d.parent_path)).filter(Boolean)
@@ -1887,7 +1915,7 @@ async function pickDirectoryScope(env, DB, query, constraint, baseResults, now) 
   const directory = rows.find(r => normalizeDirKey(r.key) === scopeKey);
   if (!directory) return null;
   const children = rows.filter(r => normalizeDirKey(r.key) !== scopeKey);
-  if (!parsed || matchesTimeConstraint(directory, parsed, true)) {
+  if (!parsed || filterByTime([directory], parsed).length > 0) {
     return { path: scopeKey, directory, children };
   }
 
