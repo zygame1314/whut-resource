@@ -452,18 +452,22 @@ function promptGatewayCaptchaModal(svgHtml) {
             <div class="auth-box" style="max-width:360px;">
                 <button class="close-btn" type="button" aria-label="关闭">&times;</button>
                 <h3 class="auth-title" style="font-size:1.05rem;margin-bottom:10px;"><i class="fas fa-shield-alt"></i> 安全验证</h3>
-                <p style="font-size:0.86rem;opacity:0.85;margin-bottom:12px;">当前网络触发加强人机校验，请输入下方图形验证码：</p>
+                <p style="font-size:0.86rem;opacity:0.85;margin-bottom:12px;">当前网络触发二次校验，请计算下方算式结果：</p>
                 <div class="pow-svg-captcha-row">
                     <div class="pow-svg-captcha-img">${svgHtml}</div>
-                    <input type="text" class="pow-svg-captcha-input" maxlength="8" autocomplete="off" placeholder="验证码">
+                    <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
                 </div>
                 <button type="button" class="primary-btn full-width pow-svg-captcha-submit" style="margin-top:12px;">确认继续</button>
             </div>`;
         document.body.appendChild(mask);
+        requestAnimationFrame(() => requestAnimationFrame(() => mask.classList.add('is-open')));
         const input = mask.querySelector('.pow-svg-captcha-input');
         const submitBtn = mask.querySelector('.pow-svg-captcha-submit');
         const closeBtn = mask.querySelector('.close-btn');
-        const cleanup = () => mask.remove();
+        const cleanup = () => {
+            mask.classList.remove('is-open');
+            setTimeout(() => mask.remove(), 220);
+        };
         closeBtn.onclick = () => { cleanup(); reject(new Error('已取消人机验证')); };
         const submit = () => {
             const v = (input.value || '').trim();
@@ -473,7 +477,7 @@ function promptGatewayCaptchaModal(svgHtml) {
         };
         submitBtn.onclick = submit;
         input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
-        setTimeout(() => input.focus(), 40);
+        setTimeout(() => input.focus(), 140);
     });
 }
 
@@ -722,7 +726,7 @@ function updatePowUI(powEl, progress) {
     if (nonceEl) nonceEl.textContent = step.toLocaleString();
     if (hashEl) hashEl.textContent = hash || '--------';
     if (labelEl) {
-        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请输入下方图形验证码', done: '验证完成' };
+        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请计算下方算式结果', done: '验证完成' };
         let label = labels[phase] || '正在计算...';
         if (phase === 'idle' && powEl.classList.contains('pow-penalty')) label = '难度已提升，点击继续验证';
         labelEl.textContent = label;
@@ -774,23 +778,26 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         const box = document.createElement('div');
         box.className = 'pow-svg-captcha-box';
         box.innerHTML = `
+            <div class="pow-svg-captcha-tip">当前环境需二次校验 · 请计算算式结果</div>
             <div class="pow-svg-captcha-row">
                 <div class="pow-svg-captcha-img">${svgHtml}</div>
-                <input type="text" class="pow-svg-captcha-input" maxlength="8" autocomplete="off" placeholder="输入验证码">
+                <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
                 <button type="button" class="pow-svg-captcha-btn">确认</button>
             </div>`;
         powEl.insertAdjacentElement('afterend', box);
+        requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('is-open')));
         const input = box.querySelector('.pow-svg-captcha-input');
         const btn = box.querySelector('.pow-svg-captcha-btn');
         const submit = () => {
             const v = (input.value || '').trim();
             if (!v) { input.focus(); return; }
-            box.remove();
+            box.classList.remove('is-open');
+            setTimeout(() => box.remove(), 220);
             resolve(v);
         };
         btn.onclick = (e) => { e.stopPropagation(); submit(); };
         input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); } };
-        setTimeout(() => input.focus(), 30);
+        setTimeout(() => input.focus(), 140);
     });
 
     powEl.onclick = async () => {
