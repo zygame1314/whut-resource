@@ -1570,7 +1570,6 @@ export async function runMaintenanceSweep(env) {
       env.DB.prepare('DELETE FROM pending_resets WHERE expires_at < ?').bind(nowISO),
       env.DB.prepare('DELETE FROM pending_email_changes WHERE expires_at < ?').bind(nowISO),
       env.DB.prepare('DELETE FROM login_attempts WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM pow_challenges WHERE expires_at < ?').bind(nowISO),
       env.DB.prepare("DELETE FROM downloads WHERE downloaded_at < datetime('now', '-30 days')"),
       env.DB.prepare("DELETE FROM admin_requests WHERE created_at < datetime('now', '-7 days')"),
       env.DB.prepare("DELETE FROM maintenance_jobs WHERE status IN ('completed', 'failed') AND created_at < datetime('now', '-7 days')"),

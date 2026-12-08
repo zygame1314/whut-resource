@@ -17,7 +17,7 @@ export async function onRequest(context) {
         });
     }
     if (context.waitUntil) context.waitUntil(runMaintenanceSweep(env));
-    if (url.pathname.startsWith('/api/maintenance') || url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/api/pow') || url.pathname.startsWith('/api/site-stats') || url.pathname.startsWith('/api/oauth')) {
+    if (url.pathname.startsWith('/api/maintenance') || url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/api/site-stats') || url.pathname.startsWith('/api/oauth')) {
         return next();
     }
     try {

@@ -1,7 +1,58 @@
 import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchSiliconFlowChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
-import { verifyPowSolution, computePowBind, MIN_BITS, MAX_BITS } from './pow.js';
+const MIN_BITS = 16;
+const MAX_BITS = 21;
 const HIGH_RISK_MIN_BITS = 18;
+
+const BIND_FIELDS = {
+  'prepare-register': b => [b.emailPrefix],
+  'prepare-reset': b => [b.email],
+  'prepare-change-email': b => [b.newEmail]
+};
+
+async function computePowBind(action, body) {
+  const extract = BIND_FIELDS[action];
+  if (!extract) return '';
+  const fields = extract(body || {});
+  const msg = [action, ...fields.map(f => f == null ? '' : String(f))].join('|');
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyGatewayToken({ token, action, bind, minBits }, env) {
+  if (!token || typeof token !== 'string') {
+    return { valid: false, error: '请先完成人机验证' };
+  }
+  const url = env.POW_GATEWAY_URL || 'https://xiaoya-get-api.zygame1314.site/_verify/siteverify';
+  const secret = env.POW_GATEWAY_SECRET || '';
+  if (!secret) {
+    return { valid: false, error: '服务端人机网关未配置' };
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Gateway-Secret': secret
+      },
+      body: JSON.stringify({
+        token,
+        site: 'whut-resource',
+        action,
+        bind: bind || '',
+        minBits: minBits || 0
+      })
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.valid !== true) {
+      return { valid: false, error: (data && data.error) || '人机验证未通过，请重试' };
+    }
+    return { valid: true };
+  } catch (e) {
+    console.error('[auth] 调用人机验证网关失败:', e);
+    return { valid: false, error: '人机验证服务暂不可用，请稍后重试' };
+  }
+}
 const NICKNAME_MODERATION_PROMPT = `你是严格的昵称审核助手。逐条检查以下规则，命中任意一条即 REJECT。
 
 【必须拒绝的类型】
@@ -123,19 +174,17 @@ export async function onRequestPost({ request, env }) {
     if (typeof action !== 'string' || !action) {
       return new Response(JSON.stringify({ success: false, error: '缺少 action' }), { status: 400, headers: addCorsHeaders() });
     }
-    const powEnvProof = body.powEnv && typeof body.powEnv === 'object' ? body.powEnv : null;
     if (!env.DB) {
       return new Response(JSON.stringify({ success: false, error: '数据库未配置' }), { status: 500, headers: addCorsHeaders() });
     }
     if (action === 'prepare-register') {
-      const { powChallenge, powCheckpoints, nickname } = body;
-      if (powChallenge && powCheckpoints) {
-        const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
+      const { powToken, nickname } = body;
+      if (powToken) {
+        const powResult = await verifyGatewayToken({ token: powToken, minBits: HIGH_RISK_MIN_BITS, bind: await computePowBind(action, body), action }, env);
         if (!powResult.valid) {
           return new Response(JSON.stringify({
             success: false,
-            error: powResult.error || 'PoW 验证失败',
-            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+            error: powResult.error || 'PoW 验证失败'
           }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
@@ -224,14 +273,13 @@ export async function onRequestPost({ request, env }) {
       return new Response(JSON.stringify({ success: true, activated: false, pending: false, expired: true }), { status: 200, headers: addCorsHeaders() });
     }
     if (action === 'prepare-reset') {
-      const { powChallenge, powCheckpoints, newPassword } = body;
-      if (powChallenge && powCheckpoints) {
-        const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
+      const { powToken, newPassword } = body;
+      if (powToken) {
+        const powResult = await verifyGatewayToken({ token: powToken, minBits: HIGH_RISK_MIN_BITS, bind: await computePowBind(action, body), action }, env);
         if (!powResult.valid) {
           return new Response(JSON.stringify({
             success: false,
-            error: powResult.error || 'PoW 验证失败',
-            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+            error: powResult.error || 'PoW 验证失败'
           }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
@@ -295,18 +343,17 @@ export async function onRequestPost({ request, env }) {
       return new Response(JSON.stringify({ success: true, completed: true, pending: false, message: '请求已处理或已过期。' }), { status: 200, headers: addCorsHeaders() });
     }
     if (action === 'prepare-change-email') {
-      const { newEmail, powChallenge, powCheckpoints } = body;
+      const { newEmail, powToken } = body;
       const user = await getUserFromRequest(request, env);
       if (!user) {
         return new Response(JSON.stringify({ success: false, error: '未授权' }), { status: 401, headers: addCorsHeaders() });
       }
-      if (powChallenge && powCheckpoints) {
-        const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: HIGH_RISK_MIN_BITS, checkpoints: powCheckpoints, bind: await computePowBind(action, body), action, envProof: powEnvProof }, env);
+      if (powToken) {
+        const powResult = await verifyGatewayToken({ token: powToken, minBits: HIGH_RISK_MIN_BITS, bind: await computePowBind(action, body), action }, env);
         if (!powResult.valid) {
           return new Response(JSON.stringify({
             success: false,
-            error: powResult.error || 'PoW 验证失败',
-            envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+            error: powResult.error || 'PoW 验证失败'
           }), { status: 403, headers: addCorsHeaders() });
         }
       } else {
@@ -422,7 +469,7 @@ export async function onRequestPost({ request, env }) {
       return new Response(JSON.stringify(result), { status: result.success ? 200 : 500, headers: addCorsHeaders() });
     }
     if (action === 'whut-login') {
-      const { studentId: inputId, password, powChallenge, powCheckpoints, ssoCode, ssoCookies, ssoSmsCode } = body;
+      const { studentId: inputId, password, ssoCode, ssoCookies, ssoSmsCode } = body;
       if (!inputId || !password) {
         return new Response(JSON.stringify({ success: false, error: '学号/卡号和密码不能为空。' }), { status: 400, headers: addCorsHeaders() });
       }
@@ -441,15 +488,15 @@ export async function onRequestPost({ request, env }) {
       const requiredBits = escalateBitsFor(maxFailCount);
       const isSmsVerification = ssoSmsCode && ssoCookies;
       if (requireCaptcha && !isSmsVerification) {
-        if (powChallenge && powCheckpoints) {
-          const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: requiredBits, checkpoints: powCheckpoints, bind: '', action, envProof: powEnvProof }, env);
+        const { powToken } = body;
+        if (powToken) {
+          const powResult = await verifyGatewayToken({ token: powToken, minBits: requiredBits, bind: '', action }, env);
           if (!powResult.valid) {
             return new Response(JSON.stringify({
               success: false,
               error: powResult.error || 'PoW 验证失败',
               requireCaptcha: true,
-              requiredBits,
-              envMissing: powResult.envMissing && powResult.envMissing.length ? powResult.envMissing : undefined
+              requiredBits
             }), { status: 403, headers: addCorsHeaders() });
           }
         } else {
@@ -588,7 +635,6 @@ export async function onRequestPost({ request, env }) {
       }
     }
     if (action === 'login') {
-      const { powChallenge, powCheckpoints } = body;
       if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
         return new Response(JSON.stringify({ success: false, error: '账号和密码不能为空' }), { status: 400, headers: addCorsHeaders() });
       }
@@ -606,15 +652,15 @@ export async function onRequestPost({ request, env }) {
       const requireCaptcha = true;
       const requiredBits = escalateBitsFor(maxFailCount);
       if (requireCaptcha) {
-        if (powChallenge && powCheckpoints) {
-          const powResult = await verifyPowSolution({ challenge: powChallenge, minBits: requiredBits, checkpoints: powCheckpoints, bind: '', action, envProof: powEnvProof }, env);
+        const { powToken } = body;
+        if (powToken) {
+          const powResult = await verifyGatewayToken({ token: powToken, minBits: requiredBits, bind: '', action }, env);
           if (!powResult.valid) {
             return new Response(JSON.stringify({
               success: false,
               error: powResult.error || 'PoW 验证失败',
               requireCaptcha: true,
-              requiredBits,
-              envMissing: powResult.envMissing || undefined
+              requiredBits
             }), { status: 403, headers: addCorsHeaders() });
           }
         } else {

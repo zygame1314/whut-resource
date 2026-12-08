@@ -283,10 +283,8 @@ function showForgotPasswordModal(prefillEmail = '') {
                     action: 'prepare-reset',
                     email,
                     newPassword,
-                    powChallenge: powPayload.powChallenge,
-                    powCheckpoints: powPayload.powCheckpoints,
-                    powBind: powPayload.powBind,
-                    powEnv: powPayload.powEnv
+                    powToken: powPayload.powToken,
+                    powBind: powPayload.powBind
                 })
             });
             const data = await res.json();
@@ -655,10 +653,8 @@ function showChangeEmailModal() {
                 body: JSON.stringify({
                     action: 'prepare-change-email',
                     newEmail,
-                    powChallenge: powPayload.powChallenge,
-                    powCheckpoints: powPayload.powCheckpoints,
-                    powBind: powPayload.powBind,
-                    powEnv: powPayload.powEnv
+                    powToken: powPayload.powToken,
+                    powBind: powPayload.powBind
                 })
             });
             const data = await res.json();

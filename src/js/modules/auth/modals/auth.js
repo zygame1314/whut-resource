@@ -407,10 +407,8 @@ function showAuthModal(mode = 'login') {
             }
             let payload = { password };
             if (powData) {
-                payload.powChallenge = powData.powChallenge;
-                payload.powCheckpoints = powData.powCheckpoints;
+                payload.powToken = powData.powToken;
                 if (powData.powBind) payload.powBind = powData.powBind;
-                if (powData.powEnv) payload.powEnv = powData.powEnv;
             }
             if (isSso) {
                 payload.action = 'whut-login';
@@ -734,10 +732,8 @@ function showAuthModal(mode = 'login') {
                         emailPrefix,
                         password,
                         nickname,
-                        powChallenge: powData.powChallenge,
-                        powCheckpoints: powData.powCheckpoints,
-                        powBind: powData.powBind,
-                        powEnv: powData.powEnv
+                        powToken: powData.powToken,
+                        powBind: powData.powBind
                     })
                 });
                 const data = await res.json();

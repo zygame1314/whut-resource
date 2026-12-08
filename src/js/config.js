@@ -29,7 +29,9 @@ const API_ENDPOINTS = {
     oauthToken: `${API_BASE}/api/oauth/token`,
     oauthUserinfo: `${API_BASE}/api/oauth/userinfo`,
     oauthAdmin: `${API_BASE}/api/oauth-admin`,
-    pow: `${API_BASE}/api/pow`,
+    powGateway: (typeof window !== 'undefined' && window.location && /^resource\.haoli\.site$/i.test(window.location.hostname))
+        ? `${window.location.origin}/_verify`
+        : 'https://xiaoya-get-api.zygame1314.site/_verify',
     notifications: `${API_BASE}/api/notifications`
 };
 window.filesApiCache = {

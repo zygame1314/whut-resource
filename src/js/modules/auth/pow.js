@@ -389,13 +389,20 @@ function solveChainInWorker(challenge, steps, interval, bindHash, onProgress) {
     });
 }
 
+function getPowGatewayBase() {
+    if (typeof API_ENDPOINTS !== 'undefined' && API_ENDPOINTS.powGateway) {
+        return API_ENDPOINTS.powGateway;
+    }
+    return 'https://xiaoya-get-api.zygame1314.site/_verify';
+}
+
 async function fetchPowChallenge(hashRate, escalateBits, action, bindHash, envFallback) {
-    const powApiUrl = (typeof API_ENDPOINTS !== 'undefined' && API_ENDPOINTS.pow) ? API_ENDPOINTS.pow : '/api/pow';
-    const res = await fetch(powApiUrl, {
+    const res = await fetch(`${getPowGatewayBase()}/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            action: action || 'challenge',
+            site: 'whut-resource',
+            action: action || 'login',
             hashRate: Math.max(0, Math.round(hashRate) || 0),
             escalateBits: escalateBits || 0,
             bind: bindHash || '',
@@ -412,9 +419,62 @@ async function fetchPowChallenge(hashRate, escalateBits, action, bindHash, envFa
         envNonce: data.envNonce || '',
         requiresBrowser: !!data.requiresBrowser,
         envFallback: !!data.envFallback,
+        requiresCaptcha: !!data.requiresCaptcha,
+        captchaSvg: data.captchaSvg || '',
         expiresIn: data.expiresIn,
         penalty: normalizePowPenalty(data.penalty)
     };
+}
+
+async function verifyPowAtGateway(payload) {
+    const res = await fetch(`${getPowGatewayBase()}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+        const err = new Error(data.error || '人机验证失败');
+        if (Array.isArray(data.envMissing) && data.envMissing.length) {
+            err.envMissing = data.envMissing;
+        }
+        if (data.code) err.code = data.code;
+        throw err;
+    }
+    return data;
+}
+
+function promptGatewayCaptchaModal(svgHtml) {
+    return new Promise((resolve, reject) => {
+        const mask = document.createElement('div');
+        mask.className = 'auth-modal pow-captcha-modal';
+        mask.innerHTML = `
+            <div class="auth-box" style="max-width:360px;">
+                <button class="close-btn" type="button" aria-label="关闭">&times;</button>
+                <h3 class="auth-title" style="font-size:1.05rem;margin-bottom:10px;"><i class="fas fa-shield-alt"></i> 安全验证</h3>
+                <p style="font-size:0.86rem;opacity:0.85;margin-bottom:12px;">当前网络触发加强人机校验，请输入下方图形验证码：</p>
+                <div class="pow-svg-captcha-row">
+                    <div class="pow-svg-captcha-img">${svgHtml}</div>
+                    <input type="text" class="pow-svg-captcha-input" maxlength="8" autocomplete="off" placeholder="验证码">
+                </div>
+                <button type="button" class="primary-btn full-width pow-svg-captcha-submit" style="margin-top:12px;">确认继续</button>
+            </div>`;
+        document.body.appendChild(mask);
+        const input = mask.querySelector('.pow-svg-captcha-input');
+        const submitBtn = mask.querySelector('.pow-svg-captcha-submit');
+        const closeBtn = mask.querySelector('.close-btn');
+        const cleanup = () => mask.remove();
+        closeBtn.onclick = () => { cleanup(); reject(new Error('已取消人机验证')); };
+        const submit = () => {
+            const v = (input.value || '').trim();
+            if (!v) { input.focus(); return; }
+            cleanup();
+            resolve(v);
+        };
+        submitBtn.onclick = submit;
+        input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+        setTimeout(() => input.focus(), 40);
+    });
 }
 
 function clampPowEscalateBits(bits) {
@@ -443,28 +503,63 @@ function normalizePowPenalty(penalty) {
 }
 
 async function solvePowChallenge(onProgress, escalateBits, action, bindFields, options = {}) {
-    if (onProgress) onProgress({ step: 0, hash: '', phase: 'benchmark', challenge: '' });
-    const hashRate = await powBenchmarkInWorker(POW_BENCHMARK_MS);
-    if (onProgress) onProgress({ step: 0, hash: '', phase: 'benchmark_done', challenge: '', hashRate });
-    const bindHash = (bindFields && bindFields.length) ? await powBindHash(action, bindFields) : '';
-    if (onProgress) onProgress({ step: 0, hash: '', phase: 'fetching', challenge: '' });
-    const { challenge, bits, steps, interval, envNonce, penalty, envFallback } = await fetchPowChallenge(hashRate, escalateBits, action, bindHash, options.envFallback);
-    if (onProgress) onProgress({ step: 0, hash: '', phase: 'solving', challenge, penalty, powBits: bits });
-    const solvePromise = solveChainInWorker(challenge, steps, interval, bindHash, (p) => {
-        if (onProgress) onProgress({ step: p.step, hash: p.hash, phase: p.phase || 'computing', totalSteps: steps });
-    });
-    const envPromise = envNonce ? buildEnvProof(envNonce, hashRate) : Promise.resolve(null);
-    const [{ checkpoints }, powEnv] = await Promise.all([solvePromise, envPromise]);
-    return { powChallenge: challenge, powCheckpoints: checkpoints, powBits: bits, powBind: bindHash, powEnv: powEnv || undefined, envFallback: !!envFallback };
+    const runOnce = async (useFallback) => {
+        if (onProgress) onProgress({ step: 0, hash: '', phase: 'benchmark', challenge: '' });
+        const hashRate = await powBenchmarkInWorker(POW_BENCHMARK_MS);
+        if (onProgress) onProgress({ step: 0, hash: '', phase: 'benchmark_done', challenge: '', hashRate });
+        const bindHash = (bindFields && bindFields.length) ? await powBindHash(action, bindFields) : '';
+        if (onProgress) onProgress({ step: 0, hash: '', phase: 'fetching', challenge: '' });
+        const { challenge, bits, steps, interval, envNonce, penalty, envFallback, requiresCaptcha, captchaSvg } =
+            await fetchPowChallenge(hashRate, escalateBits, action, bindHash, useFallback);
+        if (onProgress) onProgress({ step: 0, hash: '', phase: 'solving', challenge, penalty, powBits: bits });
+        const solvePromise = solveChainInWorker(challenge, steps, interval, bindHash, (p) => {
+            if (onProgress) onProgress({ step: p.step, hash: p.hash, phase: p.phase || 'computing', totalSteps: steps });
+        });
+        const envPromise = envNonce ? buildEnvProof(envNonce, hashRate) : Promise.resolve(null);
+        const [{ checkpoints }, powEnv] = await Promise.all([solvePromise, envPromise]);
+
+        let captchaCode = '';
+        if (requiresCaptcha && captchaSvg) {
+            if (onProgress) onProgress({ step: steps, hash: '', phase: 'captcha', challenge, totalSteps: steps });
+            captchaCode = typeof options.promptCaptcha === 'function'
+                ? await options.promptCaptcha(captchaSvg)
+                : await promptGatewayCaptchaModal(captchaSvg);
+        }
+
+        const verified = await verifyPowAtGateway({
+            site: 'whut-resource',
+            action: action || 'login',
+            challenge,
+            checkpoints,
+            bind: bindHash,
+            envProof: powEnv || undefined,
+            captchaCode: captchaCode || undefined
+        });
+        if (onProgress) onProgress({ step: steps, hash: '', phase: 'done', challenge, totalSteps: steps });
+        return {
+            powToken: verified.powToken,
+            powBits: verified.bits || bits,
+            powBind: bindHash,
+            envFallback: !!envFallback
+        };
+    };
+
+    try {
+        return await runOnce(!!options.envFallback);
+    } catch (e) {
+        const allowFallback = action === 'login' || action === 'whut-login';
+        if (!options.envFallback && allowFallback && Array.isArray(e?.envMissing) && e.envMissing.length) {
+            return await runOnce(true);
+        }
+        throw e;
+    }
 }
 
 async function solveLoginPowSilently(envFallback) {
     const result = await solvePowChallenge(() => {}, 0, 'login', null, { envFallback: !!envFallback });
     return {
-        powChallenge: result.powChallenge,
-        powCheckpoints: result.powCheckpoints,
-        powBind: result.powBind,
-        powEnv: result.powEnv
+        powToken: result.powToken,
+        powBind: result.powBind
     };
 }
 
@@ -609,7 +704,8 @@ function updatePowUI(powEl, progress) {
         if (phase === 'benchmark' || phase === 'benchmark_done') pct = 5;
         else if (phase === 'fetching') pct = 10;
         else if (phase === 'solving') pct = 25;
-        else if (phase === 'computing' && progress.totalSteps) pct = 25 + Math.min(step / progress.totalSteps, 1) * 75;
+        else if (phase === 'computing' && progress.totalSteps) pct = 25 + Math.min(step / progress.totalSteps, 1) * 70;
+        else if (phase === 'captcha') pct = 95;
         else if (phase === 'done') pct = 100;
         if (phase === 'idle') {
             ring.style.transition = 'none';
@@ -626,7 +722,7 @@ function updatePowUI(powEl, progress) {
     if (nonceEl) nonceEl.textContent = step.toLocaleString();
     if (hashEl) hashEl.textContent = hash || '--------';
     if (labelEl) {
-        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', done: '验证完成' };
+        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请输入下方图形验证码', done: '验证完成' };
         let label = labels[phase] || '正在计算...';
         if (phase === 'idle' && powEl.classList.contains('pow-penalty')) label = '难度已提升，点击继续验证';
         labelEl.textContent = label;
@@ -663,16 +759,58 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         if (!solving && !solved) updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' });
     };
 
+    const clearInlineCaptcha = () => {
+        const old = powEl.parentElement && powEl.parentElement.querySelector('.pow-svg-captcha-box');
+        if (old) old.remove();
+    };
+
+    const promptInlineCaptcha = (svgHtml) => new Promise((resolve, reject) => {
+        clearInlineCaptcha();
+        const parent = powEl.parentElement;
+        if (!parent) {
+            promptGatewayCaptchaModal(svgHtml).then(resolve, reject);
+            return;
+        }
+        const box = document.createElement('div');
+        box.className = 'pow-svg-captcha-box';
+        box.innerHTML = `
+            <div class="pow-svg-captcha-row">
+                <div class="pow-svg-captcha-img">${svgHtml}</div>
+                <input type="text" class="pow-svg-captcha-input" maxlength="8" autocomplete="off" placeholder="输入验证码">
+                <button type="button" class="pow-svg-captcha-btn">确认</button>
+            </div>`;
+        powEl.insertAdjacentElement('afterend', box);
+        const input = box.querySelector('.pow-svg-captcha-input');
+        const btn = box.querySelector('.pow-svg-captcha-btn');
+        const submit = () => {
+            const v = (input.value || '').trim();
+            if (!v) { input.focus(); return; }
+            box.remove();
+            resolve(v);
+        };
+        btn.onclick = (e) => { e.stopPropagation(); submit(); };
+        input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); } };
+        setTimeout(() => input.focus(), 30);
+    });
+
     powEl.onclick = async () => {
         if (solved || solving) return;
         solving = true;
         powEl.style.cursor = 'default';
+        clearInlineCaptcha();
         try {
             const bindFields = typeof getBindFields === 'function' ? getBindFields() : [];
-            result = await solvePowChallenge((p) => updatePowUI(powEl, p), escalateBits, action, bindFields, { envFallback });
+            result = await solvePowChallenge(
+                (p) => updatePowUI(powEl, p),
+                escalateBits,
+                action,
+                bindFields,
+                { envFallback, promptCaptcha: promptInlineCaptcha }
+            );
             solved = true;
             setTimeout(() => { if (onSolved) onSolved(result); }, 600);
         } catch (e) {
+            clearInlineCaptcha();
             solving = false;
             powEl.style.cursor = 'pointer';
             powEl.classList.remove('pow-working');
@@ -692,7 +830,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         setEscalateBits: (b) => { escalateBits = clampPowEscalateBits(b); syncEscalatePenalty(); },
         setMinBits: (b) => { escalateBits = Math.max(escalateBits, clampPowEscalateBits(b)); syncEscalatePenalty(); },
         setEnvFallback: (v) => { envFallback = !!v; },
-        reset: () => { solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
+        reset: () => { clearInlineCaptcha(); solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
         meetsRequired: () => solved && !!result && result.powBits >= escalateBits,
         requiredBits: () => escalateBits,
         el: powEl
