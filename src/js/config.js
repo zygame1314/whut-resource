@@ -1,6 +1,17 @@
-const API_BASE = (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol))
-    ? window.location.origin
-    : 'https://resource.haoli.site';
+const API_BASE = (() => {
+    const PROD_API_BASE = 'https://resource.haoli.site';
+    if (typeof window === 'undefined' || !window.location) return PROD_API_BASE;
+    const { protocol, hostname, port, origin, search } = window.location;
+    if (!/^https?:$/i.test(protocol)) return PROD_API_BASE;
+    const isLocalHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(hostname);
+    if (!isLocalHost) return origin;
+    try {
+        const apiMode = new URLSearchParams(search).get('api');
+        if (apiMode === 'local') return origin;
+        if (apiMode === 'prod') return PROD_API_BASE;
+    } catch (e) { }
+    return port === '8788' ? origin : PROD_API_BASE;
+})();
 const API_ENDPOINTS = {
     auth: `${API_BASE}/api/auth`,
     upload: `${API_BASE}/api/upload`,
@@ -213,7 +224,6 @@ window.showNotification = function (message, type = 'info', duration = 3000) {
         <div class="notification-progress"></div>
     `;
     container.appendChild(notification);
-
     void notification.offsetWidth;
     requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -227,12 +237,10 @@ window.showNotification = function (message, type = 'info', duration = 3000) {
     let rafId = null;
     let timeoutId = null;
     let isRemoved = false;
-
     const updateProgress = (pct) => {
         lastPct = pct;
         if (progressBar) progressBar.style.transform = `scaleX(${pct})`;
     };
-
     const tick = (now) => {
         const elapsed = elapsedInSlice + (now - pauseAt);
         const pct = Math.max(0, 1 - elapsed / duration);
@@ -259,19 +267,16 @@ window.showNotification = function (message, type = 'info', duration = 3000) {
         notification.addEventListener('transitionend', onEnd, { once: true });
         setTimeout(onEnd, 400);
     };
-
     const startTimer = () => {
         if (lastPct <= 0) return;
         elapsedInSlice = (1 - lastPct) * duration;
         pauseAt = performance.now();
         rafId = requestAnimationFrame(tick);
-
         timeoutId = setTimeout(removeNotification, lastPct * duration);
     };
     const pauseTimer = () => {
         if (timeoutId) clearTimeout(timeoutId);
         if (rafId) cancelAnimationFrame(rafId);
-
         elapsedInSlice += (performance.now() - pauseAt);
         updateProgress(Math.max(0, 1 - elapsedInSlice / duration));
     };

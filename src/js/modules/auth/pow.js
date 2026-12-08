@@ -775,7 +775,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         const box = document.createElement('div');
         box.className = 'pow-svg-captcha-box';
         box.innerHTML = `
-            <div class="pow-svg-captcha-tip">当前环境需二次校验 · 请计算算式结果</div>
+            <div class="pow-svg-captcha-tip"><i class="fas fa-shield-alt"></i><span>当前环境需二次校验 · 请计算算式结果</span></div>
             <div class="pow-svg-captcha-row">
                 <div class="pow-svg-captcha-img">${svgHtml}</div>
                 <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
