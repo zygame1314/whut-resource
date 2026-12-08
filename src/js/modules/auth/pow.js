@@ -520,15 +520,12 @@ async function solvePowChallenge(onProgress, escalateBits, action, bindFields, o
             if (onProgress) onProgress({ step: p.step, hash: p.hash, phase: p.phase || 'computing', totalSteps: steps });
         });
         const envPromise = envNonce ? buildEnvProof(envNonce, hashRate) : Promise.resolve(null);
-        const [{ checkpoints }, powEnv] = await Promise.all([solvePromise, envPromise]);
-
-        let captchaCode = '';
-        if (requiresCaptcha && captchaSvg) {
-            if (onProgress) onProgress({ step: steps, hash: '', phase: 'captcha', challenge, totalSteps: steps });
-            captchaCode = typeof options.promptCaptcha === 'function'
-                ? await options.promptCaptcha(captchaSvg)
-                : await promptGatewayCaptchaModal(captchaSvg);
-        }
+        const captchaPromise = (requiresCaptcha && captchaSvg)
+            ? (typeof options.promptCaptcha === 'function'
+                ? options.promptCaptcha(captchaSvg)
+                : promptGatewayCaptchaModal(captchaSvg))
+            : Promise.resolve('');
+        const [{ checkpoints }, powEnv, captchaCode] = await Promise.all([solvePromise, envPromise, captchaPromise]);
 
         const verified = await verifyPowAtGateway({
             site: 'whut-resource',
