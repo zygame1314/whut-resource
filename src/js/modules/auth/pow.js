@@ -723,7 +723,7 @@ function updatePowUI(powEl, progress) {
     if (nonceEl) nonceEl.textContent = step.toLocaleString();
     if (hashEl) hashEl.textContent = hash || '--------';
     if (labelEl) {
-        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请计算下方算式结果', done: '验证完成' };
+        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请计算算式结果', done: '验证完成' };
         let label = labels[phase] || '正在计算...';
         if (phase === 'idle' && powEl.classList.contains('pow-penalty')) label = '难度已提升，点击继续验证';
         labelEl.textContent = label;
