@@ -1,5 +1,5 @@
 const path = require('path');
-const srcDir = path.resolve(__dirname, '../../');
+const srcDir = path.dirname(path.dirname(__dirname));
 const distDir = path.join(srcDir, 'dist');
 const jsSrcDir = path.join(srcDir, 'src', 'js');
 const cssSrcDir = path.join(srcDir, 'src', 'css');
@@ -66,12 +66,23 @@ const guestbookModules = [
     'modules/guestbook/init.js'
 ];
 const jsBundles = {
-    'script.js': scriptModules,
+    'script.js': [
+        ...scriptModules,
+        'modules/announcements.js',
+        'modules/graph.js',
+        'modules/tutorial.js',
+        'modules/download-manager.js',
+        'modules/download-manager-ui.js',
+        'modules/download-log.js',
+        'modules/site-stats.js',
+        'modules/browser-guide.js',
+        'modules/page-viewer.js',
+        'modules/donation-popup.js',
+        'modules/share-popup.js'
+    ],
     'upload.js': uploadModules,
     'auth.js': authModules,
     'guestbook.js': guestbookModules,
-    'config.js': ['config.js', 'modules/lazy-loader.js', 'modules/particles.js', 'modules/time.js', 'modules/popup-queue.js'],
-    'oauth.js': ['modules/oauth.js'],
     'announcements.js': ['modules/announcements.js'],
     'graph.js': ['modules/graph.js'],
     'tutorial.js': ['modules/tutorial.js'],
@@ -107,6 +118,9 @@ const excludeFiles = [
     'package-lock.json',
     'build.js',
     'wrangler.toml',
+    'wrangler.jsonc',
+    'worker.js',
+    '.assetsignore',
     '.gitignore',
     'README.md',
     'LICENSE',
