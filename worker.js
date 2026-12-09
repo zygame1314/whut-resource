@@ -86,14 +86,37 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (pathname === '/api/ws') {
+      const wsContext = {
+        request,
+        env,
+        params: {},
+        data: {},
+        waitUntil: (promise) => ctx.waitUntil(promise),
+        passThroughOnException: () => ctx.passThroughOnException(),
+        next: () => invokePagesModule(wsMod, wsContext),
+      };
+      wsContext.next = () => invokePagesModule(wsMod, wsContext);
+      return apiMiddleware(wsContext);
+    }
+
+    let effectiveRequest = request;
+    const fwdHost = request.headers.get('X-Forwarded-Host');
+    const proxySecret = request.headers.get('X-Proxy-Secret');
+    if (fwdHost === 'resource.haoli.site' && proxySecret && env.PROXY_SECRET && proxySecret === env.PROXY_SECRET) {
+      const rewrittenUrl = new URL(request.url);
+      rewrittenUrl.hostname = fwdHost;
+      effectiveRequest = new Request(rewrittenUrl.toString(), request);
+    }
+
     const context = {
-      request,
+      request: effectiveRequest,
       env,
       params: {},
       data: {},
       waitUntil: (promise) => ctx.waitUntil(promise),
       passThroughOnException: () => ctx.passThroughOnException(),
-      next: () => env.ASSETS.fetch(request),
+      next: () => env.ASSETS.fetch(effectiveRequest),
     };
 
     const wkMod = WELL_KNOWN_ROUTES[pathname];
@@ -115,12 +138,12 @@ export default {
         if (apiMod) {
           return invokePagesModule(apiMod, context);
         }
-        return env.ASSETS.fetch(request);
+        return env.ASSETS.fetch(effectiveRequest);
       };
 
       return apiMiddleware(context);
     }
 
-    return env.ASSETS.fetch(request);
+    return env.ASSETS.fetch(effectiveRequest);
   },
 };
