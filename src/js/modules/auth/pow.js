@@ -393,7 +393,7 @@ function getPowGatewayBase() {
     if (typeof API_ENDPOINTS !== 'undefined' && API_ENDPOINTS.powGateway) {
         return API_ENDPOINTS.powGateway;
     }
-    return 'https://xiaoya-get-api.zygame1314.site/_verify';
+    return 'https://xiaoya-get-api.zygame1314.com/_verify';
 }
 
 async function fetchPowChallenge(hashRate, escalateBits, action, bindHash, envFallback) {

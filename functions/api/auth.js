@@ -23,7 +23,7 @@ async function verifyGatewayToken({ token, action, bind, minBits }, env) {
   if (!token || typeof token !== 'string') {
     return { valid: false, error: '请先完成人机验证' };
   }
-  const url = env.POW_GATEWAY_URL || 'https://xiaoya-get-api.zygame1314.site/_verify/siteverify';
+  const url = env.POW_GATEWAY_URL || 'https://xiaoya-get-api.zygame1314.com/_verify/siteverify';
   const secret = env.POW_GATEWAY_SECRET || '';
   if (!secret) {
     return { valid: false, error: '服务端人机网关未配置' };
