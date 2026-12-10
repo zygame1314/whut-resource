@@ -15,12 +15,12 @@
 - 列表/网格视图切换、多种排序方式
 - 文件类型筛选（文件夹 / 链接 / PDF / 文档 / 图片 / 视频）
 - 分页浏览（每页 20 条）
-- 收藏夹（收藏常用资源）
+- 收藏夹 + 文件夹订阅（更新提醒）
 
 ### 🔍 智能搜索
 - **全文搜索**：基于 SQLite FTS5，支持中文逐字分词与缩写匹配
-- **AI 语义搜索**：基于向量嵌入 (Qwen3-Embedding) + 重排序 (bge-reranker)，理解自然语言查询意图
-- **搜索历史**：本地记录与快速复用
+- **AI 语义搜索**：向量嵌入 (Qwen3-Embedding) + 重排序 (bge-reranker)，理解自然语言查询意图
+- **搜索历史 / 吸顶搜索栏**：本地记录与快速复用，滚动时自动停靠
 
 ### 📤 文件上传
 - 拖拽上传 / 文件选择器 / 外部链接上传
@@ -42,6 +42,10 @@
 - **实时通知**：基于 WebSocket 的实时通知中心，支持留言状态变更、回复提醒及即时界面同步
 - 点赞、状态管理（未解决/已解决/已驳回）
 
+### 🔔 站内通知
+- 文件夹更新、留言回复、公告统一通知中心
+- WebSocket 实时推送 + 未读徽标，支持分页与已读管理
+
 ### ⚡ 文件助推与评论
 - 文件助推（boost）+ 评论，含 AI 自动审核
 - 助推数统计，热门资源聚合
@@ -50,20 +54,21 @@
 - 仅限 `@whut.edu.cn` 邮箱注册 + 邮箱验证
 - 武汉理工统一认证 (CAS/SSO) 登录
 - **Passkey / WebAuthn** 无密码登录
-- **工作量证明 (PoW)** 注册/重置防刷；密码登录首次提交即需完成 PoW，失败后自动提升难度
-- 隐私浏览器 / 无 GPU 环境可通过“加强人机验证”（更高难度 PoW）替代浏览器环境证明
+- **统一人机验证网关**：PoW + 触发式原生 SVG 验证码，注册/重置/登录防刷
+- 隐私浏览器 / 无 GPU 环境可走“加强人机验证”降级
 - JWT 认证 + 角色权限（user / admin / super_admin）
 
 ### 🔑 OAuth2 提供方
 - 本平台同时作为 **OAuth2 / OIDC 提供方** 对外输出统一认证
-- 授权码流程 + PKCE，端点 `/api/oauth/authorize` `/api/oauth/token` `/api/oauth/userinfo`
+- 授权码流程 + PKCE；提供 OIDC Discovery 与 JWKS
+- 端点 `/api/oauth/authorize` `/api/oauth/token` `/api/oauth/userinfo`
 - 超管可管理第三方客户端（`/api/oauth-admin`）
 - 接入教程见 `docs/SSO集成教程.md`
 
 ### 🛡️ 管理后台
 - 公告管理（Markdown 支持）
 - 留言板 AI 辅助审核
-- 删除审批工作流（admin_requests，审批通过后服务端直接入队异步删除 R2 文件）
+- 删除审批流（`admin_requests`，通过后直接入队异步删除 R2 文件）
 - 操作审计日志（admin_logs）
 - 维护模式开关
 - 用户管理（封禁、配额调整、admin-management）
@@ -77,12 +82,12 @@
 - 文件预览（PDF.js / 图片 / 视频 / 文本）
 - 外部链接安全检测（Google Safe Browsing）
 - 站点统计（在线人数、GitHub 提交记录）
-- 捐助弹窗
+- 捐助弹窗 / 下载后分享引导
 - 应用内浏览器检测引导
 - 帮助页查看器（下载帮助 / 留言规范 / 上传指南 / 搜索技巧 / 分享规范）
 - Shepherd.js 新手引导
 - PWA 离线缓存 + 可安装应用
-- 深色/浅色主题切换
+- 10 套主题（含自动昼夜切换）+ 粒子背景
 
 ---
 
@@ -98,7 +103,7 @@
 | 技术 | 用途 |
 |---|---|
 | Vanilla JavaScript (ES6+) | 全部前端逻辑，模块化构建打包 |
-| 自定义 CSS（11 模块架构） | 主题、动画、响应式 |
+| 自定义 CSS（13 模块架构） | 主题、动画、响应式 |
 | Marked.js + KaTeX + Highlight.js | Markdown 渲染、数学公式、代码高亮 |
 | marked-footnote / marked-highlight / marked-katex-extension | Marked 插件（脚注、高亮、公式） |
 | DOMPurify | XSS 过滤 |
@@ -110,22 +115,25 @@
 ### 后端（Cloudflare 全家桶）
 | 技术 | 用途 |
 |---|---|
-| Cloudflare Pages Functions | Serverless API |
+| Cloudflare Workers + Static Assets | 静态站点与 Serverless API 统一托管 |
 | Cloudflare D1 | SQLite 数据库 |
 | Cloudflare R2 | 对象存储 |
 | Cloudflare Vectorize | 向量索引（AI 语义搜索） |
 | Cloudflare Durable Objects | WebSocket 实时日志 + 在线计数 |
 | Cloudflare Email Workers | 邮箱验证码接收/解析 |
 | Cloudflare Queues | 异步任务：留言板 AI 审核、文件 R2 搬移/删除、向量索引同步、R2 全量同步/清理、向量重建、批量删除（独立 consumer Worker） |
+| Cloudflare Workers AI | Clef 决策审核（昵称/评论/留言前置审核） |
 
-> AI 能力通过 SiliconFlow HTTP API 实现（非 Workers AI 绑定），需在 Pages 环境变量/Secret 中配置 `SILICONFLOW_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY` 等。AI 审核 consumer Worker（`worker-ai/`）额外需要 `AI_API_KEY`（对话模型密钥）与 `SILICONFLOW_API_KEY`（向量嵌入密钥）。
+> AI 能力由 SiliconFlow（嵌入 / 重排 / 回退对话）、兼容 OpenAI 的推理服务（主对话模型）与 Workers AI（Clef 审核）共同提供。需配置 `AI_API_KEY`、`SILICONFLOW_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY`、`POW_GATEWAY_URL`、`POW_GATEWAY_SECRET` 等；队列 consumer（`worker-ai/`）需单独配置 `AI_API_KEY` 与 `SILICONFLOW_API_KEY`。
 
 ### AI 服务
 | 模型 / 服务 | 用途 |
 |---|---|
 | Qwen3-Embedding-0.6B (SiliconFlow) | 文本向量化 |
 | bge-reranker-v2-m3 (SiliconFlow) | 搜索结果重排序 |
-| Qwen3-8B (SiliconFlow) | 留言板 AI 审核与回复 |
+| deepseek-v4.1-flash（`AI_MODEL` 可配） | 留言板 AI 审核与回复主模型 |
+| Qwen3-8B (SiliconFlow) | 主模型失败时回退 |
+| @cf/cloudflare/clef (Workers AI) | 昵称/评论/留言决策审核 |
 
 ### 构建工具
 | 技术 | 用途 |
@@ -140,7 +148,7 @@
 
 ## 项目结构
 
-> 根目录下的 JS/CSS（如 `script.js`、`auth.js`、`css/style.css` 等）均为**构建产物**，由 `src/` 经 `scripts/dev.js`（开发态，未压缩）或 `build.js`（生产态，压缩+哈希）生成，请勿直接编辑。
+> 除 `sw.js` 与 `worker.js` 外，根目录下的前端 JS/CSS（如 `script.js`、`auth.js`、`css/style.css` 等）均为**构建产物**，由 `src/` 经 `scripts/dev.js`（开发态，未压缩）或 `build.js`（生产态，压缩+哈希）生成，请勿直接编辑。
 
 ```
 ├── index.html                  # 主页（文件浏览器）
@@ -154,20 +162,24 @@
 ├── sharing_rules.html          # 帮助页：分享规范
 ├── privacy.html                # 隐私政策（个人信息保护）
 ├── terms.html                  # 用户协议（使用条款）
-├── *.js / css/                  # 构建产物（见 src/ 源文件）
-├── sw.js                        # Service Worker
-├── theme-init.js                # 主题初始化
-├── manifest.json                # PWA 清单
+├── worker.js                   # Worker 入口：API 路由、WebSocket、OIDC、代理与静态资源
+├── wrangler.jsonc              # 主站 Worker 配置（Assets/D1/R2/Vectorize/Queues/DO/AI）
+├── wrangler.toml               # 旧 Pages 配置（兼容保留）
+├── _headers                    # 安全响应头与缓存策略
+├── sw.js                       # Service Worker 源文件（构建时注入版本）
+├── theme-init.js               # 构建产物（源文件 src/js/theme-init.js）
+├── manifest.json               # PWA 清单
+├── *.js / css/                 # 构建产物（见 src/ 源文件）
 ├── src/
 │   ├── js/
-│   │   ├── config.js           # API 端点、全局配置
+│   │   ├── config.js           # API 端点、全局配置、请求缓存
 │   │   ├── core.js             # 文件浏览核心逻辑
 │   │   ├── main.js             # 主页初始化、搜索、主题
 │   │   ├── actions.js          # 文件操作（下载/删除/移动/分享）
 │   │   ├── upload_main.js      # 上传页初始化
 │   │   ├── utils.js            # 工具函数
 │   │   ├── globals.js          # DOM 引用与全局状态
-│   │   ├── sw.js               # Service Worker 源文件
+│   │   ├── theme-init.js       # 主题初始化源文件
 │   │   ├── ui/
 │   │   │   ├── render.js        # 文件列表渲染、分页
 │   │   │   ├── modals.js        # 弹窗组件
@@ -181,25 +193,31 @@
 │   │       ├── graph.js        # 知识图谱
 │   │       ├── preview.js      # 文件预览
 │   │       ├── batch.js        # 批量操作
-│   │       ├── download-manager.js
-│   │       ├── download-manager-ui.js
+│   │       ├── download-manager.js / download-manager-ui.js
 │   │       ├── download-log.js # WebSocket 下载日志客户端
 │   │       ├── tutorial.js     # 新手引导
-│   │       ├── search-history.js
+│   │       ├── search-history.js / search-dock.js  # 搜索历史 / 吸顶搜索栏
+│   │       ├── notifications.js # 通知中心
 │   │       ├── lazy-loader.js  # 模块懒加载器
 │   │       ├── site-stats.js   # 站点统计
 │   │       ├── browser-guide.js # 应用内浏览器引导
 │   │       ├── page-viewer.js  # 帮助页 AJAX 查看器
-│   │       └── donation-popup.js # 捐助弹窗
+│   │       ├── donation-popup.js / share-popup.js # 捐助 / 分享引导
+│   │       ├── particles.js    # 主题粒子背景
+│   │       ├── popup-queue.js  # 弹窗队列
+│   │       └── time.js         # 时间解析与格式化
 │   └── css/
-│       └── modules/            # 11 模块 CSS（base/animations/layout/components/pages/dynamic/tutorial/graph/authorize/browser-guide/page-viewer）
-├── functions/                  # Cloudflare Pages Functions（Serverless API）
-│   ├── utils.js                # JWT、哈希、CORS、AI(SiliconFlow)、向量搜索工具
+│       └── modules/            # 13 模块 CSS（base/animations/layout/components/pages/dynamic/tutorial/graph/authorize/browser-guide/page-viewer/notifications/friend-links）
+├── functions/                  # API 模块（由 worker.js 路由）
+│   ├── utils.js                # JWT、哈希、CORS、AI、向量搜索、队列任务
 │   ├── whut-email.js           # Email Worker（邮件解析）
+│   ├── .well-known/            # OIDC Discovery 与 JWKS
+│   │   ├── openid-configuration.js
+│   │   └── jwks.json.js
 │   └── api/
 │       ├── _middleware.js      # 维护模式中间件
 │       ├── auth.js             # 认证 API
-│       ├── files.js            # 文件 CRUD + 搜索
+│       ├── files.js            # 文件 CRUD、搜索、收藏、订阅
 │       ├── upload.js           # 上传 API
 │       ├── preview.js          # 预览签名链接
 │       ├── download/[[path]].js # 动态路径下载
@@ -207,45 +225,45 @@
 │       ├── guestbook-ai.js     # AI 审核 API
 │       ├── ai-search.js        # AI 语义搜索 API
 │       ├── announcements.js    # 公告管理
-│       ├── batch-download.js  # 批量打包下载
-│       ├── maintenance.js     # 维护模式
-│       ├── path-recommend.js  # 上传路径推荐
-│       ├── admin-logs.js      # 操作审计日志
-│       ├── admin-management.js # 用户/管理管理
-│       ├── admin-requests.js  # 管理员审批
-│       ├── file-boosts.js     # 文件助推/评论 + AI 审核
-│       ├── passkey.js         # Passkey/WebAuthn
-│       ├── pow.js             # 工作量证明防刷
-│       ├── reindex.js         # 向量索引重建
-│       ├── site-stats.js      # 站点统计
-│       ├── sso-utils.js       # SSO/CAS 工具（RSA 验签）
-│       ├── sync.js            # R2/D1/Vectorize 数据同步
-│       ├── todos.js           # TODO 任务管理
-│       ├── url-safety.js      # 链接安全检测
+│       ├── batch-download.js   # 批量打包下载
+│       ├── maintenance.js      # 维护模式
+│       ├── path-recommend.js   # 上传路径推荐
+│       ├── admin-logs.js       # 操作审计日志
+│       ├── admin-management.js # 用户/管理员管理与审批工作流
+│       ├── file-boosts.js      # 文件助推/评论 + AI 审核
+│       ├── notifications.js    # 站内通知
+│       ├── passkey.js          # Passkey/WebAuthn
+│       ├── reindex.js          # 向量索引重建 / 文件任务重试
+│       ├── site-stats.js       # 站点统计
+│       ├── sso-utils.js        # SSO/CAS 工具（RSA 验签）
+│       ├── sync.js             # R2/D1/Vectorize 数据同步
+│       ├── todos.js            # TODO 任务管理
+│       ├── url-safety.js       # 链接安全检测
 │       ├── ws.js               # WebSocket 路由
-│       ├── oauth-admin.js     # OAuth 客户端管理
+│       ├── oauth-admin.js      # OAuth 客户端管理
 │       └── oauth/
-│           ├── authorize.js   # OAuth2 授权端点
-│           ├── token.js       # OAuth2 令牌端点
-│           └── userinfo.js    # OAuth2 用户信息端点
+│           ├── authorize.js    # OAuth2 授权端点
+│           ├── token.js        # OAuth2 令牌端点
+│           └── userinfo.js     # OAuth2 用户信息端点
 ├── worker/
-│   ├── download_logger.js     # DownloadLogger Durable Object（WebSocket 日志 + 在线计数）
-│   └── wrangler.toml          # DO Worker 独立部署配置
+│   ├── download_logger.js      # DownloadLogger Durable Object（WebSocket 日志 + 在线计数）
+│   └── wrangler.toml           # DO Worker 独立部署配置
 ├── worker-ai/
-│   ├── index.js               # 队列 consumer（按 type 分流：AI 审核 / file 文件任务 / maintenance 分片任务）
-│   └── wrangler.toml          # consumer Worker 独立部署配置（绑定同一 D1/Vectorize/R2 与密钥，同时作为 whut-resource-ai / whut-resource-file 两个队列的生产者与消费者）
+│   ├── index.js                # 队列 consumer（按 type 分流：AI 审核 / file 文件任务 / maintenance 分片任务）
+│   └── wrangler.toml           # consumer Worker 独立部署配置（绑定同一 D1/Vectorize/R2 与密钥，同时作为两个队列的生产者与消费者）
 ├── scripts/
-│   ├── build/                 # 构建脚本（config.js / tasks.js / utils.js）
-│   ├── dev.js                 # 开发热更新
-│   ├── clean.js               # 清理构建产物
-│   └── sync-deps.js           # postinstall：同步第三方库到 lib/
-├── lib/                       # 第三方库（由 sync-deps.js 同步，pdfjs 手动维护）
+│   ├── build/                  # 构建脚本（config.js / tasks.js / utils.js）
+│   ├── dev.js                  # 开发热更新
+│   ├── clean.js                # 清理构建产物
+│   ├── sync-deps.js            # postinstall：同步第三方库到 lib/
+│   ├── export-context.mjs      # 生成 AI 分析上下文包
+│   └── search-smoke.mjs        # 检索链路冒烟测试
+├── lib/                        # 第三方库（由 sync-deps.js 同步，pdfjs 手动维护）
 ├── docs/
-│   └── SSO集成教程.md          # OAuth2/OIDC 接入文档
-├── dist/                      # 生产构建产物（npm run build 输出）
-├── schema.sql                 # D1 数据库 Schema（30 张表 + files_fts 虚拟表）
-├── wrangler.toml              # Cloudflare Pages 配置
-└── build.js                   # 构建入口
+│   └── SSO集成教程.md           # OAuth2/OIDC 接入文档
+├── dist/                       # 生产构建产物（npm run build 输出）
+├── schema.sql                  # D1 数据库 Schema（30 张表 + files_fts 虚拟表）
+└── build.js                    # 构建入口
 ```
 
 ### 数据库表（schema.sql）
@@ -272,11 +290,15 @@
 # 安装依赖（postinstall 会自动同步第三方库到 lib/）
 npm install
 
-# 启动开发模式（监听 src/ 变更，自动打包到根目录，不压缩）
+# 启动开发模式（监听 src/ 变更，自动合并到根目录，不压缩）
 npm run dev
 
-# 本地静态服务（另开终端）
+# 本地静态服务（另开终端，默认请求线上 API）
 npx -y http-server .
+
+# 或本地运行 Worker + 静态资源（API 同源）
+npm run build
+npx wrangler dev -c wrangler.jsonc --port 8788
 ```
 
 ### 构建
@@ -329,19 +351,26 @@ node scripts/export-context.mjs --mode full --compress flat --out /tmp/context.m
 ### 部署
 
 ```bash
-# 构建 + 部署到 Cloudflare Pages
+# 构建主站资源
+npm run build
+
+# 部署主站 Worker（静态资源 + API）
+npx wrangler deploy -c wrangler.jsonc
+
+# 部署辅助 Worker：Durable Object + 队列 consumer
 npm run deploy
+# 等价于：
+# wrangler deploy -c worker-ai/wrangler.toml
+# wrangler deploy -c worker/wrangler.toml
 
-# Durable Object Worker 需单独部署（首次部署需执行 migrations）
-wrangler deploy -c worker/wrangler.toml
-
-# AI 审核队列 consumer Worker 需单独部署 + 配置密钥
-wrangler deploy -c worker-ai/wrangler.toml
+# consumer Worker 密钥
 wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 ```
 
-> **首次开通队列**：需先创建队列 `npx wrangler queues create whut-resource-ai` 和 `npx wrangler queues create whut-resource-file`。Pages 侧 `wrangler.toml` 声明 `[[queues.producers]]` 绑定，`worker-ai/wrangler.toml` 同时声明 `[[queues.producers]]` 与 `[[queues.consumers]]`（维护任务需自我续跑，consumer 也必须是 producer）。
+> 主站也可通过 Cloudflare Workers Builds 连接仓库自动构建部署（使用 `wrangler.jsonc`）。
+
+> **首次开通队列**：需先创建队列 `npx wrangler queues create whut-resource-ai` 和 `npx wrangler queues create whut-resource-file`。主站 `wrangler.jsonc` 声明 `queues.producers` 绑定，`worker-ai/wrangler.toml` 同时声明 `[[queues.producers]]` 与 `[[queues.consumers]]`（维护任务需自我续跑，consumer 也必须是 producer）。
 
 > **异步文件任务**：文件夹/文件的重命名、移动、删除会先把 D1 变更同步落地，再通过 `FILE_QUEUE` 队列异步执行 R2 物理搬移/删除与向量索引同步，避免大目录操作阻塞请求。重命名/移动/删除的 R2 操作与向量任务会合并进同一条队列消息（携带 `unindexIds`/`indexIds`），减少队列操作计费。
 
@@ -353,23 +382,30 @@ wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 
 ### 环境变量 / Secret
 
-在 Cloudflare Pages 控制台配置：
-- `SILICONFLOW_API_KEY` — AI 模型服务密钥
+在主站 Worker（`whut-resource`）的环境变量 / Secret 中配置：
+- `SILICONFLOW_API_KEY` — 向量嵌入、重排序与回退对话密钥
+- `AI_API_KEY` — 主对话/审核模型密钥（`worker-ai/` consumer 也需配置）
+- `AI_MODEL` — 可选，对话模型名，默认 `deepseek-v4.1-flash`
 - `JWT_SECRET` — JWT 签名密钥（内部 access_token 验证用，HS256）。**必须配置且不能使用 `secret` 等弱默认值**，否则所有 `/api/*` 请求会直接返回 500；建议使用 ≥32 字符的随机值（如 `openssl rand -hex 32`）
 - `JWT_PRIVATE_KEY` — OpenID Connect ID Token 签名用 RSA 私钥（PKCS#8 PEM 格式，RS256），JWKS 公钥由其动态推导
 - `BOT_EMAIL` — 发件邮箱
 - `GOOGLE_SAFE_BROWSING_API_KEY` — 链接安全检测密钥
+- `POW_GATEWAY_URL` / `POW_GATEWAY_SECRET` — 统一人机验证网关地址与密钥
+- `PROXY_SECRET` — 上游代理密钥，用于校验 `X-Forwarded-Host` 透传并还原真实域名/IP
+- `CDN_DOMAIN` — 对外资源域名（`wrangler.jsonc` 默认 `resource.haoli.site`）
 
 ---
 
 ## API 端点
 
-所有接口通过 Cloudflare Pages Functions 提供，路径前缀 `/api/`：
+所有接口由 `worker.js` 统一路由：API 前缀 `/api/`，OIDC 发现位于 `/.well-known/`。
 
 | 端点 | 方法 | 说明 |
 |---|---|---|
-| `/api/auth` | POST | 注册/登录/密码重置/SSO/资料修改 |
-| `/api/files` | GET/POST/PUT/DELETE | 文件 CRUD、搜索、统计、点赞；`POST ?action=batchDelete` 批量删除（异步任务），`GET ?action=jobStatus&jobId=` 查询任务进度 |
+| `/.well-known/openid-configuration` | GET | OIDC Discovery |
+| `/.well-known/jwks.json` | GET | ID Token 验签公钥 |
+| `/api/auth` | POST | 注册/登录/密码重置/SSO/资料修改（人机验证由 PoW 网关完成） |
+| `/api/files` | GET/POST/PUT/DELETE | 文件 CRUD、搜索、统计、点赞、收藏、订阅；`POST ?action=batchDelete` 批量删除（异步任务），`GET ?action=jobStatus&jobId=` 查询任务进度 |
 | `/api/upload` | POST | 文件/链接上传至 R2 + D1 |
 | `/api/preview` | GET | 生成预览签名链接 |
 | `/api/download/*` | GET | 动态路径下载 |
@@ -380,12 +416,11 @@ wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 | `/api/batch-download` | POST | 批量打包下载 |
 | `/api/maintenance` | GET/POST | 维护模式 |
 | `/api/path-recommend` | GET | 上传路径推荐 |
-| `/api/admin-requests` | GET/POST/PUT | 管理员审批工作流 |
 | `/api/admin-logs` | GET | 操作审计日志 |
-| `/api/admin-management` | GET/POST/PUT | 用户/管理员管理 |
+| `/api/admin-management` | GET/POST/PUT | 用户/管理员管理与审批工作流 |
 | `/api/file-boosts` | GET/POST | 文件助推/评论（含 AI 审核） |
+| `/api/notifications` | GET/POST/DELETE | 站内通知（列表 / 已读 / 删除） |
 | `/api/passkey` | POST/DELETE | Passkey/WebAuthn 凭证 |
-| `/api/pow` | GET/POST | 工作量证明挑战 |
 | `/api/reindex` | POST | 向量索引重建；`action=reindexAsync` 异步任务、`action=jobStatus` 查询进度、`action=retryFailed`/`clearFailures` 处理向量失败、`action=retryFileTasks`/`fileTaskFailures`/`clearFileTaskFailures` 处理文件任务失败 |
 | `/api/site-stats` | GET | 站点统计 |
 | `/api/sync` | POST | R2/D1/Vectorize 数据同步；`action=startSync`/`startCleanup` 提交异步分片任务（返回 jobId）、`action=jobStatus` 查询进度、`action=init` 初始化表与索引、`action=repair` 修复目录 |
@@ -395,7 +430,7 @@ wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 | `/api/oauth/authorize` | GET/POST | OAuth2 授权端点 |
 | `/api/oauth/token` | POST | OAuth2 令牌端点 |
 | `/api/oauth/userinfo` | GET | OAuth2 用户信息端点 |
-| `/api/ws` | WebSocket | 实时下载日志 |
+| `/api/ws` | WebSocket | 实时下载日志 / 通知广播 |
 
 ---
 
@@ -412,10 +447,11 @@ wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 | 管理员操作日志 | D1 `admin_logs` | 3 天 |
 | OAuth 授权流水（含 IP、User-Agent） | D1 `oauth_authorizations` | 90 天 |
 | 站内通知 | D1 `notifications` | 60 天 |
+| 收藏与文件夹订阅 | D1 `favorites` / `folder_subscriptions` | 账号存续期间 |
 | 上传文件 | R2 `resource` 桶 | 直至删除 |
 | 登录令牌与偏好 | 浏览器 localStorage | 令牌 7 天，其余手动清除 |
 
-第三方处理者：Cloudflare（托管/存储/队列/向量）、SiliconFlow（AI 搜索与审核）、Google Safe Browsing（外链检测）、学校统一身份认证（SSO）。页面文案与保留期变更时，请同步更新 `privacy.html` 与本节。
+第三方处理者：Cloudflare（托管/存储/队列/向量/Workers AI）、SiliconFlow（AI 搜索与审核）、兼容 OpenAI 的推理服务（留言板主模型）、pow-gateway（人机验证）、Google Safe Browsing（外链检测）、学校统一身份认证（SSO）。页面文案与保留期变更时，请同步更新 `privacy.html` 与本节。
 
 ---
 
