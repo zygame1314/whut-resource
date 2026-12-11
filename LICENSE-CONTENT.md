@@ -46,7 +46,7 @@ Content & Assets License — CC BY-NC-SA 4.0
 
 ## 商业授权
 
-如需商业使用，须事先取得许可人的书面授权，可通过站长主页 <https://home.haoli.site> 联系。
+如需商业使用，须事先取得许可人的书面授权，可通过站长主页 <https://home.haolishare.com> 联系。
 
 ## 第三方资源
 

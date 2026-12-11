@@ -1,52 +1,52 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
-        <loc>https://resource.haoli.site/</loc>
+        <loc>https://resource.haolishare.com/</loc>
         <changefreq>daily</changefreq>
         <priority>1.0</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/upload.html</loc>
+        <loc>https://resource.haolishare.com/upload.html</loc>
         <changefreq>weekly</changefreq>
         <priority>0.8</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/about.html</loc>
+        <loc>https://resource.haolishare.com/about.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.6</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/how_to_upload.html</loc>
+        <loc>https://resource.haolishare.com/how_to_upload.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.6</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/download_help.html</loc>
+        <loc>https://resource.haolishare.com/download_help.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.6</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/search_tips.html</loc>
+        <loc>https://resource.haolishare.com/search_tips.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.6</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/sharing_rules.html</loc>
+        <loc>https://resource.haolishare.com/sharing_rules.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.5</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/guestbook_rules.html</loc>
+        <loc>https://resource.haolishare.com/guestbook_rules.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.5</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/privacy.html</loc>
+        <loc>https://resource.haolishare.com/privacy.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.5</priority>
     </url>
     <url>
-        <loc>https://resource.haoli.site/terms.html</loc>
+        <loc>https://resource.haolishare.com/terms.html</loc>
         <changefreq>monthly</changefreq>
         <priority>0.5</priority>
     </url>

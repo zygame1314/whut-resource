@@ -11,7 +11,7 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "CDN_DOMAIN": "resource.haoli.site"
+    "CDN_DOMAIN": "resource.haolishare.com"
   },
   "d1_databases": [
     {

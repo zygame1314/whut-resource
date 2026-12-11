@@ -242,7 +242,7 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare('INSERT INTO pending_registrations (email_prefix, password_hash, nickname, verify_code, expires_at) VALUES (?, ?, ?, ?, ?)')
         .bind(emailPrefix, passwordHash, sanitizedNickname, verifyCode, expiresAt)
         .run();
-      const botEmail = env.BOT_EMAIL || 'email-bot@haoli.site';
+      const botEmail = env.BOT_EMAIL || 'email-bot@haolishare.com';
       return new Response(JSON.stringify({
         success: true,
         verifyCode,
@@ -318,7 +318,7 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare('INSERT INTO pending_resets (email, new_password_hash, verify_code, expires_at) VALUES (?, ?, ?, ?)')
         .bind(email, newPasswordHash, verifyCode, expiresAt)
         .run();
-      const botEmail = env.BOT_EMAIL || 'email-bot@haoli.site';
+      const botEmail = env.BOT_EMAIL || 'email-bot@haolishare.com';
       return new Response(JSON.stringify({
         success: true,
         verifyCode,
@@ -378,7 +378,7 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare('INSERT INTO pending_email_changes (user_id, new_email, verify_code, expires_at) VALUES (?, ?, ?, ?)')
         .bind(user.id, newEmail, verifyCode, expiresAt)
         .run();
-      const botEmail = env.BOT_EMAIL || 'email-bot@haoli.site';
+      const botEmail = env.BOT_EMAIL || 'email-bot@haolishare.com';
       return new Response(JSON.stringify({
         success: true,
         verifyCode,

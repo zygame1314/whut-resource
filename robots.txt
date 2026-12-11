@@ -6,4 +6,4 @@ Disallow: /.well-known/openid-configuration
 Disallow: /authorize.html
 Disallow: /jwt_private_key.pem
 
-Sitemap: https://resource.haoli.site/sitemap.xml
+Sitemap: https://resource.haolishare.com/sitemap.xml

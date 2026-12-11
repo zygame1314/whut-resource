@@ -4,7 +4,7 @@
 
 武汉理工大学非营利性学习资源共享平台，聚合历年考试试卷、课件、笔记等学术资料，为同学们提供便捷的资源浏览、搜索与上传服务。
 
-**在线访问**: [resource.haoli.site](https://resource.haoli.site)
+**在线访问**: [resource.haolishare.com](https://resource.haolishare.com)
 
 ---
 
@@ -392,7 +392,7 @@ wrangler secret put SILICONFLOW_API_KEY --config worker-ai/wrangler.toml
 - `GOOGLE_SAFE_BROWSING_API_KEY` — 链接安全检测密钥
 - `POW_GATEWAY_URL` / `POW_GATEWAY_SECRET` — 统一人机验证网关地址与密钥
 - `PROXY_SECRET` — 上游代理密钥，用于校验 `X-Forwarded-Host` 透传并还原真实域名/IP
-- `CDN_DOMAIN` — 对外资源域名（`wrangler.jsonc` 默认 `resource.haoli.site`）
+- `CDN_DOMAIN` — 对外资源域名（`wrangler.jsonc` 默认 `resource.haolishare.com`）
 
 ---
 

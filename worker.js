@@ -103,7 +103,7 @@ export default {
     let effectiveRequest = request;
     const fwdHost = request.headers.get('X-Forwarded-Host');
     const proxySecret = request.headers.get('X-Proxy-Secret');
-    if (fwdHost === 'resource.haoli.site' && proxySecret && env.PROXY_SECRET && proxySecret === env.PROXY_SECRET) {
+    if ((fwdHost === 'resource.haolishare.com' || fwdHost === 'resource.haoli.site') && proxySecret && env.PROXY_SECRET && proxySecret === env.PROXY_SECRET) {
       const rewrittenUrl = new URL(request.url);
       rewrittenUrl.hostname = fwdHost;
       effectiveRequest = new Request(rewrittenUrl.toString(), request);

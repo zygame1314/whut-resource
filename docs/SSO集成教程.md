@@ -42,7 +42,7 @@
 | 授权码有效期 | 10 分钟 |
 | 支持 Scope | `openid` `profile` `email` |
 
-**站点地址：** `https://resource.haoli.site`
+**站点地址：** `https://resource.haolishare.com`
 
 ---
 
@@ -50,12 +50,12 @@
 
 | 端点 | URL | 方法 | 说明 |
 |------|-----|------|------|
-| 授权端点 | `https://resource.haoli.site/api/oauth/authorize` | POST | 用户登录 + 授权确认 + 签发授权码 |
-| 授权页面 | `https://resource.haoli.site/authorize.html` | GET | 供用户交互的授权页面 |
-| 令牌端点 | `https://resource.haoli.site/api/oauth/token` | POST | 用授权码换取 access_token + id_token |
-| 用户信息端点 | `https://resource.haoli.site/api/oauth/userinfo` | GET | 用 access_token 获取用户 Claims |
-| JWKS 端点 | `https://resource.haoli.site/.well-known/jwks.json` | GET | 公钥集合，用于本地验证 id_token 签名 |
-| OIDC 发现 | `https://resource.haoli.site/.well-known/openid-configuration` | GET | OIDC Provider 元数据（issuer、端点、算法等） |
+| 授权端点 | `https://resource.haolishare.com/api/oauth/authorize` | POST | 用户登录 + 授权确认 + 签发授权码 |
+| 授权页面 | `https://resource.haolishare.com/authorize.html` | GET | 供用户交互的授权页面 |
+| 令牌端点 | `https://resource.haolishare.com/api/oauth/token` | POST | 用授权码换取 access_token + id_token |
+| 用户信息端点 | `https://resource.haolishare.com/api/oauth/userinfo` | GET | 用 access_token 获取用户 Claims |
+| JWKS 端点 | `https://resource.haolishare.com/.well-known/jwks.json` | GET | 公钥集合，用于本地验证 id_token 签名 |
+| OIDC 发现 | `https://resource.haolishare.com/.well-known/openid-configuration` | GET | OIDC Provider 元数据（issuer、端点、算法等） |
 
 > **注意：** 授权端点 (`/api/oauth/authorize`) 使用 **POST** 而非传统的 GET + 302 重定向。接入方需要先在前端引导用户到授权页面 (`authorize.html`)，授权页面内通过 POST 请求与后端交互。授权成功后由授权页面直接将用户 `window.location.href` 重定向到你的 `redirect_uri`。
 
@@ -146,7 +146,7 @@ client_secret: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d...
 在你的应用中，将用户重定向到武理资源共享平台的授权页面：
 
 ```
-https://resource.haoli.site/authorize.html?client_id={your_client_id}&redirect_uri={your_redirect_uri}&response_type=code&scope=openid profile email&state={random_state}
+https://resource.haolishare.com/authorize.html?client_id={your_client_id}&redirect_uri={your_redirect_uri}&response_type=code&scope=openid profile email&state={random_state}
 ```
 
 **参数说明：**
@@ -164,7 +164,7 @@ https://resource.haoli.site/authorize.html?client_id={your_client_id}&redirect_u
 **示例 URL：**
 
 ```
-https://resource.haoli.site/authorize.html?client_id=whut_aBcDeFgHiJkLmNoPqRsTuVw&redirect_uri=https://myapp.com/auth/callback&response_type=code&scope=openid%20profile%20email&state=xyz789&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
+https://resource.haolishare.com/authorize.html?client_id=whut_aBcDeFgHiJkLmNoPqRsTuVw&redirect_uri=https://myapp.com/auth/callback&response_type=code&scope=openid%20profile%20email&state=xyz789&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256
 ```
 
 ### Step 2：用户在授权页确认
@@ -201,7 +201,7 @@ https://myapp.com/auth/callback?error=access_denied&error_description=用户拒�
 在你的**服务端**，使用授权码换取令牌：
 
 ```http
-POST https://resource.haoli.site/api/oauth/token
+POST https://resource.haolishare.com/api/oauth/token
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=authorization_code
@@ -242,7 +242,7 @@ grant_type=authorization_code
 使用 access_token 调用 UserInfo 端点：
 
 ```http
-GET https://resource.haoli.site/api/oauth/userinfo
+GET https://resource.haolishare.com/api/oauth/userinfo
 Authorization: Bearer {access_token}
 ```
 
@@ -297,7 +297,7 @@ Token 端点返回的 `id_token` 是一个 **RS256**（RSASSA-PKCS1-v1_5 + SHA-2
   "role": "user",
   "school_id": "2021001234",
   "aud": "whut_aBcDeFgHiJkLmNoPqRsTuVw",
-  "iss": "https://resource.haoli.site",
+  "iss": "https://resource.haolishare.com",
   "iat": 1717584000,
   "exp": 1717670400
 }
@@ -333,18 +333,18 @@ Token 端点返回的 `id_token` 是一个 **RS256**（RSASSA-PKCS1-v1_5 + SHA-2
 平台提供标准 OIDC Provider Metadata，便于接入方动态发现端点与配置：
 
 ```http
-GET https://resource.haoli.site/.well-known/openid-configuration
+GET https://resource.haolishare.com/.well-known/openid-configuration
 ```
 
 **响应示例：**
 
 ```json
 {
-  "issuer": "https://resource.haoli.site",
-  "authorization_endpoint": "https://resource.haoli.site/api/oauth/authorize",
-  "token_endpoint": "https://resource.haoli.site/api/oauth/token",
-  "userinfo_endpoint": "https://resource.haoli.site/api/oauth/userinfo",
-  "jwks_uri": "https://resource.haoli.site/.well-known/jwks.json",
+  "issuer": "https://resource.haolishare.com",
+  "authorization_endpoint": "https://resource.haolishare.com/api/oauth/authorize",
+  "token_endpoint": "https://resource.haolishare.com/api/oauth/token",
+  "userinfo_endpoint": "https://resource.haolishare.com/api/oauth/userinfo",
+  "jwks_uri": "https://resource.haolishare.com/.well-known/jwks.json",
   "id_token_signing_alg_values_supported": ["RS256"],
   "scopes_supported": ["openid", "profile", "email"],
   "response_types_supported": ["code"],
@@ -626,9 +626,9 @@ Authorization: Bearer {access_token}
 // ===== 配置 =====
 const CLIENT_ID = 'whut_aBcDeFgHiJkLmNoPqRsTuVw';
 const REDIRECT_URI = 'https://myapp.com/callback.html';
-const AUTHORIZE_URL = 'https://resource.haoli.site/authorize.html';
-const TOKEN_URL = 'https://resource.haoli.site/api/oauth/token';
-const USERINFO_URL = 'https://resource.haoli.site/api/oauth/userinfo';
+const AUTHORIZE_URL = 'https://resource.haolishare.com/authorize.html';
+const TOKEN_URL = 'https://resource.haolishare.com/api/oauth/token';
+const USERINFO_URL = 'https://resource.haolishare.com/api/oauth/userinfo';
 
 // ===== 工具函数 =====
 function base64UrlEncode(buffer) {
@@ -747,9 +747,9 @@ const app = express();
 const CLIENT_ID = 'whut_aBcDeFgHiJkLmNoPqRsTuVw';
 const CLIENT_SECRET = '1a2b3c4d...64位hex';
 const REDIRECT_URI = 'http://localhost:3000/auth/callback';
-const AUTHORIZE_URL = 'https://resource.haoli.site/authorize.html';
-const TOKEN_URL = 'https://resource.haoli.site/api/oauth/token';
-const USERINFO_URL = 'https://resource.haoli.site/api/oauth/userinfo';
+const AUTHORIZE_URL = 'https://resource.haolishare.com/authorize.html';
+const TOKEN_URL = 'https://resource.haolishare.com/api/oauth/token';
+const USERINFO_URL = 'https://resource.haolishare.com/api/oauth/userinfo';
 
 // 发起授权
 app.get('/login', (req, res) => {
@@ -827,9 +827,9 @@ app.secret_key = 'your-flask-secret'
 CLIENT_ID = 'whut_aBcDeFgHiJkLmNoPqRsTuVw'
 CLIENT_SECRET = '1a2b3c4d...64位hex'
 REDIRECT_URI = 'http://localhost:5000/auth/callback'
-AUTHORIZE_URL = 'https://resource.haoli.site/authorize.html'
-TOKEN_URL = 'https://resource.haoli.site/api/oauth/token'
-USERINFO_URL = 'https://resource.haoli.site/api/oauth/userinfo'
+AUTHORIZE_URL = 'https://resource.haolishare.com/authorize.html'
+TOKEN_URL = 'https://resource.haolishare.com/api/oauth/token'
+USERINFO_URL = 'https://resource.haolishare.com/api/oauth/userinfo'
 
 @app.route('/login')
 def login():

@@ -106,7 +106,7 @@ export async function onRequestPost({ request, env }) {
         if (!env.DB) {
             return new Response(JSON.stringify({ success: false, error: '数据库未配置' }), { status: 500, headers: addCorsHeaders() });
         }
-        const rpId = env.WEBAUTHN_RP_ID || 'resource.haoli.site';
+        const rpId = env.WEBAUTHN_RP_ID || 'resource.haolishare.com';
         const rpName = env.WEBAUTHN_RP_NAME || 'WHUT Resource';
         const secret = requireJwtSecret(env);
         const authRequired = ['register-options', 'register-verify', 'list', 'delete', 'rename'];

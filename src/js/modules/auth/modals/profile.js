@@ -160,7 +160,7 @@ function showForgotPasswordModal(prefillEmail = '') {
                             <div class="verify-step-num">3</div>
                             <div class="verify-step-body">
                                 <div class="verify-step-title">填写收件人</div>
-                                <div class="verify-step-detail"><span class="copy-target"><strong id="display-reset-bot-email">email-bot@haoli.site</strong><button type="button" id="copy-reset-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
+                                <div class="verify-step-detail"><span class="copy-target"><strong id="display-reset-bot-email">email-bot@haolishare.com</strong><button type="button" id="copy-reset-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
                             </div>
                         </div>
                         <div class="verify-step-item">
@@ -549,7 +549,7 @@ function showChangeEmailModal() {
                             <div class="verify-step-num">3</div>
                             <div class="verify-step-body">
                                 <div class="verify-step-title">填写收件人</div>
-                                <div class="verify-step-detail"><span class="copy-target"><strong id="display-change-bot-email">email-bot@haoli.site</strong><button type="button" id="copy-change-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
+                                <div class="verify-step-detail"><span class="copy-target"><strong id="display-change-bot-email">email-bot@haolishare.com</strong><button type="button" id="copy-change-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
                             </div>
                         </div>
                         <div class="verify-step-item">

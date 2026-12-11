@@ -1,5 +1,5 @@
 const API_BASE = (() => {
-    const PROD_API_BASE = 'https://resource.haoli.site';
+    const PROD_API_BASE = 'https://resource.haolishare.com';
     if (typeof window === 'undefined' || !window.location) return PROD_API_BASE;
     const { protocol, hostname, port, origin, search } = window.location;
     if (!/^https?:$/i.test(protocol)) return PROD_API_BASE;

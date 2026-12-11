@@ -193,7 +193,7 @@ function showAuthModal(mode = 'login') {
                                     <input type="checkbox" id="confirm-activation" required>
                                     <span>我已激活学校邮箱，并能使用该邮箱<strong>发送</strong>邮件。</span>
                                 </label>
-                                <div class="warning-help-link"><a href="https://home.haoli.site/pages/blog-view?id=WHUT%E6%A0%A1%E5%9B%AD%E9%82%AE%E7%AE%B1%E7%94%B3%E8%AF%B7%E5%8F%8A%E7%99%BB%E5%BD%95%E6%8C%87%E5%8D%97" target="_blank" rel="noopener noreferrer"><i class="fas fa-question-circle"></i> 邮箱申请教程</a></div>
+                                <div class="warning-help-link"><a href="https://home.haolishare.com/pages/blog-view?id=WHUT%E6%A0%A1%E5%9B%AD%E9%82%AE%E7%AE%B1%E7%94%B3%E8%AF%B7%E5%8F%8A%E7%99%BB%E5%BD%95%E6%8C%87%E5%8D%97" target="_blank" rel="noopener noreferrer"><i class="fas fa-question-circle"></i> 邮箱申请教程</a></div>
                             </div>
                             <div id="hcaptcha-widget" class="captcha-widget" style="display:none;"></div>
                             <div id="pow-register-status" class="pow-card">
@@ -264,7 +264,7 @@ function showAuthModal(mode = 'login') {
                                 <div class="verify-step-num">3</div>
                                 <div class="verify-step-body">
                                     <div class="verify-step-title">填写收件人</div>
-                                    <div class="verify-step-detail"><span class="copy-target"><strong id="display-bot-email">email-bot@haoli.site</strong><button type="button" id="copy-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
+                                    <div class="verify-step-detail"><span class="copy-target"><strong id="display-bot-email">email-bot@haolishare.com</strong><button type="button" id="copy-bot-btn" class="icon-btn" title="复制"><i class="fas fa-copy"></i></button></span></div>
                                 </div>
                             </div>
                             <div class="verify-step-item">
