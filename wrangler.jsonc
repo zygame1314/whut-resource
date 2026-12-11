@@ -11,7 +11,9 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "CDN_DOMAIN": "resource.haolishare.com"
+    "CDN_DOMAIN": "resource.haolishare.com",
+    "BOT_EMAIL": "email-bot@haolishare.com",
+    "WEBAUTHN_RP_ID": "resource.haolishare.com"
   },
   "d1_databases": [
     {
