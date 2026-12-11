@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, AI_API_URL, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, runWorkersAIChatFallback, AI_API_URL, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 const TOOLS = [
     {
         type: 'function',
@@ -235,8 +235,8 @@ async function getUser(request, env) {
     return await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(payload.id).first();
 }
 export async function processWithAIAgent(guestbookEntry, env) {
-    if (!env.AI_API_KEY) {
-        throw new Error('未配置 AI_API_KEY');
+    if (!env.AI_API_KEY && !env?.AI) {
+        throw new Error('未配置 AI_API_KEY 或 Workers AI');
     }
     const roleTag = (guestbookEntry.role === 'admin' || guestbookEntry.role === 'super_admin') ? '【管理员】' : '【普通用户】';
     let userMessage = `用户身份：${roleTag}
@@ -1029,39 +1029,51 @@ export async function onRequestGet(context) {
     });
 }
 async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', temperature = 0.7, { maxRetries = 1, timeoutMs = 35000 } = {}) {
+    const canFallback = Boolean(env?.AI && typeof env.AI.run === 'function');
     if (!env.AI_API_KEY) {
+        if (canFallback) {
+            return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, timeoutMs });
+        }
         throw new Error('未配置 AI_API_KEY');
     }
     const aiModel = (env && env.AI_MODEL) || DEFAULT_AI_MODEL;
-    return await retryWithBackoff(async () => {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const response = await fetch(AI_API_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${env.AI_API_KEY}`
-                },
-                body: JSON.stringify({
-                    model: aiModel,
-                    messages: messages,
-                    tools: tools,
-                    tool_choice: toolChoice,
-                    temperature: temperature
-                }),
-                signal: controller.signal
-            });
-            if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(`AI API Error: ${response.status} - ${errorText}`);
+    try {
+        return await retryWithBackoff(async () => {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(AI_API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${env.AI_API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model: aiModel,
+                        messages: messages,
+                        tools: tools,
+                        tool_choice: toolChoice,
+                        temperature: temperature
+                    }),
+                    signal: controller.signal
+                });
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`AI API Error: ${response.status} - ${errorText}`);
+                }
+                const data = await response.json();
+                return validateAIResponse(data, '[大模型] ');
+            } finally {
+                clearTimeout(timeoutId);
             }
-            const data = await response.json();
-            return validateAIResponse(data, '[大模型] ');
-        } finally {
-            clearTimeout(timeoutId);
+        }, maxRetries, 500);
+    } catch (primaryError) {
+        if (!canFallback) {
+            throw primaryError;
         }
-    }, maxRetries, 500);
+        console.warn('主 AI 渠道调用失败，回退 Workers AI glm-4.7-flash:', primaryError?.message || primaryError);
+        return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, timeoutMs });
+    }
 }
 const REPLY_MODERATION_PROMPT = `你是留言板内容审核AI。本站是资源分享平台，求课程资料/真题/课件属正常行为，非广告。
 必须结合上下文（原留言+同级回复）判断，不能孤立看回复。单独看无意义但对话中合理的（确认、补充、答疑、感谢、讨论）→ PASS。
@@ -1166,10 +1178,10 @@ export async function processReplyWithAI(replyEntry, env) {
                 }
             }
         } catch (clefErr) {
-            console.warn('Clef 回复审核失败，回退 DeepSeek:', clefErr?.message || clefErr);
+            console.warn('Clef 回复审核失败，回退对话模型:', clefErr?.message || clefErr);
         }
     }
-    if (!env.AI_API_KEY) {
+    if (!env.AI_API_KEY && !env?.AI) {
         return { pass: true };
     }
     let contextLines = '';

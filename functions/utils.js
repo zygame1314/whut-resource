@@ -2121,8 +2121,41 @@ export function mergeScopeFirst(scope, baseResults) {
 }
 export const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
 export const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
+export const WORKERS_AI_CHAT_FALLBACK_MODEL = '@cf/zai-org/glm-4.7-flash';
+
+export async function runWorkersAIChatFallback(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, maxTokens = null, timeoutMs = 20000 }) {
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    throw new Error('未配置 Workers AI (env.AI)');
+  }
+  const input = {
+    messages: messages,
+    temperature: temperature,
+    chat_template_kwargs: { enable_thinking: false }
+  };
+  if (maxTokens) {
+    input.max_tokens = Math.max(maxTokens, 512);
+  }
+  if (tools) {
+    input.tools = tools;
+    input.tool_choice = toolChoice;
+  }
+  const raw = await runWorkersAIWithTimeout(
+    env,
+    WORKERS_AI_CHAT_FALLBACK_MODEL,
+    input,
+    timeoutMs,
+    'Workers AI Chat'
+  );
+  const normalized = raw?.choices ? raw : (raw?.result?.choices ? raw.result : raw);
+  return validateAIResponse(normalized, '[Workers AI 回退] ');
+}
+
 export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, model = null, maxTokens = null, timeoutMs = 15000 }) {
+  const canFallback = Boolean(env?.AI && typeof env.AI.run === 'function');
   if (!env?.AI_API_KEY) {
+    if (canFallback) {
+      return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, maxTokens, timeoutMs });
+    }
     throw new Error('未配置 AI_API_KEY');
   }
   const targetModel = model || env.AI_MODEL || DEFAULT_AI_MODEL;
@@ -2139,29 +2172,37 @@ export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'a
     body.tools = tools;
     body.tool_choice = toolChoice;
   }
-  return await retryWithBackoff(async () => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(AI_API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${env.AI_API_KEY}`
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw buildAIError(response, errorText, 'AI Chat');
+  try {
+    return await retryWithBackoff(async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(AI_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${env.AI_API_KEY}`
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw buildAIError(response, errorText, 'AI Chat');
+        }
+        const data = await response.json();
+        return validateAIResponse(data, '[AI] ');
+      } finally {
+        clearTimeout(timeoutId);
       }
-      const data = await response.json();
-      return validateAIResponse(data, '[AI] ');
-    } finally {
-      clearTimeout(timeoutId);
+    }, 1, 500);
+  } catch (primaryError) {
+    if (!canFallback) {
+      throw primaryError;
     }
-  }, 1, 500);
+    console.warn('主 AI 渠道调用失败，回退 Workers AI glm-4.7-flash:', primaryError?.message || primaryError);
+    return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, maxTokens, timeoutMs });
+  }
 }
 export async function runClefDecision(env, { state, questions, model = '@cf/cloudflare/clef', timeoutMs = 8000 } = {}) {
   if (!env?.AI || typeof env.AI.run !== 'function') {

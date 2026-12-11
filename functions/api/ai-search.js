@@ -57,7 +57,7 @@ export async function onRequestGet({ request, env }) {
         const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
         let finalKeywords = query;
         let constraint = '';
-        if (env.AI_API_KEY) {
+        if (env.AI_API_KEY || env?.AI) {
             try {
                 const llmResponse = await fetchAIChat(env, {
                     messages: [{ role: 'system', content: SEARCH_PROMPT + `\n${describeCurrentTime(now)}` }, { role: 'user', content: query }]

@@ -122,9 +122,9 @@
 | Cloudflare Durable Objects | WebSocket 实时日志 + 在线计数 |
 | Cloudflare Email Workers | 邮箱验证码接收/解析 |
 | Cloudflare Queues | 异步任务：留言板 AI 审核、文件 R2 搬移/删除、向量索引同步、R2 全量同步/清理、向量重建、批量删除（独立 consumer Worker） |
-| Cloudflare Workers AI | 文本向量化、搜索结果重排序与 Clef 决策审核（昵称/评论/留言前置审核） |
+| Cloudflare Workers AI | 文本向量化、搜索结果重排序、Clef 决策审核与主对话渠道失败回退 |
 
-> AI 能力由 Cloudflare Workers AI（向量嵌入 / 结果重排 / Clef 审核）与兼容 OpenAI 的推理服务（主对话模型与轻量语义辅助）共同提供。需配置 `AI_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY`、`POW_GATEWAY_URL`、`POW_GATEWAY_SECRET` 等；队列 consumer（`worker-ai/`）需单独配置 `AI_API_KEY`。
+> AI 能力由 Cloudflare Workers AI（向量嵌入 / 结果重排 / Clef 审核 / 对话回退）与兼容 OpenAI 的推理服务（主对话模型与轻量语义辅助）共同提供。需配置 `AI_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY`、`POW_GATEWAY_URL`、`POW_GATEWAY_SECRET` 等；队列 consumer（`worker-ai/`）需单独配置 `AI_API_KEY`。
 
 ### AI 服务
 | 模型 / 服务 | 用途 |
@@ -132,6 +132,7 @@
 | @cf/qwen/qwen3-embedding-0.6b (Workers AI) | 文本向量化（MRL 256 维） |
 | @cf/baai/bge-reranker-base (Workers AI) | 搜索结果重排序 |
 | deepseek-v4.1-flash（`AI_MODEL` 可配） | 留言板 AI 审核与回复主模型、检索词解析及异常回退审核 |
+| @cf/zai-org/glm-4.7-flash (Workers AI) | 主推理渠道失败时自动回退（关闭思考模式） |
 | @cf/cloudflare/clef (Workers AI) | 昵称/评论/留言决策审核 |
 
 ### 构建工具

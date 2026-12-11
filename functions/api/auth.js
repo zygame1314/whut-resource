@@ -110,10 +110,10 @@ async function moderateNickname(nickname, env) {
         return { pass: true };
       }
     } catch (clefErr) {
-      console.warn('Clef 昵称审核失败，回退 DeepSeek:', clefErr?.message || clefErr);
+      console.warn('Clef 昵称审核失败，回退对话模型:', clefErr?.message || clefErr);
     }
   }
-  if (!env.AI_API_KEY) {
+  if (!env.AI_API_KEY && !env?.AI) {
     console.warn('未配置 AI 或 AI_API_KEY，跳过昵称审核');
     return { pass: true };
   }

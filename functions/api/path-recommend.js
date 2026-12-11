@@ -23,7 +23,7 @@ export async function onRequestPost({ request, env }) {
         const validFileNames = fileNames.slice(0, 5).filter(n => typeof n === 'string' && n.trim().length > 0);
         const DB = env.DB;
         const VECTORIZE = env.VECTORIZE;
-        if (!DB || !VECTORIZE || !env.AI_API_KEY) {
+        if (!DB || !VECTORIZE || (!env.AI_API_KEY && !env?.AI)) {
             return new Response(JSON.stringify({ error: '服务器配置错误' }), {
                 status: 500, headers: addCorsHeaders({ 'Content-Type': 'application/json' })
             });
