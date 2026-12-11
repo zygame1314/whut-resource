@@ -26,7 +26,7 @@ async function ensureDirectoryExists(db, fullPath, env, waitUntil) {
         ).run();
         console.log(`在D1中创建目录条目: ${currentPath}`);
         createdAny = true;
-        if (env.VECTORIZE && env.SILICONFLOW_API_KEY && insertResult.meta?.last_row_id) {
+        if (env.VECTORIZE && env.AI && insertResult.meta?.last_row_id) {
           await dispatchFileTask(env, waitUntil, { type: 'file', op: 'vector_index', fileIds: [insertResult.meta.last_row_id] });
         }
       }
@@ -157,7 +157,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         0,
         user.id
       ).run();
-      if (env.VECTORIZE && env.SILICONFLOW_API_KEY && linkInsertResult.meta?.last_row_id) {
+      if (env.VECTORIZE && env.AI && linkInsertResult.meta?.last_row_id) {
         await dispatchFileTask(env, waitUntil, { type: 'file', op: 'vector_index', fileIds: [linkInsertResult.meta.last_row_id] });
       }
       await logAdminAction(env, user.id, 'create_link', 'file', linkInsertResult.meta?.last_row_id, '创建链接', JSON.stringify({ key, url: linkUrl, parent_path: sanitizedParentPath }));
@@ -230,7 +230,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
           0,
           user.id
         ).run();
-        if (env.VECTORIZE && env.SILICONFLOW_API_KEY && fileInsertResult.meta?.last_row_id) {
+        if (env.VECTORIZE && env.AI && fileInsertResult.meta?.last_row_id) {
           await dispatchFileTask(env, waitUntil, { type: 'file', op: 'vector_index', fileIds: [fileInsertResult.meta.last_row_id] });
         }
         return { name: filename, key, success: true };

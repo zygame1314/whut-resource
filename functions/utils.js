@@ -182,7 +182,7 @@ export async function runR2Delete(env, keys) {
 }
 export async function runVectorIndex(env, fileIds) {
   const ids = Array.isArray(fileIds) ? fileIds.filter(id => id != null) : [];
-  if (!env?.VECTORIZE || !env.SILICONFLOW_API_KEY || !env.DB || ids.length === 0) return;
+  if (!env?.VECTORIZE || !env?.AI || !env.DB || ids.length === 0) return;
   const files = [];
   for (let i = 0; i < ids.length; i += D1_MAX_BIND_PARAMS) {
     const chunk = ids.slice(i, i + D1_MAX_BIND_PARAMS);
@@ -460,7 +460,7 @@ async function runSyncCleanupChunk(env, chunk) {
 async function runReindexChunk(env, chunk) {
   const DB = env.DB;
   const VECTORIZE = env.VECTORIZE;
-  if (!DB || !VECTORIZE || !env.SILICONFLOW_API_KEY) throw new Error('重建索引缺少 DB/VECTORIZE/SILICONFLOW_API_KEY');
+  if (!DB || !VECTORIZE || !env?.AI) throw new Error('重建索引缺少 DB/VECTORIZE/AI');
   const lastId = Number(chunk.lastId) || 0;
   const filesResult = await DB.prepare(
     'SELECT id, name, key, parent_path, is_directory, description FROM files WHERE id > ? ORDER BY id LIMIT ?'
@@ -1228,14 +1228,18 @@ export async function hybridSearch(DB, VECTORIZE, env, query, options = {}) {
     ftsLimit = 30,
     minVectorScore = 0.2,
   } = options;
-  const embeddings = await generateEmbeddings(env, [query.trim()]);
-  if (!embeddings?.[0]) {
-    throw new Error('AI 嵌入生成失败');
+  let vectorResults = null;
+  try {
+    const embeddings = await generateEmbeddings(env, [query.trim()], { isQuery: true });
+    if (embeddings?.[0] && VECTORIZE) {
+      vectorResults = await VECTORIZE.query(embeddings[0], {
+        topK: vectorTopK,
+        returnMetadata: 'all'
+      });
+    }
+  } catch (e) {
+    console.error('向量检索失败，降级为全文检索:', e?.message || e);
   }
-  const vectorResults = await VECTORIZE.query(embeddings[0], {
-    topK: vectorTopK,
-    returnMetadata: 'all'
-  });
   const candidateIds = new Set();
   const vectorScoreMap = {};
   const ftsHitSet = new Set();
@@ -1588,12 +1592,12 @@ export async function runMaintenanceSweep(env) {
     return false;
   }
 }
-const EMBEDDING_MODEL = 'Qwen/Qwen3-Embedding-0.6B';
+const EMBEDDING_MODEL = '@cf/qwen/qwen3-embedding-0.6b';
 const EMBEDDING_DIMENSIONS = 256;
-const SILICONFLOW_EMBEDDING_URL = 'https://api.siliconflow.cn/v1/embeddings';
-const RERANKER_MODEL = 'BAAI/bge-reranker-v2-m3';
-const SILICONFLOW_RERANK_URL = 'https://api.siliconflow.cn/v1/rerank';
-function buildSiliconFlowError(response, body, label) {
+const EMBEDDING_MAX_BATCH = 32;
+const RERANKER_MODEL = '@cf/baai/bge-reranker-base';
+const RERANKER_MAX_DOC_CHARS = 450;
+function buildAIError(response, body, label) {
   const error = new Error(`${label} API Error: ${response.status} - ${body}`);
   const retryAfter = parseInt(response.headers.get('Retry-After') || '', 10);
   if (Number.isFinite(retryAfter) && retryAfter > 0) {
@@ -1601,80 +1605,80 @@ function buildSiliconFlowError(response, body, label) {
   }
   return error;
 }
-export async function generateEmbeddings(env, texts) {
+function sliceAndNormalizeEmbedding(vec, dimensions = EMBEDDING_DIMENSIONS) {
+  if (!Array.isArray(vec) || vec.length === 0) return [];
+  const sliced = vec.length > dimensions ? vec.slice(0, dimensions) : vec.slice();
+  let normSq = 0;
+  for (let i = 0; i < sliced.length; i++) {
+    normSq += sliced[i] * sliced[i];
+  }
+  const norm = Math.sqrt(normSq) || 1;
+  return sliced.map(v => v / norm);
+}
+async function runWorkersAIWithTimeout(env, model, input, timeoutMs, label) {
+  let timerId;
+  try {
+    return await Promise.race([
+      env.AI.run(model, input),
+      new Promise((_, reject) => {
+        timerId = setTimeout(() => reject(new Error(`${label} 超时(${timeoutMs}ms)`)), timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+export async function generateEmbeddings(env, texts, { isQuery = false } = {}) {
   if (!texts || texts.length === 0) return [];
-  const apiKey = env.SILICONFLOW_API_KEY;
-  if (!apiKey) throw new Error('未配置 SILICONFLOW_API_KEY');
-  return await retryWithBackoff(async () => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    try {
-      const response = await fetch(SILICONFLOW_EMBEDDING_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: EMBEDDING_MODEL,
-          input: texts,
-          encoding_format: 'float',
-          dimensions: EMBEDDING_DIMENSIONS
-        }),
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw buildSiliconFlowError(response, errorText, 'SiliconFlow Embedding');
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    throw new Error('未配置 Workers AI (env.AI)');
+  }
+  const allEmbeddings = [];
+  for (let i = 0; i < texts.length; i += EMBEDDING_MAX_BATCH) {
+    const batch = texts.slice(i, i + EMBEDDING_MAX_BATCH).map(t => {
+      const s = String(t ?? '').trim();
+      return s.length > 0 ? s : ' ';
+    });
+    const batchEmbeddings = await retryWithBackoff(async () => {
+      const input = isQuery ? { queries: batch } : { documents: batch };
+      const result = await runWorkersAIWithTimeout(env, EMBEDDING_MODEL, input, 12000, 'Workers AI Embedding');
+      const vectors = result?.data || result?.result?.data;
+      if (!Array.isArray(vectors) || vectors.length !== batch.length) {
+        throw new Error('Workers AI 嵌入生成失败或数量不匹配');
       }
-      const result = await response.json();
-      if (!result?.data || result.data.length !== texts.length) {
-        throw new Error('嵌入生成失败或数量不匹配');
-      }
-      return result.data
-        .sort((a, b) => a.index - b.index)
-        .map(item => item.embedding);
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }, 1, 500);
+      return vectors.map(vec => sliceAndNormalizeEmbedding(vec, EMBEDDING_DIMENSIONS));
+    }, 1, 500);
+    allEmbeddings.push(...batchEmbeddings);
+  }
+  return allEmbeddings;
 }
 export async function rerankResults(env, query, documents, topN = 20) {
-  if (!env.SILICONFLOW_API_KEY) {
-    console.warn('未配置 SILICONFLOW_API_KEY，跳过重排');
+  if (!env?.AI || typeof env.AI.run !== 'function') {
+    console.warn('未配置 Workers AI (env.AI)，跳过重排');
     return null;
   }
   if (!documents || documents.length === 0) return [];
+  const contexts = documents.map(doc => {
+    const text = String(doc ?? '').trim().slice(0, RERANKER_MAX_DOC_CHARS);
+    return { text: text.length > 0 ? text : ' ' };
+  });
+  const topK = Math.min(Math.max(1, Number(topN) || 20), contexts.length);
   try {
     return await retryWithBackoff(async () => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(SILICONFLOW_RERANK_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${env.SILICONFLOW_API_KEY}`
-          },
-          body: JSON.stringify({
-            model: RERANKER_MODEL,
-            query: query,
-            documents: documents,
-            top_n: topN,
-            return_documents: false
-          }),
-          signal: controller.signal
-        });
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw buildSiliconFlowError(response, errorText, 'Reranker');
-        }
-        const result = await response.json();
-        return result.results || null;
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    }, 0, 500);
+      const result = await runWorkersAIWithTimeout(
+        env,
+        RERANKER_MODEL,
+        { query: String(query ?? '').trim() || ' ', contexts, top_k: topK },
+        10000,
+        'Workers AI Reranker'
+      );
+      const list = result?.response || result?.result?.response;
+      if (!Array.isArray(list)) return null;
+      return list.map(item => ({
+        index: item.id,
+        relevance_score: item.score
+      }));
+    }, 1, 500);
   } catch (error) {
     console.error('重排请求失败（已重试）:', error);
     return null;
@@ -1890,12 +1894,11 @@ async function pickDirectoryScope(env, DB, query, constraint, baseResults, now) 
   let chosen = pickDirectoryByTime(candidates, parsed);
   if (!chosen) {
     const numbered = candidates.map((d, i) => `${i + 1}. ${d.key}`).join('\n');
-    const pickResponse = await fetchSiliconFlowChat(env, {
+    const pickResponse = await fetchAIChat(env, {
       messages: [
         { role: 'system', content: SCOPE_PICK_PROMPT + `\n${describeCurrentTime(now)}` },
         { role: 'user', content: `用户需求：${query}\n限定条件：${constraint}\n候选目录：\n${numbered}\n请返回最符合限定条件的目录编号：` }
-      ],
-      maxTokens: 32
+      ]
     });
     const pickText = stripThinkTags(pickResponse.choices?.[0]?.message?.content);
     const picked = parseInt((pickText.match(/\d+/) || [])[0] || '0', 10);
@@ -1993,12 +1996,11 @@ async function pickNameMatched(env, DB, query, constraint, baseResults, now) {
       return `${i + 1}. ${row.name}${parentPath ? `（路径: ${parentPath}）` : ''}`;
     }).join('\n');
     try {
-      const pickResponse = await fetchSiliconFlowChat(env, {
+      const pickResponse = await fetchAIChat(env, {
         messages: [
           { role: 'system', content: FILE_PICK_PROMPT + `\n${describeCurrentTime(now)}` },
           { role: 'user', content: `用户需求：${query || constraint}\n限定条件：${constraint}\n候选资源：\n${numbered}\n请按格式返回：` }
-        ],
-        maxTokens: 768
+        ]
       });
       pickTexts.push(stripThinkTags(pickResponse.choices?.[0]?.message?.content));
     } catch (e) {
@@ -2117,21 +2119,21 @@ export function mergeScopeFirst(scope, baseResults) {
   }
   return merged;
 }
-const SILICONFLOW_CHAT_URL = 'https://api.siliconflow.cn/v1/chat/completions';
-const DEFAULT_CHAT_MODEL = 'Qwen/Qwen3.5-4B';
-export async function fetchSiliconFlowChat(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, model = DEFAULT_CHAT_MODEL, maxTokens = null, enableThinking = false }) {
-  if (!env.SILICONFLOW_API_KEY) {
-    throw new Error('未配置 SILICONFLOW_API_KEY');
+export const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
+export const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
+export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, model = null, maxTokens = null, timeoutMs = 15000 }) {
+  if (!env?.AI_API_KEY) {
+    throw new Error('未配置 AI_API_KEY');
   }
+  const targetModel = model || env.AI_MODEL || DEFAULT_AI_MODEL;
   const body = {
-    model: model,
+    model: targetModel,
     messages: messages,
     temperature: temperature,
-    stream: false,
-    enable_thinking: enableThinking
+    stream: false
   };
   if (maxTokens) {
-    body.max_tokens = maxTokens;
+    body.max_tokens = Math.max(maxTokens, 512);
   }
   if (tools) {
     body.tools = tools;
@@ -2139,23 +2141,23 @@ export async function fetchSiliconFlowChat(env, { messages, tools = null, toolCh
   }
   return await retryWithBackoff(async () => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(SILICONFLOW_CHAT_URL, {
+      const response = await fetch(AI_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${env.SILICONFLOW_API_KEY}`
+          'Authorization': `Bearer ${env.AI_API_KEY}`
         },
         body: JSON.stringify(body),
         signal: controller.signal
       });
       if (!response.ok) {
         const errorText = await response.text();
-        throw buildSiliconFlowError(response, errorText, 'SiliconFlow');
+        throw buildAIError(response, errorText, 'AI Chat');
       }
       const data = await response.json();
-      return validateAIResponse(data, '[SiliconFlow] ');
+      return validateAIResponse(data, '[AI] ');
     } finally {
       clearTimeout(timeoutId);
     }

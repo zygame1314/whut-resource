@@ -10,8 +10,8 @@ export async function onRequestPost({ request, env }) {
     }
     const DB = env.DB;
     const VECTORIZE = env.VECTORIZE;
-    if (!DB || !VECTORIZE || !env.SILICONFLOW_API_KEY) {
-        return new Response(JSON.stringify({ success: false, error: '服务器配置错误（缺少 DB/VECTORIZE/SILICONFLOW_API_KEY）' }), {
+    if (!DB || !VECTORIZE || !env?.AI) {
+        return new Response(JSON.stringify({ success: false, error: '服务器配置错误（缺少 DB/VECTORIZE/AI）' }), {
             status: 500,
             headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });

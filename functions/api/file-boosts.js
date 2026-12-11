@@ -1,4 +1,4 @@
-import { addCorsHeaders, isAdmin, isSuperAdmin, fetchSiliconFlowChat, runClefDecision, logAdminAction, getUserFromRequest } from '../utils.js';
+import { addCorsHeaders, isAdmin, isSuperAdmin, fetchAIChat, runClefDecision, logAdminAction, getUserFromRequest } from '../utils.js';
 const MAX_CONTENT_LENGTH = 200;
 const DAILY_LIMIT = 5;
 const MODERATION_PROMPT = `你是大学资源分享网站的评论审核助手。审核用户对文件资源的简短评论（最多200字）。
@@ -67,22 +67,21 @@ async function moderateContent(content, nickname, env) {
                 }
             }
         } catch (clefErr) {
-            console.warn('Clef 评论审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+            console.warn('Clef 评论审核失败，回退 DeepSeek:', clefErr?.message || clefErr);
         }
     }
-    if (!env.SILICONFLOW_API_KEY) {
-        console.warn('未配置 AI 或 SILICONFLOW_API_KEY，跳过AI审核');
+    if (!env.AI_API_KEY) {
+        console.warn('未配置 AI 或 AI_API_KEY，跳过AI审核');
         return { pass: true };
     }
     try {
         const userMessage = nickname ? `用户昵称：${nickname}\n评论内容：${content}` : content;
-        const data = await fetchSiliconFlowChat(env, {
+        const data = await fetchAIChat(env, {
             messages: [
                 { role: 'system', content: MODERATION_PROMPT },
                 { role: 'user', content: userMessage }
             ],
-            temperature: 0.1,
-            maxTokens: 50
+            temperature: 0.1
         });
         let result = data.choices?.[0]?.message?.content?.trim() || '';
         result = result.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();

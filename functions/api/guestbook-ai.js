@@ -1,6 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchSiliconFlowChat, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
-const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
-const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, AI_API_URL, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 const TOOLS = [
     {
         type: 'function',
@@ -566,11 +564,11 @@ function normalizeConstraints(constraints) {
 async function handleSearch(queries, env, constraints = [], userContent = '') {
     const VECTORIZE = env.VECTORIZE;
     const DB = env.DB;
-    if (!VECTORIZE || !DB || !env.SILICONFLOW_API_KEY) {
+    if (!VECTORIZE || !DB) {
         return {
             success: false,
             action: 'search',
-            message: '搜索服务配置错误 (AI/VECTORIZE/DB)',
+            message: '搜索服务配置错误 (VECTORIZE/DB)',
             searchResults: null
         };
     }
@@ -1035,72 +1033,35 @@ async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', 
         throw new Error('未配置 AI_API_KEY');
     }
     const aiModel = (env && env.AI_MODEL) || DEFAULT_AI_MODEL;
-    try {
-        return await retryWithBackoff(async () => {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-            try {
-                const response = await fetch(AI_API_URL, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${env.AI_API_KEY}`
-                    },
-                    body: JSON.stringify({
-                        model: aiModel,
-                        messages: messages,
-                        tools: tools,
-                        tool_choice: toolChoice,
-                        temperature: temperature
-                    }),
-                    signal: controller.signal
-                });
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    throw new Error(`AI API Error: ${response.status} - ${errorText}`);
-                }
-                const data = await response.json();
-                return validateAIResponse(data, '[大模型] ');
-            } finally {
-                clearTimeout(timeoutId);
+    return await retryWithBackoff(async () => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch(AI_API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${env.AI_API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: aiModel,
+                    messages: messages,
+                    tools: tools,
+                    tool_choice: toolChoice,
+                    temperature: temperature
+                }),
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`AI API Error: ${response.status} - ${errorText}`);
             }
-        }, maxRetries, 500);
-    } catch (primaryError) {
-        console.warn('主 AI 调用失败，回退到硅基流动小模型:', primaryError?.message || primaryError);
-        if (!env.SILICONFLOW_API_KEY) {
-            throw primaryError;
+            const data = await response.json();
+            return validateAIResponse(data, '[大模型] ');
+        } finally {
+            clearTimeout(timeoutId);
         }
-        return await retryWithBackoff(async () => {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-            try {
-                const response = await fetch('https://api.siliconflow.cn/v1/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${env.SILICONFLOW_API_KEY}`
-                    },
-                    body: JSON.stringify({
-                        model: 'Qwen/Qwen3-8B',
-                        messages: messages,
-                        tools: tools,
-                        tool_choice: toolChoice,
-                        temperature: temperature,
-                        stream: false
-                    }),
-                    signal: controller.signal
-                });
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    throw new Error(`SiliconFlow API Error: ${response.status} - ${errorText}`);
-                }
-                const data = await response.json();
-                return validateAIResponse(data, '[回退模型] ');
-            } finally {
-                clearTimeout(timeoutId);
-            }
-        }, 1, 500);
-    }
+    }, maxRetries, 500);
 }
 const REPLY_MODERATION_PROMPT = `你是留言板内容审核AI。本站是资源分享平台，求课程资料/真题/课件属正常行为，非广告。
 必须结合上下文（原留言+同级回复）判断，不能孤立看回复。单独看无意义但对话中合理的（确认、补充、答疑、感谢、讨论）→ PASS。
@@ -1122,7 +1083,7 @@ const REPLY_CLEF_REASONS = {
     malicious_induce: '恶意诱导'
 };
 export async function processReplyWithAI(replyEntry, env) {
-    if (!env?.AI && !env?.SILICONFLOW_API_KEY) {
+    if (!env?.AI && !env?.AI_API_KEY) {
         return { pass: true };
     }
     const parentEntry = replyEntry.parent_id ? await env.DB.prepare(
@@ -1205,10 +1166,10 @@ export async function processReplyWithAI(replyEntry, env) {
                 }
             }
         } catch (clefErr) {
-            console.warn('Clef 回复审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+            console.warn('Clef 回复审核失败，回退 DeepSeek:', clefErr?.message || clefErr);
         }
     }
-    if (!env.SILICONFLOW_API_KEY) {
+    if (!env.AI_API_KEY) {
         return { pass: true };
     }
     let contextLines = '';
@@ -1229,16 +1190,15 @@ ${contextLines ? contextLines + '\n' : ''}
 当前回复内容：${replyEntry.content}`;
     try {
         const data = await Promise.race([
-            fetchSiliconFlowChat(env, {
+            fetchAIChat(env, {
                 messages: [
                     { role: 'system', content: REPLY_MODERATION_PROMPT },
                     { role: 'user', content: userMessage }
                 ],
-                temperature: 0.1,
-                maxTokens: 50
+                temperature: 0.1
             }),
             new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('回复审核超时')), 12000)
+                setTimeout(() => reject(new Error('回复审核超时')), 18000)
             )
         ]);
         let result = data.choices?.[0]?.message?.content?.trim() || '';

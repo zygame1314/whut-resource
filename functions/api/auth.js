@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchSiliconFlowChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 const MIN_BITS = 16;
 const MAX_BITS = 21;
@@ -110,21 +110,20 @@ async function moderateNickname(nickname, env) {
         return { pass: true };
       }
     } catch (clefErr) {
-      console.warn('Clef 昵称审核失败，回退 SiliconFlow:', clefErr?.message || clefErr);
+      console.warn('Clef 昵称审核失败，回退 DeepSeek:', clefErr?.message || clefErr);
     }
   }
-  if (!env.SILICONFLOW_API_KEY) {
-    console.warn('未配置 AI 或 SILICONFLOW_API_KEY，跳过昵称审核');
+  if (!env.AI_API_KEY) {
+    console.warn('未配置 AI 或 AI_API_KEY，跳过昵称审核');
     return { pass: true };
   }
   try {
-    const data = await fetchSiliconFlowChat(env, {
+    const data = await fetchAIChat(env, {
       messages: [
         { role: 'system', content: NICKNAME_MODERATION_PROMPT },
         { role: 'user', content: nickname }
       ],
-      temperature: 0.1,
-      maxTokens: 30
+      temperature: 0.1
     });
     let result = data.choices?.[0]?.message?.content?.trim() || '';
     result = result.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();

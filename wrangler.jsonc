@@ -13,7 +13,8 @@
   "vars": {
     "CDN_DOMAIN": "resource.haolishare.com",
     "BOT_EMAIL": "email-bot@haolishare.com",
-    "WEBAUTHN_RP_ID": "resource.haolishare.com"
+    "WEBAUTHN_RP_ID": "resource.haolishare.com",
+    "AI_MODEL": "deepseek-v4.1-flash"
   },
   "d1_databases": [
     {

@@ -1,4 +1,4 @@
-import { addCorsHeaders, hybridSearch, fetchSiliconFlowChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
+import { addCorsHeaders, hybridSearch, fetchAIChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 const SEARCH_PROMPT = `把搜索语解析成检索计划，只输出一行 JSON：
 {"keywords":"...","constraint":"...","unrelated":false}
 
@@ -48,7 +48,7 @@ export async function onRequestGet({ request, env }) {
     }
     const DB = env.DB;
     const VECTORIZE = env.VECTORIZE;
-    if (!DB || !VECTORIZE || !env.SILICONFLOW_API_KEY) {
+    if (!DB || !VECTORIZE) {
         return new Response(JSON.stringify({ success: false, error: '服务器配置错误' }), {
             status: 500, headers: addCorsHeaders({ 'Content-Type': 'application/json' })
         });
@@ -57,29 +57,30 @@ export async function onRequestGet({ request, env }) {
         const now = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
         let finalKeywords = query;
         let constraint = '';
-        try {
-            const llmResponse = await fetchSiliconFlowChat(env, {
-                messages: [{ role: 'system', content: SEARCH_PROMPT + `\n${describeCurrentTime(now)}` }, { role: 'user', content: query }],
-                maxTokens: 120
-            });
-            const plan = parseSearchPlan(llmResponse.choices?.[0]?.message?.content);
-            if (plan) {
-                if (plan.unrelated) {
-                    return new Response(JSON.stringify({
-                        success: true,
-                        files: [],
-                        directories: [],
-                        keywords: '',
-                        message: '未识别到与学习相关的搜索内容'
-                    }), {
-                        status: 200, headers: addCorsHeaders({ 'Content-Type': 'application/json' })
-                    });
+        if (env.AI_API_KEY) {
+            try {
+                const llmResponse = await fetchAIChat(env, {
+                    messages: [{ role: 'system', content: SEARCH_PROMPT + `\n${describeCurrentTime(now)}` }, { role: 'user', content: query }]
+                });
+                const plan = parseSearchPlan(llmResponse.choices?.[0]?.message?.content);
+                if (plan) {
+                    if (plan.unrelated) {
+                        return new Response(JSON.stringify({
+                            success: true,
+                            files: [],
+                            directories: [],
+                            keywords: '',
+                            message: '未识别到与学习相关的搜索内容'
+                        }), {
+                            status: 200, headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+                        });
+                    }
+                    if (plan.keywords) finalKeywords = plan.keywords;
+                    constraint = plan.constraint;
                 }
-                if (plan.keywords) finalKeywords = plan.keywords;
-                constraint = plan.constraint;
+            } catch (e) {
+                console.error('LLM 解析检索计划失败，使用原始查询:', e);
             }
-        } catch (e) {
-            console.error('LLM 解析检索计划失败，使用原始查询:', e);
         }
         const constraintTerms = constraint
             ? sanitizeConstraintTerms(constraint.split(/\s+/))

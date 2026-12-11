@@ -574,7 +574,7 @@ ${modeRange}
 - 页面：\`index.html\`（浏览/搜索/上传入口/留言板）、\`upload.html\`、\`authorize.html\`（OAuth 授权）、5 个帮助页。
 - 后端：Cloudflare Pages Functions + D1（SQLite）、R2（对象存储）、Vectorize（向量检索）、Queues（异步任务）、Durable Objects（下载日志/在线计数）、Email Workers。
 - 认证：\`@whut.edu.cn\` 邮箱验证码 + JWT；CAS/SSO；Passkey/WebAuthn；同时作为 OAuth2/OIDC Provider（authorize/token/userinfo）。
-- AI：SiliconFlow（Qwen3-Embedding-0.6B 向量、bge-reranker-v2-m3 重排、Qwen3-8B 审核/回复）；\`worker-ai\` 消费 AI/FILE 队列。
+- AI：Cloudflare Workers AI（@cf/qwen/qwen3-embedding-0.6b 向量、@cf/baai/bge-reranker-base 重排、@cf/cloudflare/clef 审核）+ 兼容 OpenAI 的推理服务（deepseek-v4.1-flash 留言审核/回复与轻量语义解析）；\`worker-ai\` 消费 AI/FILE 队列。
 - 安全相关：PoW 防刷、Google Safe Browsing URL 检测、AI 内容审核、管理员审批/审计日志、JWT 私钥签名。
 - 数据表：见第 4 节 \`schema.sql\`（users、files、guestbook、notifications、admin_logs、oauth_clients 等）。
 - 构建/部署：\`npm run build\` → \`dist/\`；\`wrangler deploy -c worker-ai/wrangler.toml\` 与 \`-c worker/wrangler.toml\`。
@@ -603,7 +603,7 @@ await section('config', async () => {
             add(`### \`README.md\` [${compressTag()}]\n\n${fence((await renderFull('README.md')).text, 'markdown')}\n`);
         } else {
             add(`### \`README.md\` [摘要] ${lineCount(code)} 行\n\n${mdOutline(code)}\n`);
-            add(`- 关键环境变量（来自 README）: SILICONFLOW_API_KEY, JWT_SECRET, JWT_PRIVATE_KEY, BOT_EMAIL, GOOGLE_SAFE_BROWSING_API_KEY, AI_API_KEY\n`);
+            add(`- 关键环境变量（来自 README）: JWT_SECRET, JWT_PRIVATE_KEY, BOT_EMAIL, GOOGLE_SAFE_BROWSING_API_KEY, AI_API_KEY, AI_MODEL\n`);
         }
     }
     for (const rel of [
