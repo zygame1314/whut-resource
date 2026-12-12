@@ -630,6 +630,7 @@
 .file-list .loading-item {
     padding: 2.25rem 1.25rem;
     font-style: normal;
+    animation: none;
 }
 
 .list-prism-loader {
@@ -644,6 +645,7 @@
     gap: 0.95rem;
     overflow: hidden;
     background: transparent;
+    animation: fadeIn 0.2s ease-out;
 }
 
 .list-prism-loader[data-loader-mode="search"] {
@@ -676,12 +678,18 @@
     position: absolute;
     top: 38%;
     left: 50%;
-    width: 220px;
-    height: 180px;
+    width: 260px;
+    height: 220px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(var(--list-accent-rgb), 0.22) 0%, transparent 72%);
-    filter: blur(28px);
+    background: radial-gradient(
+        circle,
+        rgba(var(--list-accent-rgb), 0.22) 0%,
+        rgba(var(--list-accent-rgb), 0.1) 36%,
+        rgba(var(--list-accent-rgb), 0.02) 60%,
+        transparent 74%
+    );
+    will-change: transform, opacity;
     animation: previewBackdropDrift 7s ease-in-out infinite alternate;
 }
 
@@ -703,6 +711,7 @@
     transform: translate(-50%, -50%);
     border-radius: 50%;
     border: 1px dashed rgba(var(--list-accent-rgb), 0.28);
+    will-change: transform;
     animation: listOrbitSpin 20s linear infinite;
     pointer-events: none;
 }
@@ -733,6 +742,7 @@
     position: relative;
     width: 108px;
     height: 82px;
+    will-change: transform;
     animation: listVaultFloat 3.2s ease-in-out infinite;
 }
 
@@ -767,7 +777,10 @@
     bottom: 6px;
     width: 56px;
     height: 46px;
-    transform: translate(-50%, 0);
+    transform: translate3d(-50%, 0, 0);
+    transform-origin: center bottom;
+    backface-visibility: hidden;
+    will-change: transform;
     border-radius: 8px;
     padding: 7px 6px;
     display: flex;
@@ -797,12 +810,12 @@
 
 .list-loader-vault .vault-card.vc-2 {
     z-index: 2;
-    animation: listCardFan2 2.8s ease-in-out 0.25s infinite;
+    animation: listCardFan2 2.8s ease-in-out -0.9s infinite;
 }
 
 .list-loader-vault .vault-card.vc-3 {
     z-index: 1;
-    animation: listCardFan3 2.8s ease-in-out 0.5s infinite;
+    animation: listCardFan3 2.8s ease-in-out -1.8s infinite;
 }
 
 .list-loader-vault .vault-front {
@@ -812,9 +825,11 @@
     bottom: 0;
     height: 60px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--card-bg, var(--background)) 84%, rgba(var(--list-accent-rgb), 0.14));
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--card-bg, var(--background)) 90%, rgba(var(--list-accent-rgb), 0.14)),
+        color-mix(in srgb, var(--card-bg, var(--background)) 78%, rgba(var(--list-accent-rgb), 0.2))
+    );
     border: 1px solid color-mix(in srgb, var(--border-color) 55%, rgba(var(--list-accent-rgb), 0.42));
     box-shadow: 0 10px 22px -6px rgba(var(--list-accent-rgb), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     display: flex;
@@ -845,6 +860,7 @@
     height: 16px;
     background: linear-gradient(180deg, transparent 0%, rgba(var(--list-accent-rgb), 0.22) 78%, var(--list-accent) 100%);
     opacity: 0.85;
+    will-change: transform, opacity;
     animation: listScanSweep 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
@@ -878,13 +894,13 @@
 .list-loader-floaters .floater.f-2 {
     top: 16px;
     right: 14px;
-    animation: listFloater2 3.8s ease-in-out 0.4s infinite;
+    animation: listFloater2 3.8s ease-in-out -1.4s infinite;
 }
 
 .list-loader-floaters .floater.f-3 {
     bottom: 10px;
     right: 22px;
-    animation: listFloater3 3.2s ease-in-out 0.8s infinite;
+    animation: listFloater3 3.2s ease-in-out -2.1s infinite;
 }
 
 .list-loader-ghost-rows {
@@ -1213,6 +1229,7 @@
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
+    animation: none;
 }
 
 .file-list li.auth-gate-item:hover {
@@ -1264,22 +1281,33 @@
     left: 50%;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    filter: blur(40px);
     pointer-events: none;
+    will-change: transform, opacity;
     transition: opacity 0.35s ease;
 }
 
 .auth-gate-aura.aura-1 {
-    width: 240px;
-    height: 190px;
-    background: radial-gradient(circle, rgba(var(--gate-accent-rgb), 0.2) 0%, transparent 72%);
+    width: 280px;
+    height: 230px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--gate-accent-rgb), 0.2) 0%,
+        rgba(var(--gate-accent-rgb), 0.09) 36%,
+        rgba(var(--gate-accent-rgb), 0.02) 60%,
+        transparent 74%
+    );
     animation: previewBackdropDrift 7.5s ease-in-out infinite alternate;
 }
 
 .auth-gate-aura.aura-2 {
-    width: 190px;
-    height: 160px;
-    background: radial-gradient(circle, rgba(var(--gate-secondary-rgb), 0.14) 0%, transparent 72%);
+    width: 230px;
+    height: 200px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--gate-secondary-rgb), 0.14) 0%,
+        rgba(var(--gate-secondary-rgb), 0.05) 40%,
+        transparent 74%
+    );
     animation: previewBackdropDriftAlt 9s ease-in-out infinite alternate;
 }
 
@@ -1375,9 +1403,11 @@
     width: 100%;
     height: 100%;
     border-radius: 18px;
-    background: color-mix(in srgb, var(--card-bg, var(--background)) 88%, rgba(var(--gate-accent-rgb), 0.1));
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--card-bg, var(--background)) 92%, rgba(var(--gate-accent-rgb), 0.1)),
+        color-mix(in srgb, var(--card-bg, var(--background)) 82%, rgba(var(--gate-accent-rgb), 0.16))
+    );
     border: 1px solid color-mix(in srgb, var(--border-color) 55%, rgba(var(--gate-accent-rgb), 0.45));
     box-shadow:
         0 12px 26px -8px rgba(var(--gate-accent-rgb), 0.3),
@@ -2135,21 +2165,31 @@
     left: 50%;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    filter: blur(44px);
     pointer-events: none;
+    will-change: transform, opacity;
 }
 
 .preview-loader-aura.aura-primary {
-    width: 260px;
-    height: 260px;
-    background: radial-gradient(circle, rgba(var(--primary-rgb), 0.22) 0%, transparent 70%);
+    width: 320px;
+    height: 320px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--primary-rgb), 0.2) 0%,
+        rgba(var(--primary-rgb), 0.08) 38%,
+        transparent 72%
+    );
     animation: previewBackdropDrift 7s ease-in-out infinite alternate;
 }
 
 .preview-loader-aura.aura-accent {
-    width: 240px;
-    height: 240px;
-    background: radial-gradient(circle, rgba(var(--loader-accent-rgb), 0.24) 0%, transparent 70%);
+    width: 290px;
+    height: 290px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--loader-accent-rgb), 0.22) 0%,
+        rgba(var(--loader-accent-rgb), 0.09) 38%,
+        transparent 72%
+    );
     animation: previewBackdropDriftAlt 8.5s ease-in-out infinite alternate;
 }
 
@@ -3417,22 +3457,32 @@
     left: 50%;
     transform: translate(-50%, -50%);
     border-radius: 50%;
-    filter: blur(36px);
     pointer-events: none;
+    will-change: transform, opacity;
 }
 
 .gb-gate-aura.aura-1,
 .gb-loader-aura {
-    width: 220px;
-    height: 165px;
-    background: radial-gradient(circle, rgba(var(--gb-accent-rgb), 0.18) 0%, transparent 72%);
+    width: 260px;
+    height: 205px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--gb-accent-rgb), 0.18) 0%,
+        rgba(var(--gb-accent-rgb), 0.07) 38%,
+        transparent 74%
+    );
     animation: previewBackdropDrift 7.5s ease-in-out infinite alternate;
 }
 
 .gb-gate-aura.aura-2 {
-    width: 170px;
-    height: 140px;
-    background: radial-gradient(circle, rgba(var(--gb-secondary-rgb), 0.13) 0%, transparent 72%);
+    width: 210px;
+    height: 175px;
+    background: radial-gradient(
+        circle,
+        rgba(var(--gb-secondary-rgb), 0.13) 0%,
+        rgba(var(--gb-secondary-rgb), 0.04) 40%,
+        transparent 74%
+    );
     animation: previewBackdropDriftAlt 9s ease-in-out infinite alternate;
 }
 
@@ -3534,9 +3584,11 @@
 .gb-bubble.bubble-front {
     inset: 8px 8px 4px 4px;
     border-radius: 15px 15px 15px 4px;
-    background: color-mix(in srgb, var(--card-bg, var(--background)) 88%, rgba(var(--gb-accent-rgb), 0.08));
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--card-bg, var(--background)) 92%, rgba(var(--gb-accent-rgb), 0.08)),
+        color-mix(in srgb, var(--card-bg, var(--background)) 82%, rgba(var(--gb-accent-rgb), 0.14))
+    );
     border: 1px solid color-mix(in srgb, var(--border-color) 55%, rgba(var(--gb-accent-rgb), 0.45));
     box-shadow: 0 12px 24px -8px rgba(var(--gb-accent-rgb), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.32);
     padding: 9px 10px;
@@ -3934,9 +3986,11 @@
 .gb-l-bubble.b-front {
     inset: 8px 8px 4px 4px;
     border-radius: 15px 15px 15px 4px;
-    background: color-mix(in srgb, var(--card-bg, var(--background)) 88%, rgba(var(--gb-accent-rgb), 0.08));
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--card-bg, var(--background)) 92%, rgba(var(--gb-accent-rgb), 0.08)),
+        color-mix(in srgb, var(--card-bg, var(--background)) 82%, rgba(var(--gb-accent-rgb), 0.14))
+    );
     border: 1px solid color-mix(in srgb, var(--border-color) 55%, rgba(var(--gb-accent-rgb), 0.42));
     box-shadow: 0 10px 22px -6px rgba(var(--gb-accent-rgb), 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.3);
     padding: 8px 10px;

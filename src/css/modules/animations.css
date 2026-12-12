@@ -934,11 +934,11 @@
 
     0%,
     100% {
-        transform: translateY(0px);
+        transform: translate3d(0, 0px, 0);
     }
 
     50% {
-        transform: translateY(-5px);
+        transform: translate3d(0, -5px, 0);
     }
 }
 
@@ -946,11 +946,11 @@
 
     0%,
     100% {
-        transform: translate(-50%, 0) rotate(-6deg);
+        transform: translate3d(-50%, 0, 0) rotate(-6deg);
     }
 
     50% {
-        transform: translate(-56%, -12px) rotate(-10deg);
+        transform: translate3d(-56%, -12px, 0) rotate(-10deg);
     }
 }
 
@@ -958,11 +958,11 @@
 
     0%,
     100% {
-        transform: translate(-50%, -4px) rotate(0deg);
+        transform: translate3d(-50%, -4px, 0) rotate(0deg);
     }
 
     50% {
-        transform: translate(-50%, -18px) rotate(0deg) scale(1.03);
+        transform: translate3d(-50%, -18px, 0) rotate(0deg);
     }
 }
 
@@ -970,11 +970,11 @@
 
     0%,
     100% {
-        transform: translate(-50%, 0) rotate(6deg);
+        transform: translate3d(-50%, 0, 0) rotate(6deg);
     }
 
     50% {
-        transform: translate(-44%, -12px) rotate(10deg);
+        transform: translate3d(-44%, -12px, 0) rotate(10deg);
     }
 }
 

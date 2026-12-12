@@ -445,14 +445,26 @@ function initSubscriptionsPanel() {
 async function fetchAndRenderSubscriptions(container) {
     const token = localStorage.getItem('authToken');
     if (!token) {
-        container.innerHTML = '<p class="empty-state-small">请先登录后查看订阅</p>';
+        container.innerHTML = '<p class="empty-state-small">登录后查看订阅</p>';
         return;
     }
     container.innerHTML = `
-        <div class="skeleton-dl-list">
-            <div class="skeleton-dl-item"><div class="skeleton-dl-icon"></div><div class="skeleton-dl-text"></div><div class="skeleton-dl-time"></div></div>
-            <div class="skeleton-dl-item"><div class="skeleton-dl-icon"></div><div class="skeleton-dl-text"></div><div class="skeleton-dl-time"></div></div>
-            <div class="skeleton-dl-item"><div class="skeleton-dl-icon"></div><div class="skeleton-dl-text"></div><div class="skeleton-dl-time"></div></div>
+        <div class="sidebar-skeleton-dl">
+            <div class="skeleton-dl-item">
+                <div class="skeleton-dl-icon"></div>
+                <div class="skeleton-dl-text medium"></div>
+                <div class="skeleton-dl-time"></div>
+            </div>
+            <div class="skeleton-dl-item">
+                <div class="skeleton-dl-icon"></div>
+                <div class="skeleton-dl-text short"></div>
+                <div class="skeleton-dl-time"></div>
+            </div>
+            <div class="skeleton-dl-item">
+                <div class="skeleton-dl-icon"></div>
+                <div class="skeleton-dl-text"></div>
+                <div class="skeleton-dl-time"></div>
+            </div>
         </div>`;
     try {
         const response = await fetch(`${FILES_API_URL}?action=subscriptions`, {
