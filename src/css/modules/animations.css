@@ -211,51 +211,255 @@
     }
 }
 
-@keyframes previewSpin {
-    from {
-        transform: rotate(0deg);
+@keyframes previewBackdropDrift {
+    0% {
+        transform: translate(-50%, -50%) translate(-28px, -16px) scale(0.95);
+        opacity: 0.55;
     }
 
-    to {
-        transform: rotate(360deg);
+    100% {
+        transform: translate(-50%, -50%) translate(24px, 18px) scale(1.12);
+        opacity: 0.85;
     }
 }
 
-@keyframes previewPulse {
+@keyframes previewBackdropDriftAlt {
+    0% {
+        transform: translate(-50%, -50%) translate(30px, 20px) scale(1.08);
+        opacity: 0.45;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) translate(-22px, -20px) scale(0.92);
+        opacity: 0.78;
+    }
+}
+
+@keyframes previewRingSpin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes previewRingSpinReverse {
+    from {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+}
+
+@keyframes previewBracketPulse {
 
     0%,
     100% {
         transform: scale(1);
-        opacity: 0.95;
+        opacity: 0.65;
     }
 
     50% {
-        transform: scale(1.05);
+        transform: scale(0.94);
         opacity: 1;
     }
 }
 
-@keyframes previewCoreBreathe {
+@keyframes previewStackFloat {
 
     0%,
     100% {
-        transform: translate(-50%, -50%) scale(1);
-        box-shadow: 0 4px 20px rgba(var(--primary-rgb), 0.25), inset 0 0 0 1px rgba(var(--primary-rgb), 0.15);
+        transform: translateY(0px);
     }
 
     50% {
-        transform: translate(-50%, -50%) scale(1.08);
-        box-shadow: 0 6px 28px rgba(var(--primary-rgb), 0.4), inset 0 0 0 1px rgba(var(--primary-rgb), 0.25);
+        transform: translateY(-7px);
     }
 }
 
-@keyframes previewOrbit {
+@keyframes previewSheetFan1 {
+
+    0%,
+    100% {
+        transform: rotate(-7deg) translate(-8px, 4px);
+    }
+
+    50% {
+        transform: rotate(-10deg) translate(-12px, 6px);
+    }
+}
+
+@keyframes previewSheetFan2 {
+
+    0%,
+    100% {
+        transform: rotate(6deg) translate(8px, 5px);
+    }
+
+    50% {
+        transform: rotate(9deg) translate(12px, 7px);
+    }
+}
+
+@keyframes previewScanBeam {
     0% {
-        transform: rotate(0deg) translateX(var(--orbit-radius, 40px)) rotate(0deg);
+        transform: translateY(-30px);
+        opacity: 0;
+    }
+
+    12% {
+        opacity: 1;
+    }
+
+    88% {
+        opacity: 1;
     }
 
     100% {
-        transform: rotate(360deg) translateX(var(--orbit-radius, 40px)) rotate(-360deg);
+        transform: translateY(196px);
+        opacity: 0;
+    }
+}
+
+@keyframes previewEmblemFloat {
+
+    0%,
+    100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.05);
+    }
+}
+
+@keyframes previewOrbiter1 {
+    0% {
+        transform: rotate(0deg) translateX(96px) rotate(0deg) scale(0.9);
+        opacity: 0.45;
+    }
+
+    50% {
+        opacity: 1;
+        transform: rotate(180deg) translateX(102px) rotate(-180deg) scale(1.15);
+    }
+
+    100% {
+        transform: rotate(360deg) translateX(96px) rotate(-360deg) scale(0.9);
+        opacity: 0.45;
+    }
+}
+
+@keyframes previewOrbiter2 {
+    0% {
+        transform: rotate(120deg) translateX(114px) rotate(-120deg) scale(1);
+        opacity: 0.85;
+    }
+
+    50% {
+        opacity: 0.4;
+        transform: rotate(300deg) translateX(106px) rotate(-300deg) scale(0.8);
+    }
+
+    100% {
+        transform: rotate(480deg) translateX(114px) rotate(-480deg) scale(1);
+        opacity: 0.85;
+    }
+}
+
+@keyframes previewOrbiter3 {
+    0% {
+        transform: rotate(240deg) translateX(88px) rotate(-240deg) scale(0.85);
+        opacity: 0.5;
+    }
+
+    50% {
+        opacity: 0.95;
+        transform: rotate(60deg) translateX(94px) rotate(-60deg) scale(1.1);
+    }
+
+    100% {
+        transform: rotate(-120deg) translateX(88px) rotate(120deg) scale(0.85);
+        opacity: 0.5;
+    }
+}
+
+@keyframes previewOrbiter4 {
+
+    0%,
+    100% {
+        transform: translate(-84px, 52px) scale(0.85);
+        opacity: 0.35;
+    }
+
+    50% {
+        transform: translate(82px, -54px) scale(1.2);
+        opacity: 0.9;
+    }
+}
+
+@keyframes previewSkeletonShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes previewAudioWave {
+
+    0%,
+    100% {
+        transform: scaleY(0.32);
+        opacity: 0.55;
+    }
+
+    50% {
+        transform: scaleY(1);
+        opacity: 1;
+    }
+}
+
+@keyframes previewTimelineScan {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(260%);
+    }
+}
+
+@keyframes previewLiveDotPulse {
+    0% {
+        transform: scale(1);
+        opacity: 0.75;
+    }
+
+    70% {
+        transform: scale(2.2);
+        opacity: 0;
+    }
+
+    100% {
+        transform: scale(2.2);
+        opacity: 0;
+    }
+}
+
+@keyframes previewProgressSheen {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(220%);
     }
 }
 
@@ -716,117 +920,225 @@
     }
 }
 
-@keyframes loaderFolderBreathe {
+@keyframes listOrbitSpin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes listVaultFloat {
 
     0%,
     100% {
-        transform: translate(-50%, -50%) scale(1) rotate(0deg);
-    }
-
-    25% {
-        transform: translate(-50%, -50%) scale(1.08) rotate(-3deg);
+        transform: translateY(0px);
     }
 
     50% {
-        transform: translate(-50%, -50%) scale(1) rotate(0deg);
-    }
-
-    75% {
-        transform: translate(-50%, -50%) scale(1.08) rotate(3deg);
+        transform: translateY(-5px);
     }
 }
 
-@keyframes loaderFileFloat1 {
-    0% {
-        opacity: 0;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0.5);
-    }
-
-    20% {
-        opacity: 0.9;
-    }
-
-    100% {
-        opacity: 0;
-        top: -10%;
-        left: 15%;
-        transform: translate(-50%, -50%) scale(1) rotate(-25deg);
-    }
-}
-
-@keyframes loaderFileFloat2 {
-    0% {
-        opacity: 0;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0.5);
-    }
-
-    20% {
-        opacity: 0.9;
-    }
-
-    100% {
-        opacity: 0;
-        top: -5%;
-        left: 80%;
-        transform: translate(-50%, -50%) scale(1) rotate(20deg);
-    }
-}
-
-@keyframes loaderFileFloat3 {
-    0% {
-        opacity: 0;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0.5);
-    }
-
-    20% {
-        opacity: 0.8;
-    }
-
-    100% {
-        opacity: 0;
-        top: 85%;
-        left: 10%;
-        transform: translate(-50%, -50%) scale(1) rotate(-15deg);
-    }
-}
-
-@keyframes loaderFileFloat4 {
-    0% {
-        opacity: 0;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%) scale(0.5);
-    }
-
-    20% {
-        opacity: 0.8;
-    }
-
-    100% {
-        opacity: 0;
-        top: 90%;
-        left: 85%;
-        transform: translate(-50%, -50%) scale(1) rotate(30deg);
-    }
-}
-
-@keyframes loaderGlow {
+@keyframes listCardFan1 {
 
     0%,
     100% {
-        transform: translate(-50%, -50%) scale(1);
-        opacity: 0.5;
+        transform: translate(-50%, 0) rotate(-6deg);
     }
 
     50% {
-        transform: translate(-50%, -50%) scale(1.5);
+        transform: translate(-56%, -12px) rotate(-10deg);
+    }
+}
+
+@keyframes listCardFan2 {
+
+    0%,
+    100% {
+        transform: translate(-50%, -4px) rotate(0deg);
+    }
+
+    50% {
+        transform: translate(-50%, -18px) rotate(0deg) scale(1.03);
+    }
+}
+
+@keyframes listCardFan3 {
+
+    0%,
+    100% {
+        transform: translate(-50%, 0) rotate(6deg);
+    }
+
+    50% {
+        transform: translate(-44%, -12px) rotate(10deg);
+    }
+}
+
+@keyframes listScanSweep {
+    0% {
+        transform: translateY(-16px);
+        opacity: 0;
+    }
+
+    15% {
         opacity: 1;
+    }
+
+    85% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(72px);
+        opacity: 0;
+    }
+}
+
+@keyframes listFloater1 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(-8deg);
+        opacity: 0.72;
+    }
+
+    50% {
+        transform: translate(-6px, -10px) rotate(-16deg);
+        opacity: 1;
+    }
+}
+
+@keyframes listFloater2 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(8deg);
+        opacity: 0.72;
+    }
+
+    50% {
+        transform: translate(7px, -11px) rotate(16deg);
+        opacity: 1;
+    }
+}
+
+@keyframes listFloater3 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(-4deg);
+        opacity: 0.65;
+    }
+
+    50% {
+        transform: translate(5px, 8px) rotate(8deg);
+        opacity: 0.95;
+    }
+}
+
+@keyframes recentRadarRipple {
+    0% {
+        transform: scale(0.58);
+        opacity: 0.75;
+    }
+
+    100% {
+        transform: scale(1.65);
+        opacity: 0;
+    }
+}
+
+@keyframes recentDialSweep {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes recentStreamLeft {
+
+    0%,
+    100% {
+        transform: translateX(0px) translateY(0px);
+        opacity: 0.68;
+    }
+
+    50% {
+        transform: translateX(8px) translateY(-3px);
+        opacity: 1;
+    }
+}
+
+@keyframes recentStreamRight {
+
+    0%,
+    100% {
+        transform: translateX(0px) translateY(0px);
+        opacity: 0.68;
+    }
+
+    50% {
+        transform: translateX(-8px) translateY(-3px);
+        opacity: 1;
+    }
+}
+
+@keyframes authGateOrbit {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes authGateOrbitReverse {
+    from {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+}
+
+@keyframes authGateScan {
+    0% {
+        transform: translateY(-18px);
+        opacity: 0;
+    }
+
+    18% {
+        opacity: 0.95;
+    }
+
+    82% {
+        opacity: 0.95;
+    }
+
+    100% {
+        transform: translateY(78px);
+        opacity: 0;
+    }
+}
+
+@keyframes authGateShieldFloat {
+
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-6px);
     }
 }
 
@@ -883,32 +1195,35 @@
     }
 }
 
-@keyframes gbLoadBreathe {
+@keyframes gbBubbleBackFloat {
 
     0%,
     100% {
-        transform: scale(1);
-        opacity: 0.8;
+        transform: translate(12px, -8px) rotate(6deg);
     }
 
     50% {
-        transform: scale(1.08);
-        opacity: 1;
+        transform: translate(16px, -13px) rotate(9deg);
     }
 }
 
-@keyframes gbLoadDotBounce {
-
-    0%,
-    80%,
-    100% {
-        transform: translateY(0);
-        opacity: 0.4;
+@keyframes gbScanSweep {
+    0% {
+        transform: translateY(-16px);
+        opacity: 0;
     }
 
-    40% {
-        transform: translateY(-8px);
-        opacity: 1;
+    18% {
+        opacity: 0.95;
+    }
+
+    82% {
+        opacity: 0.95;
+    }
+
+    100% {
+        transform: translateY(64px);
+        opacity: 0;
     }
 }
 

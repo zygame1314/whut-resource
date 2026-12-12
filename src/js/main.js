@@ -207,12 +207,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     createParticleBackground();
     if (fileListElement) {
-        fileListElement.innerHTML = `
-            <li class="empty-state clickable" title="点击登录">
-                <i class="fas fa-user-shield u-font-large-icon"></i>
-                请先完成验证以查看文件
-            </li>
-        `;
+        fileListElement.innerHTML = typeof renderAuthRequiredStateMarkup === 'function'
+            ? renderAuthRequiredStateMarkup()
+            : `
+                <li class="empty-state clickable" title="点击登录">
+                    <i class="fas fa-user-shield u-font-large-icon"></i>
+                    请先完成验证以查看文件
+                </li>
+            `;
         fileListElement.addEventListener('contextmenu', (e) => {
             e.preventDefault();
         });
@@ -227,9 +229,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     if (fileListElement) {
-        fileListElement.addEventListener('click', (event) => {
-            const targetLi = event.target.closest('li.empty-state');
-            if (targetLi && targetLi.textContent.includes('请先完成验证以查看文件')) {
+        const triggerAuthFromEmptyState = (targetLi) => {
+            if (!targetLi) return;
+            if (targetLi.dataset.authGate === 'true' || targetLi.textContent.includes('请先完成验证以查看文件')) {
                 console.log('点击空状态，尝试显示认证模态');
                 if (typeof showAuthModal === 'function') {
                     showAuthModal('login');
@@ -240,6 +242,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (typeof showNotification === 'function') {
                         showNotification('无法打开登录窗口，请刷新页面重试', 'error');
                     }
+                }
+            }
+        };
+        fileListElement.addEventListener('click', (event) => {
+            triggerAuthFromEmptyState(event.target.closest('li.empty-state'));
+        });
+        fileListElement.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                const targetLi = event.target.closest('li.empty-state[data-auth-gate="true"]');
+                if (targetLi) {
+                    event.preventDefault();
+                    triggerAuthFromEmptyState(targetLi);
                 }
             }
         });
@@ -344,9 +358,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (closePreviewBtn && previewModal) {
         const closeAndCleanup = () => {
+            previewModal._previewSession = (previewModal._previewSession || 0) + 1;
+            const previewLoader = previewModal.querySelector('.preview-loader');
+            if (typeof hidePreviewLoader === 'function' && previewLoader) {
+                hidePreviewLoader(previewLoader, previewModal._previewSession, true);
+            }
             previewModal.classList.remove('visible');
             document.body.style.overflow = '';
             previewIframe.src = '';
+            previewIframe.removeAttribute('srcdoc');
             const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
             if (existingImageWrapper) {
                 existingImageWrapper.remove();
@@ -363,6 +383,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const existingAudioWrapper = previewModal.querySelector('.preview-audio-wrapper');
             if (existingAudioWrapper) {
+                const audio = existingAudioWrapper.querySelector('audio');
+                if (audio) {
+                    audio.onerror = null;
+                    audio.pause();
+                    audio.src = '';
+                }
                 existingAudioWrapper.remove();
             }
             const existingTextWrapper = previewModal.querySelector('.preview-text-wrapper');
@@ -372,6 +398,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const existingZipWrapper = previewModal.querySelector('.preview-zip-wrapper');
             if (existingZipWrapper) {
                 existingZipWrapper.remove();
+            }
+            const existingHtmlWrapper = previewModal.querySelector('.preview-html-wrapper');
+            if (existingHtmlWrapper) {
+                existingHtmlWrapper.remove();
             }
             const existingPdfWrapper = previewModal.querySelector('.preview-pdf-wrapper');
             if (existingPdfWrapper) {

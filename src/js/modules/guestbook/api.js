@@ -24,12 +24,12 @@ async function guestbookLoadInitial() {
     if (!token) {
         if (guestbookForm) guestbookForm.style.display = 'none';
         const loginPrompt = document.getElementById('guestbook-login-prompt');
-        if (loginPrompt) loginPrompt.style.display = 'block';
+        if (loginPrompt) loginPrompt.style.display = 'flex';
         if (guestbookList) guestbookList.innerHTML = '';
         if (guestbookPagination) guestbookPagination.style.display = 'none';
         return;
     }
-    const gbLoader = '<div class="guestbook-loading"><div class="guestbook-loading-icon"><i class="fas fa-comment-dots"></i></div><div class="guestbook-loading-dots"><span></span><span></span><span></span></div><div class="guestbook-loading-text">加载留言中...</div></div>';
+    const gbLoader = renderGuestbookLoaderMarkup('正在同步留言动态');
     if (guestbookList) guestbookList.innerHTML = gbLoader;
     try {
         const page = await guestbookFetchPage(null);
@@ -57,7 +57,7 @@ function guestbookGoNext() {
         renderGuestbookPagination(page.hasMore, true);
         return;
     }
-    if (guestbookList) guestbookList.innerHTML = '<div class="guestbook-loading"><div class="guestbook-loading-icon"><i class="fas fa-comment-dots"></i></div><div class="guestbook-loading-dots"><span></span><span></span><span></span></div><div class="guestbook-loading-text">加载留言中...</div></div>';
+    if (guestbookList) guestbookList.innerHTML = renderGuestbookLoaderMarkup('正在加载下一页留言');
     guestbookFetchPage(currentPage.nextCursor).then(page => {
         guestbookCursorStack.push(page);
         if (guestbookCursorStack.length > MAX_CURSOR_STACK_PAGES) {

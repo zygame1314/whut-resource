@@ -469,17 +469,31 @@
                         </div>
                         <ul id="recent-uploads-list" class="recent-uploads-list">
                             <li class="loading-item">
-                                <div class="creative-loader">
-                                    <div class="creative-loader-scene">
-                                        <div class="creative-loader-glow"></div>
-                                        <div class="creative-loader-folder"><i class="fas fa-clock-rotate-left"></i>
+                                <div class="recent-prism-loader" data-loader-state="locked">
+                                    <div class="recent-loader-stage" aria-hidden="true">
+                                        <div class="recent-radar-ripple r-1"></div>
+                                        <div class="recent-radar-ripple r-2"></div>
+                                        <div class="recent-stream-card sc-left">
+                                            <i class="fas fa-file-pdf"></i>
+                                            <div class="sc-bars"><span></span><span></span></div>
                                         </div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-alt"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-pdf"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-word"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-image"></i></div>
+                                        <div class="recent-stream-card sc-right">
+                                            <i class="fas fa-file-code"></i>
+                                            <div class="sc-bars"><span></span><span></span></div>
+                                        </div>
+                                        <div class="recent-dial">
+                                            <div class="recent-dial-sweep"></div>
+                                            <div class="recent-dial-core">
+                                                <i class="fas fa-clock-rotate-left"></i>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="creative-loader-text">请先完成验证以查看最近上传</div>
+                                    <div class="recent-loader-meta">
+                                        <div class="recent-loader-status">
+                                            <span class="recent-loader-dot"></span>
+                                            <span class="recent-loader-text">请先完成验证以查看最近上传</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </li>
                         </ul>
@@ -545,16 +559,59 @@
                     <div class="file-list-container">
                         <ul id="file-list" class="file-list">
                             <li class="loading-item">
-                                <div class="creative-loader">
-                                    <div class="creative-loader-scene">
-                                        <div class="creative-loader-glow"></div>
-                                        <div class="creative-loader-folder"><i class="fas fa-folder-open"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-alt"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-pdf"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-word"></i></div>
-                                        <div class="creative-loader-file"><i class="fas fa-file-image"></i></div>
+                                <div class="list-prism-loader" data-loader-mode="directory">
+                                    <div class="list-loader-backdrop" aria-hidden="true">
+                                        <div class="list-loader-grid"></div>
+                                        <div class="list-loader-aura"></div>
                                     </div>
-                                    <div class="creative-loader-text">正在加载文件列表<span class="creative-loader-dots"></span>
+                                    <div class="list-loader-stage" aria-hidden="true">
+                                        <div class="list-loader-orbit-ring"></div>
+                                        <div class="list-loader-brackets">
+                                            <span class="lb-tl"></span><span class="lb-tr"></span>
+                                            <span class="lb-bl"></span><span class="lb-br"></span>
+                                        </div>
+                                        <div class="list-loader-vault">
+                                            <div class="vault-back"></div>
+                                            <div class="vault-tab"></div>
+                                            <div class="vault-cards">
+                                                <div class="vault-card vc-1"><span></span><span></span></div>
+                                                <div class="vault-card vc-2"><span></span><span></span></div>
+                                                <div class="vault-card vc-3"><span></span><span></span></div>
+                                            </div>
+                                            <div class="vault-front">
+                                                <div class="vault-emblem"><i class="fas fa-folder-open"></i></div>
+                                                <div class="vault-scan-line"></div>
+                                            </div>
+                                        </div>
+                                        <div class="list-loader-floaters">
+                                            <span class="floater f-1"><i class="fas fa-file-pdf"></i></span>
+                                            <span class="floater f-2"><i class="fas fa-file-code"></i></span>
+                                            <span class="floater f-3"><i class="fas fa-file-archive"></i></span>
+                                        </div>
+                                    </div>
+                                    <div class="list-loader-ghost-rows" aria-hidden="true">
+                                        <div class="ghost-row g-1">
+                                            <span class="ghost-ico"></span>
+                                            <span class="ghost-bar b-main"></span>
+                                            <span class="ghost-pill"></span>
+                                        </div>
+                                        <div class="ghost-row g-2">
+                                            <span class="ghost-ico"></span>
+                                            <span class="ghost-bar b-sub"></span>
+                                            <span class="ghost-pill"></span>
+                                        </div>
+                                    </div>
+                                    <div class="list-loader-meta">
+                                        <div class="list-loader-chip">
+                                            <i class="fas fa-folder-open"></i>
+                                            <span class="list-loader-target">资源根目录</span>
+                                            <span class="list-loader-page">第 1 页</span>
+                                        </div>
+                                        <div class="list-loader-status">
+                                            <span class="list-loader-dot"></span>
+                                            <span class="list-loader-status-text">正在加载文件列表</span>
+                                            <span class="creative-loader-dots"></span>
+                                        </div>
                                     </div>
                                 </div>
                             </li>
@@ -611,9 +668,53 @@
                         <a href="#search-input">搜索</a>，也请查看 <a href="guestbook_rules.html">留言规范</a>、<a
                             href="terms.html">用户协议</a> 与 <a href="privacy.html">隐私政策</a>）
 
-                    <div id="guestbook-login-prompt" style="display: none;" class="login-prompt">
-                        <i class="fas fa-lock"></i> 请先 <a href="#"
-                            onclick="showAuthModal('login'); return false;">登录</a> 后查看和发布留言
+                    <div id="guestbook-login-prompt" style="display: none;" class="login-prompt gb-prism-gate"
+                        role="button" tabindex="0" aria-label="登录后即可查看和发布留言，点击打开登录窗口"
+                        onclick="showAuthModal('login'); return false;"
+                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showAuthModal('login');}">
+                        <div class="gb-gate-backdrop" aria-hidden="true">
+                            <div class="gb-gate-grid"></div>
+                            <div class="gb-gate-aura aura-1"></div>
+                            <div class="gb-gate-aura aura-2"></div>
+                        </div>
+                        <div class="gb-gate-stage" aria-hidden="true">
+                            <div class="gb-gate-ring ring-outer"></div>
+                            <div class="gb-gate-ring ring-inner"></div>
+                            <div class="gb-gate-brackets">
+                                <span class="gb-tl"></span><span class="gb-tr"></span>
+                                <span class="gb-bl"></span><span class="gb-br"></span>
+                            </div>
+                            <div class="gb-gate-bubbles">
+                                <div class="gb-bubble bubble-back">
+                                    <span></span><span></span>
+                                </div>
+                                <div class="gb-bubble bubble-front">
+                                    <div class="gb-bubble-head">
+                                        <span class="gb-lock-pill"><i class="fas fa-lock"></i></span>
+                                        <span class="gb-bubble-lines"><i></i><i></i></span>
+                                    </div>
+                                    <div class="gb-bubble-icon"><i class="fas fa-comments"></i></div>
+                                    <div class="gb-gate-scan"></div>
+                                </div>
+                            </div>
+                            <div class="gb-gate-floaters">
+                                <span class="gb-node n-1"><i class="fas fa-key"></i></span>
+                                <span class="gb-node n-2"><i class="fas fa-paper-plane"></i></span>
+                            </div>
+                        </div>
+                        <div class="gb-gate-meta">
+                            <div class="gb-gate-badge">
+                                <span class="gb-gate-badge-dot"></span>
+                                <span>需要身份验证 · 解锁留言互动</span>
+                            </div>
+                            <h4 class="gb-gate-title">登录后即可查看和发布留言</h4>
+                            <p class="gb-gate-desc">欢迎在这里求取学习资料、反馈问题，或与同学们交流学习心得</p>
+                            <span class="gb-gate-cta">
+                                <i class="fas fa-sign-in-alt"></i>
+                                <span>点击登录 / 解锁留言</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </span>
+                        </div>
                     </div>
                     <form id="guestbook-form" style="display: none;">
                         <div class="form-top">
@@ -683,7 +784,32 @@
                 </div>
 
                 <div id="guestbook-list" class="guestbook-list">
-                    <div class="loading-spinner"></div>
+                    <div class="guestbook-loading gb-prism-loader">
+                        <div class="gb-loader-backdrop" aria-hidden="true">
+                            <div class="gb-loader-grid"></div>
+                            <div class="gb-loader-aura"></div>
+                        </div>
+                        <div class="gb-loader-stage" aria-hidden="true">
+                            <div class="gb-loader-ring"></div>
+                            <div class="gb-loader-bubbles">
+                                <div class="gb-l-bubble b-back"><span></span><span></span></div>
+                                <div class="gb-l-bubble b-front">
+                                    <i class="fas fa-comment-dots"></i>
+                                    <div class="gb-l-bars"><span></span><span></span></div>
+                                    <div class="gb-l-scan"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="gb-loader-ghost" aria-hidden="true">
+                            <div class="gb-ghost-card g-1"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
+                            <div class="gb-ghost-card g-2"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
+                        </div>
+                        <div class="gb-loader-status">
+                            <span class="gb-loader-dot"></span>
+                            <span class="gb-loader-text">正在同步留言动态</span>
+                            <span class="creative-loader-dots"></span>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="guestbook-pagination" class="pagination-controls" style="display: none;">
@@ -750,14 +876,88 @@
                 <button id="close-preview" class="close-btn">&times;</button>
             </div>
             <div class="modal-body">
-                <div class="preview-loader">
-                    <div class="preview-loader-orbit">
-                        <div class="preview-loader-planet"></div>
-                        <div class="preview-loader-moon moon-1"></div>
-                        <div class="preview-loader-moon moon-2"></div>
-                        <div class="preview-loader-moon moon-3"></div>
-                        <div class="preview-loader-core">
-                            <i class="fas fa-eye"></i>
+                <div class="preview-loader" data-preview-kind="default" style="--loader-progress: 24%;">
+                    <div class="preview-loader-backdrop" aria-hidden="true">
+                        <div class="preview-loader-grid"></div>
+                        <div class="preview-loader-aura aura-primary"></div>
+                        <div class="preview-loader-aura aura-accent"></div>
+                    </div>
+                    <div class="preview-loader-stage" aria-hidden="true">
+                        <div class="preview-loader-ring ring-outer"></div>
+                        <div class="preview-loader-ring ring-inner"></div>
+                        <div class="preview-loader-orbiters">
+                            <span class="preview-loader-node node-1"></span>
+                            <span class="preview-loader-node node-2"></span>
+                            <span class="preview-loader-node node-3"></span>
+                            <span class="preview-loader-node node-4"></span>
+                        </div>
+                        <div class="preview-loader-brackets">
+                            <span class="bracket-tl"></span>
+                            <span class="bracket-tr"></span>
+                            <span class="bracket-bl"></span>
+                            <span class="bracket-br"></span>
+                        </div>
+                        <div class="preview-loader-stack">
+                            <div class="preview-loader-sheet sheet-back-2"></div>
+                            <div class="preview-loader-sheet sheet-back-1"></div>
+                            <div class="preview-loader-card">
+                                <div class="preview-loader-card-top">
+                                    <div class="card-dots">
+                                        <span></span><span></span><span></span>
+                                    </div>
+                                    <span class="preview-loader-ext">FILE</span>
+                                </div>
+                                <div class="preview-loader-emblem">
+                                    <div class="preview-loader-emblem-glow"></div>
+                                    <i class="fas fa-eye"></i>
+                                </div>
+                                <div class="preview-loader-mock">
+                                    <div class="mock-lines">
+                                        <span class="mock-line w-75"></span>
+                                        <span class="mock-line w-100"></span>
+                                        <span class="mock-line w-85"></span>
+                                        <span class="mock-line w-60"></span>
+                                    </div>
+                                    <div class="mock-code">
+                                        <span class="code-line c-1"></span>
+                                        <span class="code-line c-2"></span>
+                                        <span class="code-line c-3"></span>
+                                        <span class="code-line c-4"></span>
+                                    </div>
+                                    <div class="mock-image">
+                                        <div class="mock-sun"></div>
+                                        <div class="mock-mountain m-1"></div>
+                                        <div class="mock-mountain m-2"></div>
+                                    </div>
+                                    <div class="mock-video">
+                                        <div class="mock-play-tri"></div>
+                                        <div class="mock-timeline"><span></span></div>
+                                    </div>
+                                    <div class="mock-audio">
+                                        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                                    </div>
+                                    <div class="mock-archive">
+                                        <div class="arch-row r-1"><i></i><span></span></div>
+                                        <div class="arch-row r-2"><i></i><span></span></div>
+                                        <div class="arch-row r-3"><i></i><span></span></div>
+                                    </div>
+                                </div>
+                                <div class="preview-loader-beam"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="preview-loader-meta">
+                        <div class="preview-loader-file-chip">
+                            <span class="preview-loader-filename">正在准备文件预览</span>
+                            <span class="preview-loader-filesize" style="display: none;"></span>
+                        </div>
+                        <div class="preview-loader-status">
+                            <span class="preview-loader-live-dot"></span>
+                            <span class="preview-loader-status-text">正在建立安全预览通道</span>
+                            <span class="preview-loader-dots"></span>
+                        </div>
+                        <div class="preview-loader-progress" aria-hidden="true">
+                            <div class="preview-loader-progress-bar"></div>
                         </div>
                     </div>
                 </div>
@@ -775,9 +975,6 @@
             <div class="modal-body">
                 <div id="announcement-list" class="announcement-list">
                 </div>
-                <button id="add-announcement-btn" class="primary-btn" style="margin-top: 1rem; width: 100%;">
-                    <i class="fas fa-plus"></i> 发布新公告
-                </button>
 
                 <div id="announcement-form" class="announcement-form-container" style="display: none;">
                     <h3 id="form-title" class="form-title">发布公告</h3>
@@ -820,6 +1017,11 @@
                         </button>
                     </div>
                 </div>
+            </div>
+            <div id="announcement-modal-footer" class="announcement-modal-footer">
+                <button id="add-announcement-btn" class="primary-btn full-width">
+                    <i class="fas fa-plus"></i> 发布新公告
+                </button>
             </div>
         </div>
     </div>

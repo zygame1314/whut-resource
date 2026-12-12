@@ -591,6 +591,42 @@ function formatHistoryTime(dateStr) {
     if (!dateStr) return '';
     return formatServerRelativeTime(dateStr, { dateOnly: true });
 }
+function renderRecentUploadsLoaderMarkup(statusText = '正在同步最近上传', state = 'loading') {
+    const safeText = typeof escapeHtml === 'function' ? escapeHtml(statusText) : statusText;
+    const dotsMarkup = state === 'loading' ? '<span class="creative-loader-dots"></span>' : '';
+    return `
+        <li class="loading-item">
+            <div class="recent-prism-loader" data-loader-state="${state}">
+                <div class="recent-loader-stage" aria-hidden="true">
+                    <div class="recent-radar-ripple r-1"></div>
+                    <div class="recent-radar-ripple r-2"></div>
+                    <div class="recent-stream-card sc-left">
+                        <i class="fas fa-file-pdf"></i>
+                        <div class="sc-bars"><span></span><span></span></div>
+                    </div>
+                    <div class="recent-stream-card sc-right">
+                        <i class="fas fa-file-code"></i>
+                        <div class="sc-bars"><span></span><span></span></div>
+                    </div>
+                    <div class="recent-dial">
+                        <div class="recent-dial-sweep"></div>
+                        <div class="recent-dial-core">
+                            <i class="fas fa-clock-rotate-left"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="recent-loader-meta">
+                    <div class="recent-loader-status">
+                        <span class="recent-loader-dot"></span>
+                        <span class="recent-loader-text">${safeText}</span>
+                        ${dotsMarkup}
+                    </div>
+                </div>
+            </div>
+        </li>
+    `;
+}
+
 async function fetchAndRenderRecentUploads(showToast = false) {
     if (!recentUploadsListElement) return;
     const token = localStorage.getItem('authToken');
@@ -603,21 +639,7 @@ async function fetchAndRenderRecentUploads(showToast = false) {
     if (showToast) {
         showNotification('正在刷新最近上传列表...', 'info');
     }
-    recentUploadsListElement.innerHTML = `
-        <li class="loading-item">
-            <div class="creative-loader">
-                <div class="creative-loader-scene">
-                    <div class="creative-loader-glow"></div>
-                    <div class="creative-loader-folder"><i class="fas fa-clock-rotate-left"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-alt"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-pdf"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-word"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-image"></i></div>
-                </div>
-                <div class="creative-loader-text">正在加载最近上传<span class="creative-loader-dots"></span></div>
-            </div>
-        </li>
-    `;
+    recentUploadsListElement.innerHTML = renderRecentUploadsLoaderMarkup('正在加载最近上传', 'loading');
     if (refreshRecentUploadsBtn) {
         refreshRecentUploadsBtn.disabled = true;
         const refreshIcon = refreshRecentUploadsBtn.querySelector('i');
@@ -1099,16 +1121,62 @@ function updateUploadButtonLink() {
         uploadBtn.href = uploadUrl;
     }
 }
+function renderAuthRequiredStateMarkup() {
+    return `
+        <li class="empty-state clickable auth-gate-item" data-auth-gate="true" title="点击登录">
+            <div class="auth-prism-gate" role="button" tabindex="0" aria-label="请先完成验证以查看文件，点击打开登录窗口">
+                <div class="auth-gate-backdrop" aria-hidden="true">
+                    <div class="auth-gate-grid"></div>
+                    <div class="auth-gate-aura aura-1"></div>
+                    <div class="auth-gate-aura aura-2"></div>
+                </div>
+                <div class="auth-gate-stage" aria-hidden="true">
+                    <div class="auth-gate-ring ring-outer"></div>
+                    <div class="auth-gate-ring ring-inner"></div>
+                    <div class="auth-gate-brackets">
+                        <span class="ag-tl"></span><span class="ag-tr"></span>
+                        <span class="ag-bl"></span><span class="ag-br"></span>
+                    </div>
+                    <div class="auth-gate-vault">
+                        <div class="auth-gate-layer layer-1"></div>
+                        <div class="auth-gate-layer layer-2"></div>
+                        <div class="auth-gate-shield">
+                            <div class="auth-gate-shield-icon"><i class="fas fa-user-shield"></i></div>
+                            <div class="auth-gate-keyline">
+                                <span></span><span></span><span></span>
+                            </div>
+                            <div class="auth-gate-scan"></div>
+                        </div>
+                    </div>
+                    <div class="auth-gate-floaters">
+                        <span class="ag-node n-1"><i class="fas fa-key"></i></span>
+                        <span class="ag-node n-2"><i class="fas fa-lock"></i></span>
+                        <span class="ag-node n-3"><i class="fas fa-file-alt"></i></span>
+                    </div>
+                </div>
+                <div class="auth-gate-meta">
+                    <div class="auth-gate-badge">
+                        <span class="auth-gate-badge-dot"></span>
+                        <span>访问受限 · 需身份验证</span>
+                    </div>
+                    <h3 class="auth-gate-title">请先完成验证以查看文件</h3>
+                    <p class="auth-gate-desc">完成登录后即可浏览全部课程资源、在线预览文档与同步动态</p>
+                    <span class="auth-gate-cta">
+                        <i class="fas fa-sign-in-alt"></i>
+                        <span>点击登录 / 完成验证</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </span>
+                </div>
+            </div>
+        </li>
+    `;
+}
+
 async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1, shouldScroll = true, shouldPushState = true) {
     const token = localStorage.getItem('authToken');
     if (typeof updateSearchClearButton === 'function') updateSearchClearButton();
     if (!token) {
-        fileListElement.innerHTML = `
-            <li class="empty-state clickable" title="点击登录">
-                <i class="fas fa-user-shield" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                请先完成验证以查看文件
-            </li>
-        `;
+        fileListElement.innerHTML = renderAuthRequiredStateMarkup();
         updateBreadcrumb('');
         isShowingSearchResults = false;
         renderPaginationControls(null);
@@ -1195,21 +1263,74 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1, shou
         aiConstraintNote = '';
         restoreSortAfterAISearch();
     }
-    const loadingMessage = useAISearch ? 'AI 正在分析语义' : '正在加载文件列表';
+    const mode = useAISearch ? 'ai' : (isGlobal ? 'search' : 'directory');
+    const loadingMessage = useAISearch
+        ? 'AI 正在分析语义向量'
+        : (isGlobal ? '正在全库检索匹配资源' : '正在加载文件列表');
+    const cleanPrefix = (prefix || '').replace(/\/+$/, '');
+    const rawTarget = isGlobal
+        ? (useAISearch ? `AI 语义 · "${(searchTerm || '').trim()}"` : `搜索 "${(searchTerm || '').trim()}"`)
+        : (cleanPrefix ? cleanPrefix.split('/').pop() : '资源根目录');
+    const safeTarget = typeof escapeHtml === 'function' ? escapeHtml(rawTarget) : rawTarget;
+    const targetIcon = useAISearch ? 'fas fa-robot' : (isGlobal ? 'fas fa-search' : 'fas fa-folder-open');
     const existingLoadMore = document.getElementById('load-more-container');
     if (existingLoadMore) existingLoadMore.remove();
     fileListElement.innerHTML = `
         <li class="loading-item">
-            <div class="creative-loader">
-                <div class="creative-loader-scene">
-                    <div class="creative-loader-glow"></div>
-                    <div class="creative-loader-folder"><i class="fas fa-folder-open"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-alt"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-pdf"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-word"></i></div>
-                    <div class="creative-loader-file"><i class="fas fa-file-image"></i></div>
+            <div class="list-prism-loader" data-loader-mode="${mode}">
+                <div class="list-loader-backdrop" aria-hidden="true">
+                    <div class="list-loader-grid"></div>
+                    <div class="list-loader-aura"></div>
                 </div>
-                <div class="creative-loader-text">${loadingMessage}<span class="creative-loader-dots"></span><br>(第 ${currentPage} 页)</div>
+                <div class="list-loader-stage" aria-hidden="true">
+                    <div class="list-loader-orbit-ring"></div>
+                    <div class="list-loader-brackets">
+                        <span class="lb-tl"></span><span class="lb-tr"></span>
+                        <span class="lb-bl"></span><span class="lb-br"></span>
+                    </div>
+                    <div class="list-loader-vault">
+                        <div class="vault-back"></div>
+                        <div class="vault-tab"></div>
+                        <div class="vault-cards">
+                            <div class="vault-card vc-1"><span></span><span></span></div>
+                            <div class="vault-card vc-2"><span></span><span></span></div>
+                            <div class="vault-card vc-3"><span></span><span></span></div>
+                        </div>
+                        <div class="vault-front">
+                            <div class="vault-emblem"><i class="${targetIcon}"></i></div>
+                            <div class="vault-scan-line"></div>
+                        </div>
+                    </div>
+                    <div class="list-loader-floaters">
+                        <span class="floater f-1"><i class="fas fa-file-pdf"></i></span>
+                        <span class="floater f-2"><i class="fas fa-file-code"></i></span>
+                        <span class="floater f-3"><i class="fas fa-file-archive"></i></span>
+                    </div>
+                </div>
+                <div class="list-loader-ghost-rows" aria-hidden="true">
+                    <div class="ghost-row g-1">
+                        <span class="ghost-ico"></span>
+                        <span class="ghost-bar b-main"></span>
+                        <span class="ghost-pill"></span>
+                    </div>
+                    <div class="ghost-row g-2">
+                        <span class="ghost-ico"></span>
+                        <span class="ghost-bar b-sub"></span>
+                        <span class="ghost-pill"></span>
+                    </div>
+                </div>
+                <div class="list-loader-meta">
+                    <div class="list-loader-chip">
+                        <i class="${targetIcon}"></i>
+                        <span class="list-loader-target">${safeTarget}</span>
+                        <span class="list-loader-page">第 ${currentPage} 页</span>
+                    </div>
+                    <div class="list-loader-status">
+                        <span class="list-loader-dot"></span>
+                        <span class="list-loader-status-text">${loadingMessage}</span>
+                        <span class="creative-loader-dots"></span>
+                    </div>
+                </div>
             </div>
         </li>
     `;

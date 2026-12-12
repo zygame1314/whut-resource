@@ -6,6 +6,7 @@ const announcementModal = document.getElementById('announcement-modal');
 const closeAnnouncementModalBtn = document.getElementById('close-announcement-modal');
 const announcementList = document.getElementById('announcement-list');
 const addAnnouncementBtn = document.getElementById('add-announcement-btn');
+const announcementModalFooter = document.getElementById('announcement-modal-footer');
 const announcementForm = document.getElementById('announcement-form');
 const formTitle = document.getElementById('form-title');
 const announcementIdInput = document.getElementById('announcement-id');
@@ -736,6 +737,7 @@ function editAnnouncement(id) {
 }
 function showAnnouncementForm(announcement = null) {
     announcementForm.style.display = 'block';
+    if (announcementModalFooter) announcementModalFooter.style.display = 'none';
     addAnnouncementBtn.style.display = 'none';
     announcementList.style.display = 'none';
     if (announcement) {
@@ -755,7 +757,8 @@ function showAnnouncementForm(announcement = null) {
 }
 function hideAnnouncementForm() {
     announcementForm.style.display = 'none';
-    addAnnouncementBtn.style.display = 'block';
+    if (announcementModalFooter) announcementModalFooter.style.display = '';
+    addAnnouncementBtn.style.display = '';
     announcementList.style.display = 'block';
 }
 window.deleteAnnouncement = async function (id) {

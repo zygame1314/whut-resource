@@ -13,7 +13,7 @@ function initGuestbook() {
     if (!token) {
         refreshGuestbook();
     } else if (guestbookList) {
-        guestbookList.innerHTML = '<div class="guestbook-loading"><div class="guestbook-loading-icon"><i class="fas fa-comment-dots"></i></div><div class="guestbook-loading-dots"><span></span><span></span><span></span></div><div class="guestbook-loading-text">加载留言中...</div></div>';
+        guestbookList.innerHTML = renderGuestbookLoaderMarkup('正在同步留言动态');
     }
     if (guestbookList) {
         guestbookList.addEventListener('keydown', function (e) {

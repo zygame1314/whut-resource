@@ -594,7 +594,7 @@ function showDirectoryPicker(itemsToMove = []) {
                     <div id="picker-path-dropdown" class="path-dropdown-menu">
                         <div class="path-dropdown-header">
                             <span>选择目标目录</span>
-                            <button type="button" id="picker-clear-path-btn" class="clear-path-btn" title="清除选择"><i class="fas fa-times"></i></button>
+                            <button type="button" id="picker-clear-path-btn" class="clear-path-btn" title="清空已选目录"><i class="fas fa-trash-can"></i><span>清空</span></button>
                         </div>
                         <div class="path-search-wrapper">
                             <input type="text" id="picker-path-search" class="path-search-input" placeholder="搜索目录...">
@@ -616,7 +616,7 @@ function showDirectoryPicker(itemsToMove = []) {
                 ${pathSelectorHtml}
                 <div class="confirmation-buttons">
                     <button class="confirm-btn-cancel">取消</button>
-                    <button class="confirm-btn" disabled>移动到这里</button>
+                    <button class="confirm-btn" disabled>移动</button>
                 </div>
             </div>
         `;
@@ -686,7 +686,6 @@ function showDirectoryPicker(itemsToMove = []) {
                 pathDropdown.classList.remove('open');
                 pathBtn.classList.remove('open');
                 confirmBtn.disabled = true;
-                confirmBtn.textContent = '移动到这里';
             });
         }
         modalOverlay.addEventListener('click', (e) => {
@@ -725,7 +724,6 @@ function showDirectoryPicker(itemsToMove = []) {
                         nodeContent.classList.add('selected');
                         selectedPath = path;
                         confirmBtn.disabled = false;
-                        confirmBtn.textContent = `移动到 "${nodeContent.querySelector('.path-folder-name').textContent}"`;
                         updatePathBtnLabel();
                     }
                 });

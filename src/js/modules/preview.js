@@ -1,5 +1,109 @@
+function getPreviewLoaderCategory(extension, isArchive) {
+    if (isArchive) return 'archive';
+    if (extension === 'pdf') return 'pdf';
+    if (['doc', 'docx'].includes(extension)) return 'word';
+    if (['xls', 'xlsx'].includes(extension)) return 'excel';
+    if (['ppt', 'pptx'].includes(extension)) return 'ppt';
+    if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(extension)) return 'image';
+    if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(extension)) return 'video';
+    if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(extension)) return 'audio';
+    if (['txt', 'md', 'log', 'ini', 'conf'].includes(extension)) return 'text';
+    if ([
+        'html', 'htm', 'js', 'css', 'json', 'xml', 'py', 'java', 'c', 'cpp', 'h',
+        'go', 'rs', 'php', 'sh', 'bat', 'cmd', 'ps1', 'sql', 'toml', 'yaml', 'yml',
+        'gitignore', 'env'
+    ].includes(extension)) {
+        return 'code';
+    }
+    return 'default';
+}
+
+function showPreviewLoader(previewLoader, { fileName, fileSize, extension, kind }) {
+    if (!previewLoader) return;
+    if (previewLoader._hideTimer) {
+        clearTimeout(previewLoader._hideTimer);
+        previewLoader._hideTimer = null;
+    }
+    previewLoader.classList.remove('is-hiding');
+    previewLoader.style.display = 'flex';
+    previewLoader.style.pointerEvents = '';
+    previewLoader.style.opacity = '';
+    previewLoader.setAttribute('data-preview-kind', kind || 'default');
+    previewLoader.style.setProperty('--loader-progress', '24%');
+
+    const extEl = previewLoader.querySelector('.preview-loader-ext');
+    if (extEl) {
+        const displayExt = fileName.toLowerCase().endsWith('.tar.gz')
+            ? 'TAR.GZ'
+            : (extension ? extension.toUpperCase() : 'FILE');
+        extEl.textContent = displayExt;
+    }
+
+    const iconEl = previewLoader.querySelector('.preview-loader-emblem i');
+    if (iconEl) {
+        iconEl.className = typeof getFileIcon === 'function' ? getFileIcon(fileName) : 'fas fa-eye';
+    }
+
+    const nameEl = previewLoader.querySelector('.preview-loader-filename');
+    if (nameEl) {
+        nameEl.textContent = fileName;
+        nameEl.title = fileName;
+    }
+
+    const sizeEl = previewLoader.querySelector('.preview-loader-filesize');
+    if (sizeEl) {
+        if (typeof fileSize === 'number' && fileSize > 0 && typeof formatBytes === 'function') {
+            sizeEl.textContent = formatBytes(fileSize, 1);
+            sizeEl.style.display = 'inline-block';
+        } else {
+            sizeEl.textContent = '';
+            sizeEl.style.display = 'none';
+        }
+    }
+
+    const statusEl = previewLoader.querySelector('.preview-loader-status-text');
+    if (statusEl) {
+        statusEl.textContent = '正在建立安全预览通道';
+    }
+}
+
+function updatePreviewLoaderStage(previewLoader, sessionId, text, progress) {
+    if (!previewLoader || sessionId !== previewModal._previewSession) return;
+    if (text) {
+        const statusEl = previewLoader.querySelector('.preview-loader-status-text');
+        if (statusEl) statusEl.textContent = text;
+    }
+    if (typeof progress === 'number') {
+        previewLoader.style.setProperty('--loader-progress', `${Math.min(100, Math.max(0, progress))}%`);
+    }
+}
+
+function hidePreviewLoader(previewLoader, sessionId, immediate = false) {
+    if (!previewLoader) return;
+    if (sessionId !== undefined && sessionId !== previewModal._previewSession) return;
+    if (previewLoader._hideTimer) {
+        clearTimeout(previewLoader._hideTimer);
+        previewLoader._hideTimer = null;
+    }
+    if (immediate) {
+        previewLoader.classList.remove('is-hiding');
+        previewLoader.style.display = 'none';
+        previewLoader.style.pointerEvents = 'none';
+        return;
+    }
+    previewLoader.style.setProperty('--loader-progress', '100%');
+    previewLoader.classList.add('is-hiding');
+    previewLoader.style.pointerEvents = 'none';
+    previewLoader._hideTimer = setTimeout(() => {
+        if (sessionId !== undefined && sessionId !== previewModal._previewSession) return;
+        previewLoader.style.display = 'none';
+        previewLoader.classList.remove('is-hiding');
+        previewLoader._hideTimer = null;
+    }, 260);
+}
+
 async function previewFile(fileKey, fileName, fileSize) {
-    const extension = fileName.split('.').pop().toLowerCase();
+    const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
     const officeExtensions = ['docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls'];
     const pdfExtensions = ['pdf'];
     const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
@@ -43,9 +147,16 @@ async function previewFile(fileKey, fileName, fileSize) {
     const isOfficePreview = officeExtensions.includes(extension);
     const isPdfPreview = pdfExtensions.includes(extension);
     const previewLoader = previewModal.querySelector('.preview-loader');
+    const sessionId = (previewModal._previewSession || 0) + 1;
+    previewModal._previewSession = sessionId;
     previewTitle.textContent = `预览: ${fileName}`;
     previewModal.classList.add('visible');
-    previewLoader.style.display = 'flex';
+    showPreviewLoader(previewLoader, {
+        fileName,
+        fileSize,
+        extension,
+        kind: getPreviewLoaderCategory(extension, isArchive)
+    });
     previewIframe.style.display = 'none';
     const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
     if (existingImageWrapper) existingImageWrapper.remove();
@@ -59,6 +170,11 @@ async function previewFile(fileKey, fileName, fileSize) {
     if (existingZipWrapper) existingZipWrapper.remove();
     const existingHtmlWrapper = previewModal.querySelector('.preview-html-wrapper');
     if (existingHtmlWrapper) existingHtmlWrapper.remove();
+    const existingPdfWrapper = previewModal.querySelector('.preview-pdf-wrapper');
+    if (existingPdfWrapper) {
+        if (typeof existingPdfWrapper._cleanup === 'function') existingPdfWrapper._cleanup();
+        existingPdfWrapper.remove();
+    }
     previewIframe.removeAttribute('srcdoc');
     try {
         const isImagePreview = imageExtensions.includes(extension);
@@ -90,7 +206,9 @@ async function previewFile(fileKey, fileName, fileSize) {
                     'Authorization': `Bearer ${token}`
                 }
             });
+            if (sessionId !== previewModal._previewSession) return;
             const data = await response.json();
+            if (sessionId !== previewModal._previewSession) return;
             if (!response.ok || !data.success) {
                 throw new Error(data.error || '无法获取文件预览链接');
             }
@@ -98,10 +216,8 @@ async function previewFile(fileKey, fileName, fileSize) {
                 updateQuotaDisplay(data.quota_used, undefined);
             }
             const previewUrl = data.url;
-            const hideLoader = () => {
-                previewLoader.style.display = 'none';
-                previewLoader.style.pointerEvents = 'none';
-            };
+            const hideLoader = (immediate = false) => hidePreviewLoader(previewLoader, sessionId, immediate);
+            const setLoaderStage = (text, progress) => updatePreviewLoaderStage(previewLoader, sessionId, text, progress);
             if (isPdfPreview) {
                 const pdfWrapper = document.createElement('div');
                 pdfWrapper.className = 'preview-pdf-wrapper';
@@ -110,15 +226,25 @@ async function previewFile(fileKey, fileName, fileSize) {
                 let pdfDocRef = null;
                 let renderCancelled = false;
                 try {
+                    setLoaderStage('正在加载 PDF 解析引擎', 42);
                     const pdfjsLib = await window.LazyLoader.loadPDFJS();
+                    if (sessionId !== previewModal._previewSession) return;
+                    setLoaderStage('正在拉取 PDF 文档流', 58);
                     const pdfResp = await fetch(previewUrl);
+                    if (sessionId !== previewModal._previewSession) return;
                     if (!pdfResp.ok) throw new Error('无法加载 PDF 文件');
                     const pdfData = await pdfResp.arrayBuffer();
-                    if (renderCancelled) return;
+                    if (renderCancelled || sessionId !== previewModal._previewSession) return;
+                    setLoaderStage('正在解析文档页面结构', 76);
                     const loadingTask = pdfjsLib.getDocument({ data: pdfData });
                     const pdfDoc = await loadingTask.promise;
-                    if (renderCancelled) { pdfDoc.destroy(); return; }
+                    if (renderCancelled || sessionId !== previewModal._previewSession) { pdfDoc.destroy(); return; }
+                    setLoaderStage('正在光栅化渲染文档首页', 90);
                     pdfDocRef = pdfDoc;
+                    pdfWrapper._cleanup = () => {
+                        renderCancelled = true;
+                        if (pdfDocRef) { pdfDocRef.destroy(); pdfDocRef = null; }
+                    };
                     const container = document.createElement('div');
                     container.className = 'preview-pdf-container';
                     pdfWrapper.appendChild(container);
@@ -127,9 +253,9 @@ async function previewFile(fileKey, fileName, fileSize) {
                     const total = pdfDoc.numPages;
                     let firstRendered = false;
                     const renderPage = async (pageNum) => {
-                        if (renderCancelled) return;
+                        if (renderCancelled || sessionId !== previewModal._previewSession) return;
                         const page = await pdfDoc.getPage(pageNum);
-                        if (renderCancelled) return;
+                        if (renderCancelled || sessionId !== previewModal._previewSession) return;
                         const baseViewport = page.getViewport({ scale: 1 });
                         const renderScale = Math.max(0.5, containerWidth / baseViewport.width);
                         const viewport = page.getViewport({ scale: renderScale });
@@ -147,6 +273,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                             transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null,
                         });
                         await renderTask.promise;
+                        if (renderCancelled || sessionId !== previewModal._previewSession) return;
                         container.appendChild(canvas);
                         page.cleanup();
                         if (!firstRendered) {
@@ -157,23 +284,20 @@ async function previewFile(fileKey, fileName, fileSize) {
                         }
                     };
                     for (let i = 1; i <= total; i++) {
-                        if (renderCancelled) break;
+                        if (renderCancelled || sessionId !== previewModal._previewSession) break;
                         try {
                             await renderPage(i);
                         } catch (e) {
                             console.warn('PDF 页渲染失败:', i, e);
-                            if (!firstRendered) {
+                            if (!firstRendered && sessionId === previewModal._previewSession) {
                                 hideLoader();
                                 pdfWrapper.style.opacity = '1';
                             }
                         }
                     }
-                    pdfWrapper._cleanup = () => {
-                        renderCancelled = true;
-                        if (pdfDocRef) { pdfDocRef.destroy(); pdfDocRef = null; }
-                    };
                 } catch (e) {
                     console.error('pdf.js 渲染失败:', e);
+                    if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
                     showNotification('PDF 渲染失败，尝试直接打开', 'info');
                     previewIframe.removeAttribute('sandbox');
@@ -193,16 +317,25 @@ async function previewFile(fileKey, fileName, fileSize) {
                 textPreviewWrapper.style.transition = 'opacity 0.3s ease';
                 textPreviewWrapper.style.display = 'block';
                 if (extension === 'md' && typeof renderMarkdown === 'function') {
+                    setLoaderStage('正在渲染 Markdown 与公式排版', 76);
                     const mdContent = document.createElement('div');
                     mdContent.className = 'preview-markdown';
                     mdContent.style.padding = '20px';
                     mdContent.style.lineHeight = '1.6';
-                    renderMarkdown(data.content).then(html => {
+                    textPreviewWrapper.appendChild(mdContent);
+                    previewIframe.parentElement.appendChild(textPreviewWrapper);
+                    try {
+                        const html = await renderMarkdown(data.content);
+                        if (sessionId !== previewModal._previewSession) return;
                         mdContent.innerHTML = html;
                         if (typeof activateLazyVideos === 'function') activateLazyVideos(mdContent);
-                    });
-                    textPreviewWrapper.appendChild(mdContent);
+                    } catch (e) {
+                        console.warn('Markdown render failed:', e);
+                        if (sessionId !== previewModal._previewSession) return;
+                        mdContent.textContent = data.content;
+                    }
                 } else {
+                    setLoaderStage('正在执行语法高亮与排版', 74);
                     const pre = document.createElement('pre');
                     pre.className = 'preview-text';
                     pre.style.margin = '0';
@@ -215,6 +348,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                         try {
                             if (typeof hljs === 'undefined') {
                                 await window.LazyLoader.loadHighlight();
+                                if (sessionId !== previewModal._previewSession) return;
                             }
                             let highlighted;
                             if (hljs.getLanguage(extension)) {
@@ -235,13 +369,14 @@ async function previewFile(fileKey, fileName, fileSize) {
                     }
                     pre.appendChild(code);
                     textPreviewWrapper.appendChild(pre);
+                    previewIframe.parentElement.appendChild(textPreviewWrapper);
                 }
-                previewIframe.parentElement.appendChild(textPreviewWrapper);
                 hideLoader();
                 requestAnimationFrame(() => {
                     textPreviewWrapper.style.opacity = '1';
                 });
             } else if (isHtmlPreview) {
+                setLoaderStage('正在构建沙盒隔离视图', 74);
                 const htmlPreviewWrapper = document.createElement('div');
                 htmlPreviewWrapper.className = 'preview-html-wrapper';
                 htmlPreviewWrapper.style.opacity = '0';
@@ -251,32 +386,43 @@ async function previewFile(fileKey, fileName, fileSize) {
                 htmlIframe.setAttribute('sandbox', 'allow-scripts');
                 htmlIframe.srcdoc = data.content;
                 htmlIframe.onload = () => {
+                    if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
                     htmlPreviewWrapper.style.opacity = '1';
                 };
                 htmlIframe.onerror = () => {
+                    if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
                     showNotification('HTML 渲染失败', 'error');
                 };
                 htmlPreviewWrapper.appendChild(htmlIframe);
                 previewIframe.parentElement.appendChild(htmlPreviewWrapper);
                 setTimeout(() => {
+                    if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
                     htmlPreviewWrapper.style.opacity = '1';
                 }, 3000);
             } else if (isArchivePreview) {
                 const archiveType = getArchiveType(fileName);
+                setLoaderStage(
+                    archiveType === 'zip' ? '正在读取压缩包中央目录' : '正在解压并解析目录结构',
+                    56
+                );
                 let archiveData;
                 if (archiveType === 'zip') {
                     archiveData = await parseZipViaRange(previewUrl);
                 } else {
                     const archiveResponse = await fetch(previewUrl);
+                    if (sessionId !== previewModal._previewSession) return;
                     if (!archiveResponse.ok) {
                         throw new Error('无法下载压缩包文件');
                     }
                     const archiveBuffer = await archiveResponse.arrayBuffer();
+                    if (sessionId !== previewModal._previewSession) return;
                     archiveData = await parseArchive(archiveBuffer, fileName);
                 }
+                if (sessionId !== previewModal._previewSession) return;
+                setLoaderStage('正在构建文件目录树', 88);
                 if (typeof refreshQuotaFromServer === 'function') refreshQuotaFromServer();
                 const archivePreviewWrapper = document.createElement('div');
                 archivePreviewWrapper.className = 'preview-zip-wrapper';
@@ -312,6 +458,7 @@ async function previewFile(fileKey, fileName, fileSize) {
             }
             else {
                 if (isImagePreview) {
+                    setLoaderStage('正在解码高清图像', 68);
                     const previewContent = previewIframe.parentElement;
                     const imageWrapper = document.createElement('div');
                     imageWrapper.className = 'preview-image-wrapper';
@@ -321,18 +468,21 @@ async function previewFile(fileKey, fileName, fileSize) {
                     img.src = previewUrl;
                     img.className = 'preview-image';
                     img.onload = () => {
+                        if (sessionId !== previewModal._previewSession) return;
                         hideLoader();
                         img.style.display = 'block';
                         imageWrapper.style.opacity = '1';
                         if (typeof refreshQuotaFromServer === 'function') refreshQuotaFromServer();
                     };
                     img.onerror = () => {
+                        if (sessionId !== previewModal._previewSession) return;
                         hideLoader();
                         showNotification('图片加载失败', 'error');
                     };
                     imageWrapper.appendChild(img);
                     previewContent.appendChild(imageWrapper);
                 } else if (isVideoPreview) {
+                    setLoaderStage('正在缓冲视频关键帧', 64);
                     const previewContent = previewIframe.parentElement;
                     const videoWrapper = document.createElement('div');
                     videoWrapper.className = 'preview-video-wrapper';
@@ -344,7 +494,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     video.controls = true;
                     video.autoplay = false;
                     const showVideoPlayer = () => {
-                        if (showVideoPlayer._called) return;
+                        if (showVideoPlayer._called || sessionId !== previewModal._previewSession) return;
                         showVideoPlayer._called = true;
                         clearTimeout(showVideoPlayer._timer);
                         hideLoader();
@@ -353,7 +503,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     };
                     video.onloadeddata = showVideoPlayer;
                     video.onerror = (e) => {
-                        if (showVideoPlayer._called) return;
+                        if (showVideoPlayer._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showVideoPlayer._timer);
                         hideLoader();
                         showNotification('视频加载失败', 'error');
@@ -363,6 +513,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     videoWrapper.appendChild(video);
                     previewContent.appendChild(videoWrapper);
                 } else if (isAudioPreview) {
+                    setLoaderStage('正在解析音频轨道信息', 66);
                     const previewContent = previewIframe.parentElement;
                     const audioWrapper = document.createElement('div');
                     audioWrapper.className = 'preview-audio-wrapper';
@@ -390,7 +541,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     audio.controls = true;
                     audio.autoplay = false;
                     const showAudioPlayer = () => {
-                        if (showAudioPlayer._called) return;
+                        if (showAudioPlayer._called || sessionId !== previewModal._previewSession) return;
                         showAudioPlayer._called = true;
                         clearTimeout(showAudioPlayer._timer);
                         hideLoader();
@@ -399,7 +550,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     };
                     audio.onloadedmetadata = showAudioPlayer;
                     audio.onerror = (e) => {
-                        if (showAudioPlayer._called) return;
+                        if (showAudioPlayer._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showAudioPlayer._timer);
                         hideLoader();
                         showNotification('音频加载失败', 'error');
@@ -412,10 +563,14 @@ async function previewFile(fileKey, fileName, fileSize) {
                     audioWrapper.appendChild(audioCard);
                     previewContent.appendChild(audioWrapper);
                 } else {
+                    setLoaderStage(
+                        isOfficePreview ? '正在连接 Office 在线渲染引擎' : '正在加载安全预览视图',
+                        66
+                    );
                     previewIframe.style.opacity = '0';
                     previewIframe.style.transition = 'opacity 0.3s ease';
                     const showIframe = () => {
-                        if (showIframe._called) return;
+                        if (showIframe._called || sessionId !== previewModal._previewSession) return;
                         showIframe._called = true;
                         clearTimeout(showIframe._timer);
                         hideLoader();
@@ -424,7 +579,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     };
                     previewIframe.onload = showIframe;
                     previewIframe.onerror = () => {
-                        if (showIframe._called) return;
+                        if (showIframe._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showIframe._timer);
                         hideLoader();
                         showNotification('预览加载失败', 'error');
@@ -442,14 +597,16 @@ async function previewFile(fileKey, fileName, fileSize) {
                 }
             }
         } else {
+            hidePreviewLoader(previewLoader, sessionId, true);
             showNotification('该文件类型不支持预览。', 'info');
             previewModal.classList.remove('visible');
             return;
         }
     } catch (error) {
         console.error("预览文件时出错:", error);
+        if (sessionId !== previewModal._previewSession) return;
         showNotification(`预览失败: ${error.message}`, 'error');
-        previewLoader.style.display = 'none';
+        hidePreviewLoader(previewLoader, sessionId, true);
         previewModal.classList.remove('visible');
     }
 }

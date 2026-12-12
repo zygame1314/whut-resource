@@ -299,3 +299,35 @@ function removeFromGuestbookCache(id) {
     const cur = guestbookCursorStack[guestbookPageIndex];
     if (cur && cur.messages) renderGuestbook(cur.messages);
 }
+
+function renderGuestbookLoaderMarkup(statusText = '正在同步留言动态') {
+    const safeText = typeof escapeHtml === 'function' ? escapeHtml(statusText) : statusText;
+    return `
+        <div class="guestbook-loading gb-prism-loader">
+            <div class="gb-loader-backdrop" aria-hidden="true">
+                <div class="gb-loader-grid"></div>
+                <div class="gb-loader-aura"></div>
+            </div>
+            <div class="gb-loader-stage" aria-hidden="true">
+                <div class="gb-loader-ring"></div>
+                <div class="gb-loader-bubbles">
+                    <div class="gb-l-bubble b-back"><span></span><span></span></div>
+                    <div class="gb-l-bubble b-front">
+                        <i class="fas fa-comment-dots"></i>
+                        <div class="gb-l-bars"><span></span><span></span></div>
+                        <div class="gb-l-scan"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="gb-loader-ghost" aria-hidden="true">
+                <div class="gb-ghost-card g-1"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
+                <div class="gb-ghost-card g-2"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
+            </div>
+            <div class="gb-loader-status">
+                <span class="gb-loader-dot"></span>
+                <span class="gb-loader-text">${safeText}</span>
+                <span class="creative-loader-dots"></span>
+            </div>
+        </div>
+    `;
+}

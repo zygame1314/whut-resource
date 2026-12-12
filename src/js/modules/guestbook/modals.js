@@ -111,7 +111,10 @@ async function showResolvePrompt() {
                     <div id="resolve-path-dropdown" class="path-dropdown-menu">
                         <div class="path-dropdown-header">
                             <span>选择资源目录（可多选）</span>
-                            <button type="button" id="clear-path-btn" class="clear-path-btn" title="清除选择"><i class="fas fa-times"></i></button>
+                            <div class="path-dropdown-header-actions">
+                                <button type="button" id="clear-path-btn" class="clear-path-btn" title="清空已选目录"><i class="fas fa-trash-can"></i><span>清空</span></button>
+                                <button type="button" id="done-path-btn" class="done-path-btn">完成</button>
+                            </div>
                         </div>
                         <div class="path-search-wrapper">
                             <input type="text" id="resolve-path-search" class="path-search-input" placeholder="搜索目录...">
@@ -144,7 +147,25 @@ async function showResolvePrompt() {
         const pathDropdown = modalOverlay.querySelector('#resolve-path-dropdown');
         const pathTreeContainer = modalOverlay.querySelector('#resolve-path-tree-container');
         const clearPathBtn = modalOverlay.querySelector('#clear-path-btn');
+        const donePathBtn = modalOverlay.querySelector('#done-path-btn');
         const searchInput = modalOverlay.querySelector('#resolve-path-search');
+        const isMobileViewport = () => window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
+        const syncDropdownViewportHeight = () => {
+            if (!pathDropdown) return;
+            if (isMobileViewport() && pathDropdown.classList.contains('open') && window.visualViewport) {
+                pathDropdown.style.maxHeight = `${Math.floor(window.visualViewport.height * 0.7)}px`;
+            } else {
+                pathDropdown.style.maxHeight = '';
+            }
+        };
+        const closePathDropdown = () => {
+            pathDropdown?.classList.remove('open');
+            pathBtn?.classList.remove('open');
+            if (pathDropdown) pathDropdown.style.maxHeight = '';
+        };
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncDropdownViewportHeight);
+        }
         let resolveTree = null;
          (async () => {
              const token = localStorage.getItem('authToken');
@@ -210,23 +231,42 @@ async function showResolvePrompt() {
                 pathTreeContainer?.querySelectorAll('.path-tree-item').forEach(item => {
                     item.classList.remove('selected');
                 });
-                pathDropdown.classList.remove('open');
-                pathBtn.classList.remove('open');
+            });
+        }
+        if (donePathBtn) {
+            donePathBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closePathDropdown();
             });
         }
         if (pathBtn && pathDropdown) {
             pathBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                pathDropdown.classList.toggle('open');
-                pathBtn.classList.toggle('open');
-                if (pathDropdown.classList.contains('open') && searchInput) {
-                    setTimeout(() => searchInput.focus(), 100);
+                const willOpen = !pathDropdown.classList.contains('open');
+                pathDropdown.classList.toggle('open', willOpen);
+                pathBtn.classList.toggle('open', willOpen);
+                if (willOpen) {
+                    if (isMobileViewport()) {
+                        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                            document.activeElement.blur();
+                        }
+                        syncDropdownViewportHeight();
+                    } else if (searchInput) {
+                        setTimeout(() => searchInput.focus(), 100);
+                    }
+                } else {
+                    syncDropdownViewportHeight();
                 }
             });
         }
-        noteInput.focus();
+        if (!isMobileViewport()) {
+            noteInput.focus();
+        }
         const closeModal = (value) => {
+            if (window.visualViewport) {
+                window.visualViewport.removeEventListener('resize', syncDropdownViewportHeight);
+            }
             modalOverlay.classList.add('closing');
             modalOverlay.addEventListener('animationend', () => {
                 if (modalOverlay.parentNode) {
@@ -256,14 +296,13 @@ async function showResolvePrompt() {
             }
         });
         modalOverlay.addEventListener('mousedown', (e) => {
-            if (e.target === modalOverlay) {
+            if (e.target === modalOverlay && !pathDropdown?.classList.contains('open')) {
                 closeModal(null);
             }
         });
         modalOverlay.addEventListener('click', (e) => {
-            if (pathDropdown && !pathDropdown.contains(e.target) && !pathBtn?.contains(e.target)) {
-                pathDropdown.classList.remove('open');
-                pathBtn?.classList.remove('open');
+            if (pathDropdown?.classList.contains('open') && !pathDropdown.contains(e.target) && !pathBtn?.contains(e.target)) {
+                closePathDropdown();
             }
         });
     });
