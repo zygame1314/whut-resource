@@ -1940,7 +1940,7 @@ async function showAdminRiskModal() {
         }
     };
 
-    const switchTab = async (tabName) => {
+    const switchTab = (tabName) => {
         currentTab = tabName;
         modal.querySelectorAll('.risk-tab-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.tab === currentTab);
@@ -1952,12 +1952,7 @@ async function showAdminRiskModal() {
         if (hintEl) {
             hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab] || '')}</span>`;
         }
-        const st = tabStates[currentTab];
-        if (!st.loaded && !st.loading) {
-            await fetchTabPage(currentTab, { append: false });
-        } else {
-            renderTab();
-        }
+        renderTab();
     };
 
     const batchBanUsers = async (userIds, reason, triggerBtn) => {
@@ -2259,73 +2254,102 @@ async function showAdminRiskModal() {
         });
         const loadMoreBtn = container.querySelector('#risk-load-more-btn');
         if (loadMoreBtn) {
-            loadMoreBtn.addEventListener('click', () => fetchTabPage(currentTab, { append: true }));
+            loadMoreBtn.addEventListener('click', () => fetchNextPage(currentTab));
         }
     };
 
     const refreshBtn = modal.querySelector('#risk-refresh-btn');
-    const fetchTabPage = async (tabName, { append = false } = {}) => {
-        const st = tabStates[tabName];
-        if (!st || st.loading) return;
-        if (append && (!st.hasMore || !st.nextCursor)) return;
-
+    const loadAllFirstPages = async () => {
         const seq = ++requestSeq;
         const winSnapshot = currentWindow;
+        noCookieDownloads = null;
+        tabStates = {
+            devices: { ...createEmptyTabState(), loading: true },
+            relays: { ...createEmptyTabState(), loading: true },
+            scanners: { ...createEmptyTabState(), loading: true }
+        };
+        refreshBtn.classList.add('is-loading');
+        renderSummary();
+        renderTab();
+
+        try {
+            const res = await fetch(`${API_ENDPOINTS.adminRisk}?window=${encodeURIComponent(winSnapshot)}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || '加载失败');
+            if (seq !== requestSeq || winSnapshot !== currentWindow) return;
+
+            canBan = !!data.canBan;
+            migrationRequired = !!data.migrationRequired;
+            migrationHint = data.migrationHint || '';
+            noCookieDownloads = typeof data.noCookieDownloads === 'number' ? data.noCookieDownloads : 0;
+
+            for (const key of ['devices', 'relays', 'scanners']) {
+                const page = data.tabs && data.tabs[key] ? data.tabs[key] : {};
+                tabStates[key] = {
+                    loaded: true,
+                    loading: false,
+                    items: Array.isArray(page.items) ? page.items : [],
+                    hasMore: !!page.hasMore,
+                    nextCursor: page.nextCursor || null,
+                    error: null
+                };
+            }
+        } catch (err) {
+            if (seq !== requestSeq || winSnapshot !== currentWindow) return;
+            const msg = err.message || '加载失败';
+            for (const key of ['devices', 'relays', 'scanners']) {
+                tabStates[key].loading = false;
+                tabStates[key].error = msg;
+            }
+        } finally {
+            if (seq === requestSeq) {
+                refreshBtn.classList.remove('is-loading');
+                renderSummary();
+                renderTab();
+            }
+        }
+    };
+
+    const fetchNextPage = async (tabName) => {
+        const st = tabStates[tabName];
+        if (!st || st.loading || !st.hasMore || !st.nextCursor) return;
+
+        const winSnapshot = currentWindow;
+        const seqSnapshot = requestSeq;
         st.loading = true;
-        st.error = null;
-        if (!append) refreshBtn.classList.add('is-loading');
         if (currentTab === tabName) renderTab();
 
         try {
             const params = new URLSearchParams({
                 window: winSnapshot,
                 tab: tabName,
-                includeNoCookie: noCookieDownloads === null ? '1' : '0'
+                cursor: st.nextCursor
             });
-            if (append && st.nextCursor) params.set('cursor', st.nextCursor);
-
             const res = await fetch(`${API_ENDPOINTS.adminRisk}?${params.toString()}`, {
                 headers: { 'Authorization': `Bearer ${token}` },
                 cache: 'no-store'
             });
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || '加载失败');
-            if (winSnapshot !== currentWindow) return;
+            if (seqSnapshot !== requestSeq || winSnapshot !== currentWindow) return;
 
-            canBan = !!data.canBan;
-            migrationRequired = !!data.migrationRequired;
-            migrationHint = data.migrationHint || '';
-            if (typeof data.noCookieDownloads === 'number') {
-                noCookieDownloads = data.noCookieDownloads;
-            }
             const incoming = Array.isArray(data.items) ? data.items : [];
-            st.items = append ? st.items.concat(incoming) : incoming;
+            st.items = st.items.concat(incoming);
             st.hasMore = !!data.hasMore;
             st.nextCursor = data.nextCursor || null;
-            st.loaded = true;
         } catch (err) {
-            if (winSnapshot !== currentWindow) return;
-            st.error = err.message || '加载失败';
-            if (append) showNotification('加载更多失败：' + st.error, 'error');
+            if (seqSnapshot !== requestSeq || winSnapshot !== currentWindow) return;
+            showNotification('加载更多失败：' + (err.message || '未知错误'), 'error');
         } finally {
             st.loading = false;
-            if (seq === requestSeq) refreshBtn.classList.remove('is-loading');
-            if (winSnapshot === currentWindow) {
+            if (seqSnapshot === requestSeq && winSnapshot === currentWindow) {
                 renderSummary();
                 if (currentTab === tabName) renderTab();
             }
         }
-    };
-
-    const resetAndReload = async () => {
-        noCookieDownloads = null;
-        tabStates = {
-            devices: createEmptyTabState(),
-            relays: createEmptyTabState(),
-            scanners: createEmptyTabState()
-        };
-        renderSummary();
-        await fetchTabPage(currentTab, { append: false });
     };
 
     modal.querySelectorAll('.risk-win-btn').forEach(btn => {
@@ -2335,21 +2359,20 @@ async function showAdminRiskModal() {
             modal.querySelectorAll('.risk-win-btn').forEach(b => {
                 b.classList.toggle('active', b.dataset.win === currentWindow);
             });
-            resetAndReload();
+            loadAllFirstPages();
         });
     });
     modal.querySelectorAll('.risk-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
-    refreshBtn.addEventListener('click', resetAndReload);
+    refreshBtn.addEventListener('click', loadAllFirstPages);
 
     const hintEl = modal.querySelector('#risk-rule-hint');
     if (hintEl) {
         hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab])}</span>`;
     }
 
-    renderSummary();
-    await fetchTabPage(currentTab, { append: false });
+    await loadAllFirstPages();
 }
 
 

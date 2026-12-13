@@ -402,55 +402,99 @@ async function queryNoCookieCount(DB, modifier) {
 async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const win = parseWindowParam(url.searchParams.get('window'));
-  const tab = parseTabParam(url.searchParams.get('tab'));
+  const rawTab = url.searchParams.get('tab');
   const cursor = url.searchParams.get('cursor') || null;
-  const includeNoCookie = url.searchParams.get('includeNoCookie') !== '0' && !cursor;
-  const defaultLimit = tab === 'scanners' ? 15 : 10;
-  const maxLimit = tab === 'scanners' ? 50 : 30;
-  const limit = parseLimitParam(url.searchParams.get('limit'), defaultLimit, maxLimit);
   const DB = env.DB;
 
-  try {
-    const queryTab = () => {
-      if (tab === 'relays') return queryDirectoryRelays(DB, win.modifier, { limit, cursor });
-      if (tab === 'scanners') return queryHeavyScanners(DB, win.modifier, { limit, cursor });
-      return queryMultiAccountDevices(DB, win.modifier, { limit, cursor });
-    };
+  // Single-tab cursor pagination mode
+  if (rawTab && rawTab !== 'all') {
+    const tab = parseTabParam(rawTab);
+    const defaultLimit = tab === 'scanners' ? 15 : 10;
+    const maxLimit = tab === 'scanners' ? 50 : 30;
+    const limit = parseLimitParam(url.searchParams.get('limit'), defaultLimit, maxLimit);
 
-    const [pageResult, noCookieDownloads] = await Promise.all([
-      queryTab(),
-      includeNoCookie ? queryNoCookieCount(DB, win.modifier) : Promise.resolve(null)
-    ]);
+    try {
+      const pageResult = tab === 'relays'
+        ? await queryDirectoryRelays(DB, win.modifier, { limit, cursor })
+        : tab === 'scanners'
+          ? await queryHeavyScanners(DB, win.modifier, { limit, cursor })
+          : await queryMultiAccountDevices(DB, win.modifier, { limit, cursor });
 
-    return new Response(JSON.stringify({
-      success: true,
-      window: win.key,
-      windowLabel: win.label,
-      tab,
-      canBan: isSuperAdmin(user),
-      migrationRequired: false,
-      items: pageResult.items,
-      hasMore: pageResult.hasMore,
-      nextCursor: pageResult.nextCursor,
-      noCookieDownloads
-    }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
-  } catch (e) {
-    if (isMissingRiskColumnError(e)) {
-      const pageResult = tab === 'scanners'
-        ? await queryFallbackHeavyUsers(DB, win.modifier, { limit, cursor })
-        : { items: [], hasMore: false, nextCursor: null };
       return new Response(JSON.stringify({
         success: true,
         window: win.key,
         windowLabel: win.label,
         tab,
         canBan: isSuperAdmin(user),
-        migrationRequired: true,
-        migrationHint: 'downloads 表尚未添加 device_id / parent_path 字段，请先执行 scripts/migrations/2026-anti-relay.sql。',
+        migrationRequired: false,
         items: pageResult.items,
         hasMore: pageResult.hasMore,
-        nextCursor: pageResult.nextCursor,
-        noCookieDownloads: 0
+        nextCursor: pageResult.nextCursor
+      }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+    } catch (e) {
+      if (isMissingRiskColumnError(e)) {
+        const pageResult = tab === 'scanners'
+          ? await queryFallbackHeavyUsers(DB, win.modifier, { limit, cursor })
+          : { items: [], hasMore: false, nextCursor: null };
+        return new Response(JSON.stringify({
+          success: true,
+          window: win.key,
+          windowLabel: win.label,
+          tab,
+          canBan: isSuperAdmin(user),
+          migrationRequired: true,
+          migrationHint: 'downloads 表尚未添加 device_id / parent_path 字段，请先执行 scripts/migrations/2026-anti-relay.sql。',
+          items: pageResult.items,
+          hasMore: pageResult.hasMore,
+          nextCursor: pageResult.nextCursor
+        }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+      }
+      throw e;
+    }
+  }
+
+  // Initial / refresh mode: load page 1 of all 3 tabs + noCookie count in parallel
+  const devicesLimit = parseLimitParam(url.searchParams.get('devicesLimit'), 10, 30);
+  const relaysLimit = parseLimitParam(url.searchParams.get('relaysLimit'), 10, 30);
+  const scannersLimit = parseLimitParam(url.searchParams.get('scannersLimit'), 15, 50);
+
+  try {
+    const [devicesPage, relaysPage, scannersPage, noCookieDownloads] = await Promise.all([
+      queryMultiAccountDevices(DB, win.modifier, { limit: devicesLimit }),
+      queryDirectoryRelays(DB, win.modifier, { limit: relaysLimit }),
+      queryHeavyScanners(DB, win.modifier, { limit: scannersLimit }),
+      queryNoCookieCount(DB, win.modifier)
+    ]);
+
+    return new Response(JSON.stringify({
+      success: true,
+      window: win.key,
+      windowLabel: win.label,
+      canBan: isSuperAdmin(user),
+      migrationRequired: false,
+      noCookieDownloads,
+      tabs: {
+        devices: devicesPage,
+        relays: relaysPage,
+        scanners: scannersPage
+      }
+    }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+  } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      const scannersPage = await queryFallbackHeavyUsers(DB, win.modifier, { limit: scannersLimit });
+      return new Response(JSON.stringify({
+        success: true,
+        window: win.key,
+        windowLabel: win.label,
+        canBan: isSuperAdmin(user),
+        migrationRequired: true,
+        migrationHint: 'downloads 表尚未添加 device_id / parent_path 字段，请先执行 scripts/migrations/2026-anti-relay.sql。',
+        noCookieDownloads: 0,
+        tabs: {
+          devices: { items: [], hasMore: false, nextCursor: null },
+          relays: { items: [], hasMore: false, nextCursor: null },
+          scanners: scannersPage
+        }
       }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
     throw e;
