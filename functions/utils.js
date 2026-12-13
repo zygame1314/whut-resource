@@ -2470,8 +2470,70 @@ export const DEVICE_COOKIE_NAME = 'whut_did';
 export const DEVICE_COOKIE_MAX_AGE = 180 * 24 * 3600;
 export const DEVICE_CROSS_ACCOUNT_MIN_USERS = 2;
 export const DEVICE_CROSS_ACCOUNT_LIMIT_24H = 60;
+export const NO_COOKIE_IP_CROSS_ACCOUNT_MIN_USERS = 2;
+export const NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H = 30;
+export const DATACENTER_IP_CROSS_ACCOUNT_MIN_USERS = 2;
+export const DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H = 20;
+export const DATACENTER_POW_MIN_BITS = 18;
 export const NEW_USER_WINDOW_HOURS = 48;
 export const NEW_USER_UNVERIFIED_QUOTA_CAP = 15;
+
+// Common cloud/VPS/datacenter ASNs (never includes consumer ISPs or CERNET/campus networks)
+const DEFAULT_DATACENTER_ASNS = new Set([
+  37963,  // Aliyun CN
+  45102,  // Alibaba Cloud Global
+  45090,  // Tencent Cloud CN
+  132203, // Tencent Cloud Global
+  136907, // Huawei Cloud Global
+  55990,  // Huawei Cloud CN
+  55967,  // Baidu Cloud
+  137718, // Volcengine / ByteDance Cloud
+  59019,  // Kingsoft Cloud
+  135377, // UCloud
+  138949, // JD Cloud
+  16509,  // Amazon AWS
+  14618,  // Amazon AWS
+  15169,  // Google Cloud
+  396982, // Google Cloud
+  8075,   // Microsoft Azure
+  31898,  // Oracle Cloud
+  14061,  // DigitalOcean
+  20473,  // Vultr / Choopa
+  63949,  // Linode / Akamai Cloud
+  24940,  // Hetzner
+  16276,  // OVH
+  51167,  // Contabo
+  36352,  // ColoCrossing / RackNerd
+  25820,  // IT7 / BandwagonHost
+  60781,  // LeaseWeb NL
+  16265,  // LeaseWeb
+  12876,  // Scaleway
+  53667,  // FranTech / BuyVM
+  906     // DMIT
+]);
+
+export function getClientAsn(request, env) {
+  const asn = Number(resolveClientContext(request, env)?.cf?.asn);
+  return Number.isFinite(asn) && asn > 0 ? asn : null;
+}
+
+export function isDatacenterAsn(asn, env) {
+  const num = Number(asn);
+  if (!Number.isFinite(num) || num <= 0) return false;
+  if (DEFAULT_DATACENTER_ASNS.has(num)) return true;
+  const extraRaw = env && typeof env.DATACENTER_ASNS === 'string' ? env.DATACENTER_ASNS : '';
+  if (extraRaw) {
+    for (const part of extraRaw.split(',')) {
+      const parsed = Number.parseInt(part.trim(), 10);
+      if (Number.isFinite(parsed) && parsed === num) return true;
+    }
+  }
+  return false;
+}
+
+export function isDatacenterRequest(request, env) {
+  return isDatacenterAsn(getClientAsn(request, env), env);
+}
 
 export function getBeijingToday() {
   return new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
@@ -2640,6 +2702,121 @@ export async function checkDeviceCrossAccountLimit(env, deviceId, currentUserId,
     console.error('[anti-relay] 跨号检查出错，降级放行:', e?.message || e);
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
   }
+}
+
+export async function checkNoCookieIpCrossAccountLimit(env, ip, currentUserId, requestedCount = 1) {
+  if (!env?.DB || !ip || ip === 'unknown') {
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
+  }
+  try {
+    const row = await env.DB.prepare(
+      `SELECT
+          COUNT(DISTINCT user_id) AS acct_cnt,
+          COUNT(*) AS dl_cnt,
+          SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS self_cnt
+       FROM downloads
+       WHERE ip_address = ?
+         AND downloaded_at >= datetime('now', '-24 hours')
+         AND device_id = 'no_cookie'`
+    ).bind(currentUserId, ip).first();
+    const acctCnt = Number(row?.acct_cnt || 0);
+    const dlCnt = Number(row?.dl_cnt || 0);
+    const selfCnt = Number(row?.self_cnt || 0);
+    const effectiveAccounts = selfCnt > 0 ? acctCnt : acctCnt + 1;
+    if (effectiveAccounts < NO_COOKIE_IP_CROSS_ACCOUNT_MIN_USERS) {
+      return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
+    }
+    const remaining = Math.max(0, NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H - dlCnt);
+    if (dlCnt >= NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining: 0,
+        error: '检测到当前网络环境下无 Cookie 多账号高频下载，已暂停继续下载（请使用正常浏览器并保留 Cookie，或明日再试）。'
+      };
+    }
+    if (requestedCount > 1 && dlCnt + requestedCount > NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining,
+        error: `检测到当前网络环境下无 Cookie 多账号下载，当前剩余可用 ${remaining} 次（选择了 ${requestedCount} 个文件），请减少选择数量或使用正常浏览器访问。`
+      };
+    }
+    return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining };
+  } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      return { blocked: false, accountCount: 0, downloadCount: 0, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
+    }
+    console.error('[anti-relay] 无Cookie同IP跨号检查出错，降级放行:', e?.message || e);
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
+  }
+}
+
+export async function checkDatacenterIpCrossAccountLimit(env, ip, currentUserId, requestedCount = 1) {
+  if (!env?.DB || !ip || ip === 'unknown') {
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
+  }
+  try {
+    const row = await env.DB.prepare(
+      `SELECT
+          COUNT(DISTINCT user_id) AS acct_cnt,
+          COUNT(*) AS dl_cnt,
+          SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS self_cnt
+       FROM downloads
+       WHERE ip_address = ?
+         AND downloaded_at >= datetime('now', '-24 hours')`
+    ).bind(currentUserId, ip).first();
+    const acctCnt = Number(row?.acct_cnt || 0);
+    const dlCnt = Number(row?.dl_cnt || 0);
+    const selfCnt = Number(row?.self_cnt || 0);
+    const effectiveAccounts = selfCnt > 0 ? acctCnt : acctCnt + 1;
+    if (effectiveAccounts < DATACENTER_IP_CROSS_ACCOUNT_MIN_USERS) {
+      return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
+    }
+    const remaining = Math.max(0, DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H - dlCnt);
+    if (dlCnt >= DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining: 0,
+        error: '检测到机房/代理 IP 在 24 小时内切换多账号下载，已暂停继续下载（请关闭代理或明日再试）。'
+      };
+    }
+    if (requestedCount > 1 && dlCnt + requestedCount > DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining,
+        error: `检测到机房/代理 IP 多账号下载，当前剩余可用 ${remaining} 次（选择了 ${requestedCount} 个文件），请关闭代理或减少选择数量。`
+      };
+    }
+    return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining };
+  } catch (e) {
+    console.error('[anti-relay] 机房IP跨号检查出错，降级放行:', e?.message || e);
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
+  }
+}
+
+export async function checkDownloadRiskGuards(env, { request, userId, deviceId, requestedCount = 1, skipDatacenter = false } = {}) {
+  const hasValidDevice = Boolean(deviceId && deviceId !== 'no_cookie');
+  const ip = getClientIp(request, env, 'unknown');
+  if (hasValidDevice) {
+    const devCheck = await checkDeviceCrossAccountLimit(env, deviceId, userId, requestedCount);
+    if (devCheck.blocked) return devCheck;
+  } else {
+    const ipNoCookieCheck = await checkNoCookieIpCrossAccountLimit(env, ip, userId, requestedCount);
+    if (ipNoCookieCheck.blocked) return ipNoCookieCheck;
+  }
+  if (!skipDatacenter && isDatacenterRequest(request, env)) {
+    const dcCheck = await checkDatacenterIpCrossAccountLimit(env, ip, userId, requestedCount);
+    if (dcCheck.blocked) return dcCheck;
+  }
+  return { blocked: false };
 }
 
 export async function insertDownloadRecord(env, { userId, fileKey, ip, size, deviceId }) {

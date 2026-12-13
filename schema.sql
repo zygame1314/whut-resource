@@ -133,6 +133,7 @@ CREATE INDEX IF NOT EXISTS idx_downloads_cleanup ON downloads(downloaded_at);
 CREATE INDEX IF NOT EXISTS idx_downloads_debounce ON downloads(user_id, file_key, downloaded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_downloads_user_history ON downloads(user_id, downloaded_at DESC, file_key);
 CREATE INDEX IF NOT EXISTS idx_downloads_device_time ON downloads(device_id, downloaded_at DESC, user_id);
+CREATE INDEX IF NOT EXISTS idx_downloads_ip_time ON downloads(ip_address, downloaded_at DESC, user_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_guestbook_cursor_time ON guestbook(parent_id, is_pinned DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_guestbook_cursor_likes ON guestbook(parent_id, is_pinned DESC, likes DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_guestbook_user_daily_limit ON guestbook(user_id, created_at);

@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, insertDownloadRecord, isAdmin } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, insertDownloadRecord, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -94,9 +94,14 @@ export async function onRequest(context) {
       const effectiveLimit = getEffectiveQuotaLimit(userInfo);
       let quotaUpdated = false;
       if (shouldCountThisDownload && !isAdmin(userInfo)) {
-        const crossCheck = await checkDeviceCrossAccountLimit(env, deviceId, user.id, 1);
-        if (crossCheck.blocked) {
-          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+        const riskCheck = await checkDownloadRiskGuards(env, {
+          request,
+          userId: user.id,
+          deviceId,
+          requestedCount: 1
+        });
+        if (riskCheck.blocked) {
+          return new Response(JSON.stringify({ success: false, error: riskCheck.error }), { status: 429, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
         const today = getBeijingToday();
         if (userInfo.last_download_date !== today) {

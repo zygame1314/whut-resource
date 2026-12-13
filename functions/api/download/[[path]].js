@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, insertDownloadRecord } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, insertDownloadRecord } from '../../utils.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
@@ -14,6 +14,7 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   let key;
   let isSignedUrl = false;
+  let isOfficeSignedPath = false;
   let signature, expires;
   if (Array.isArray(path) && path.length >= 5 && path[0] === 'o') {
     const potentialExpires = parseInt(path[2]);
@@ -25,6 +26,7 @@ export async function onRequest(context) {
       const keySegments = path.slice(4);
       key = decodeURIComponent(keySegments.join('/'));
       isSignedUrl = true;
+      isOfficeSignedPath = true;
     }
   }
   if (!isSignedUrl && Array.isArray(path) && path.length >= 3) {
@@ -99,9 +101,15 @@ export async function onRequest(context) {
       ).bind(user.id, key).first();
       const shouldCountThisDownload = !recentDuplicate;
       if (shouldCountThisDownload && user.role !== 'admin' && user.role !== 'super_admin') {
-        const crossCheck = await checkDeviceCrossAccountLimit(env, effectiveDeviceId, user.id, 1);
-        if (crossCheck.blocked) {
-          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders() });
+        const riskCheck = await checkDownloadRiskGuards(env, {
+          request,
+          userId: user.id,
+          deviceId: effectiveDeviceId,
+          requestedCount: 1,
+          skipDatacenter: isOfficeSignedPath
+        });
+        if (riskCheck.blocked) {
+          return new Response(JSON.stringify({ success: false, error: riskCheck.error }), { status: 429, headers: addCorsHeaders() });
         }
         const effectiveLimit = getEffectiveQuotaLimit(user);
         let quotaUpdated = false;
@@ -193,9 +201,14 @@ export async function onRequest(context) {
       return new Response(JSON.stringify({ success: false, error: '索引中未找到文件。' }), { status: 404, headers: addCorsHeaders() });
     }
     if (user.role !== 'admin' && user.role !== 'super_admin') {
-      const crossCheck = await checkDeviceCrossAccountLimit(env, effectiveDeviceId, user.id, 1);
-      if (crossCheck.blocked) {
-        return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders() });
+      const riskCheck = await checkDownloadRiskGuards(env, {
+        request,
+        userId: user.id,
+        deviceId: effectiveDeviceId,
+        requestedCount: 1
+      });
+      if (riskCheck.blocked) {
+        return new Response(JSON.stringify({ success: false, error: riskCheck.error }), { status: 429, headers: addCorsHeaders() });
       }
       const effectiveLimit = getEffectiveQuotaLimit(user);
       let quotaUpdated = false;

@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature, readDeviceId, ensureDeviceCookie, withDeviceCookieHeader, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, verifyPowGatewayToken, isAdmin } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature, readDeviceId, ensureDeviceCookie, withDeviceCookieHeader, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, isDatacenterRequest, DATACENTER_POW_MIN_BITS, verifyPowGatewayToken, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -143,23 +143,33 @@ export async function onRequestPost({ request, env }) {
           headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });
       }
-      if (existingDeviceId) {
-        const crossCheck = await checkDeviceCrossAccountLimit(env, existingDeviceId, user.id, validKeys.length);
-        if (crossCheck.blocked) {
-          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), {
-            status: 429,
-            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-          });
-        }
-      } else if (validKeys.length > NO_COOKIE_POW_THRESHOLD && env.POW_GATEWAY_SECRET) {
+      const riskCheck = await checkDownloadRiskGuards(env, {
+        request,
+        userId: user.id,
+        deviceId: existingDeviceId,
+        requestedCount: validKeys.length
+      });
+      if (riskCheck.blocked) {
+        return new Response(JSON.stringify({ success: false, error: riskCheck.error }), {
+          status: 429,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+      const isDatacenter = isDatacenterRequest(request, env);
+      const needPow = Boolean(env.POW_GATEWAY_SECRET) && (isDatacenter || (!existingDeviceId && validKeys.length > NO_COOKIE_POW_THRESHOLD));
+      if (needPow) {
+        const requiredBits = isDatacenter ? DATACENTER_POW_MIN_BITS : BATCH_POW_MIN_BITS;
+        const promptError = isDatacenter
+          ? '检测到当前为机房/代理网络，需完成人机验证后再批量下载'
+          : '当前会话需完成人机验证后再批量下载';
         const powToken = typeof payload.powToken === 'string' ? payload.powToken : '';
         if (!powToken) {
           return new Response(JSON.stringify({
             success: false,
             requirePow: true,
             powAction: BATCH_POW_ACTION,
-            requiredBits: BATCH_POW_MIN_BITS,
-            error: '当前会话需完成人机验证后再批量下载'
+            requiredBits,
+            error: promptError
           }), {
             status: 403,
             headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
@@ -169,14 +179,14 @@ export async function onRequestPost({ request, env }) {
           token: powToken,
           action: BATCH_POW_ACTION,
           bind: '',
-          minBits: BATCH_POW_MIN_BITS
+          minBits: requiredBits
         }, env);
         if (!powResult.valid) {
           return new Response(JSON.stringify({
             success: false,
             requirePow: true,
             powAction: BATCH_POW_ACTION,
-            requiredBits: BATCH_POW_MIN_BITS,
+            requiredBits,
             error: powResult.error || '人机验证未通过，请重试'
           }), {
             status: 403,
