@@ -84,17 +84,24 @@
                 </div>
 
                 <div class="rule-item">
-                    <div class="rule-content"><h3><i class="fas fa-download"></i>下载与批量下载</h3>
-                        <p>每个文件都可以单独下载。此外，平台支持 <strong>批量下载</strong>：进入批量选择模式，勾选多个文件后点击"批量下载"，系统会自动打包成 ZIP
-                            一次性下载。下载管理器支持暂停、继续等操作，大文件也不用怕断网。</p>
+                    <div class="rule-content"><h3><i class="fas fa-download"></i>下载配额与批量下载</h3>
+                        <p>每个文件都可以单独下载，平台还支持 <strong>批量下载</strong>：进入批量选择模式，勾选多个文件后点击“批量下载”，系统会自动打包成 ZIP 一次性下载。下载管理器支持暂停、继续等操作，大文件也不用怕断网。</p>
+                        <ul
+                            style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary); margin-top: 0.5rem;">
+                            <li><strong>每日配额</strong>：普通账号默认每日 <strong>50 次</strong>下载/文本预览（30 秒内重复下载同一文件不扣次数）；新注册未满 48 小时且未绑定学校统一身份认证（SSO）的账号暂限 <strong>15 次/日</strong>，用智慧理工大（SSO）登录核验一次即可立即解锁 50 次/日。</li>
+                            <li><strong>批量限制</strong>：单次最多选择 <strong>50 个</strong>文件，且不超过当前账号今日剩余配额；批量下载链接有效期为 <strong>30 分钟</strong>。</li>
+                        </ul>
                     </div>
                 </div>
 
                 <div class="rule-item">
-                    <div class="rule-content"><h3><i class="fas fa-exclamation-triangle"></i>下载死活不动 / 报错 403？</h3>
-                        <p><strong>IDM 的锅</strong>：IDM (Internet Download Manager) 有时候抢链接太快，验证没过它就抢跑了。报错时按住
-                            <code>Alt</code> 键强制用浏览器下载，或者干脆把 IDM 关了试试。
-                        </p>
+                    <div class="rule-content"><h3><i class="fas fa-exclamation-triangle"></i>下载报错 403 / 429 或提示人机验证？</h3>
+                        <ul
+                            style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary); margin-top: 0.4rem;">
+                            <li><strong>IDM 抢链（403）</strong>：IDM (Internet Download Manager) 有时候抢链接太快，验证没过它就抢跑了。报错时按住 <code>Alt</code> 键强制用浏览器下载，或者干脆把 IDM 关了试试。</li>
+                            <li><strong>批量下载触发人机验证</strong>：如果你开启了代理/梯子，或浏览器禁用了 Cookie，点击批量下载时会自动进行一次工作量证明（必要时弹出算式验证码），按提示完成即可继续下载。</li>
+                            <li><strong>提示多账号高频下载（429）</strong>：平台禁止同设备或同代理节点在 24 小时内切换多个账号接力下载。若你正在挂公共梯子/机场节点且恰好与他人撞了出口 IP，<strong>关闭代理或切换校园网/手机热点</strong>即可恢复正常下载。</li>
+                        </ul>
                     </div>
                 </div>
 

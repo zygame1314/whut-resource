@@ -62,7 +62,7 @@
                     及全体管理员、贡献者共同维护的非商业项目。我们只想安心分享学习资料，不想也不需要拿你的个人信息做别的事。本政策用大白话说明：我们收集什么、为什么收集、保存多久、会给谁看，以及你能怎么管。
                 </p>
                 <p class="text-secondary" style="font-size: 0.9em;">
-                    <i class="fas fa-clock"></i> 最后更新：2026 年 12 月 11 日 · 生效日期：2026 年 12 月 11 日
+                    <i class="fas fa-clock"></i> 最后更新：2026 年 12 月 13 日 · 生效日期：2026 年 12 月 13 日
                 </p>
 
                 <div class="rule-item">
@@ -96,7 +96,8 @@
                         </ul>
                         <p style="margin-top: 0.8rem;"><strong>2. 使用过程中自动产生的信息</strong></p>
                         <ul style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary); margin-top: 0.4rem;">
-                            <li><strong>下载与预览记录</strong>：账号、文件标识、时间、文件大小、IP 地址。用于每日下载额度、反爬与下载量统计，30 天后自动清理。</li>
+                            <li><strong>下载与预览记录</strong>：账号、文件标识、所在目录、时间、文件大小、IP 地址及匿名设备标识（<code>device_id</code>）。用于每日下载额度、防换号接力反爬与下载量统计，30 天后自动清理。</li>
+                            <li><strong>网络属性即时判定</strong>：下载与批量下载时会在请求当次读取来源网络 ASN 编号，仅用于实时识别机房/代理出口并触发人机验证或防刷保护，不会在业务数据库中长期单独建档保存。</li>
                             <li><strong>登录与安全记录</strong>：IP 地址、登录失败次数（15 分钟窗口）、人机验证（PoW/验证码）结果、OAuth 授权流水（含 IP 与浏览器 User-Agent，保留 90 天）、管理员操作日志（操作人、对象与原因，保留 3 天）。</li>
                             <li><strong>通行密钥（Passkey）</strong>：公钥、凭据 ID、设备名称、创建与使用时间。<strong>本站不会接触指纹、面容等生物特征原始数据</strong>，这些数据始终留在你的设备上。</li>
                             <li><strong>服务器与平台日志</strong>：作为基础设施提供商的 Cloudflare 可能记录访问 IP、时间、User-Agent 与错误信息，用于安全防护与故障排查。</li>
@@ -131,6 +132,7 @@
                         <ul style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary); margin-top: 0.5rem;">
                             <li><strong>Cloudflare</strong>（Pages / Workers / D1 / R2 / Queues / Vectorize / Durable Objects / Email Routing / Workers AI）：站点托管、数据库、文件存储、队列、向量检索、结果重排、内容初筛、异常回退审核与验证邮件路由，处理本站全部业务数据与访问日志。</li>
                             <li><strong>AI 推理服务（兼容 OpenAI 接口）</strong>：AI 搜索的关键词解析、留言板智能审核与回复，以及异常情况下的文本审核。向其发送的仅为你的<strong>搜索词、留言/评论文本、昵称与文件名描述</strong>，不包含密码、邮箱验证码。</li>
+                            <li><strong>统一人机验证网关（pow-gateway）</strong>：在注册、登录、重置密码及高风险批量下载时处理工作量证明（PoW）、图形验证码与浏览器环境校验信号，仅用于防刷与反爬，不用于跨站追踪。</li>
                             <li><strong>Google Safe Browsing</strong>：对你提交或点击的外链进行恶意网址检测，仅发送待检测的 URL。</li>
                             <li><strong>学校统一身份认证系统</strong>（智慧理工大）：SSO 登录时，学号与密码仅用于向学校系统转发验证，<strong>本站不保存该密码</strong>。</li>
                             <li><strong>站长邮箱 / GitHub Issues</strong>：当你主动联系我们时，我们会收到你自行提供的内容。</li>
@@ -191,8 +193,9 @@
                 <div class="rule-item" id="storage">
                     <div class="rule-content">
                         <h3><i class="fas fa-cookie-bite"></i>七、Cookie 与本地存储</h3>
-                        <p>本站<strong>不设置广告或跨站追踪 Cookie</strong>，仅在浏览器本地保存必要的状态信息。站点可能启用 Cloudflare Web Analytics 做匿名访问统计，它不写入 Cookie、不跨站追踪、不识别个人身份：</p>
+                        <p>本站<strong>不设置广告或跨站追踪 Cookie</strong>，仅设置 1 项必要的安全功能 Cookie，并在浏览器本地保存必要的状态信息。站点可能启用 Cloudflare Web Analytics 做匿名访问统计，它不写入 Cookie、不跨站追踪、不识别个人身份：</p>
                         <ul style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary); margin-top: 0.4rem;">
+                            <li><code>whut_did</code>（Cookie，<code>HttpOnly; Secure; SameSite=Lax</code>，有效期 180 天）：服务端签发的带 HMAC 签名的随机匿名设备标识，仅用于识别同一设备短时间切换多账号爬资料与防刷保护，<strong>不包含学号/邮箱等个人身份信息，也不做跨站追踪</strong>；</li>
                             <li><code>authToken</code>：登录令牌，有效期 7 天，用于识别登录状态；</li>
                             <li><code>theme</code>、<code>autoTheme</code>：主题偏好；</li>
                             <li><code>hasSeenTutorial</code>：是否已看过新手教程；</li>

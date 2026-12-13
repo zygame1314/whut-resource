@@ -28,11 +28,12 @@
 - PDF 自动水印注入（pdf-lib）
 - 上传结果面板（成功/失败汇总）
 
-### 📥 下载管理
-- 单文件下载（R2 签名 URL）
-- 批量打包下载（JSZip）
+### 📥 下载管理与防刷
+- 单文件下载（R2 签名 URL，含设备签名校验）
+- 批量打包下载（JSZip，单次上限 50 项且校验剩余配额，链接有效期 30 分钟）
 - 下载队列 + 进度追踪
 - WebSocket 实时下载日志
+- **防换号接力保护**：`HttpOnly` 签名设备 Cookie（`whut_did`）+ 同设备多号跨账号软上限（24h 内 ≥2 号且 ≥60 次阻断）+ 无 Cookie 同 IP 跨号兜底（24h ≥2 号且 ≥30 次）+ 950+ 机房/VPS ASN 识别与 PoW 加严（豁免 Office 预览）+ 未绑 SSO 新号前 48 小时 15 次/日冷启动限额
 
 ### 💬 留言板 & AI 治理
 - 资源求片 & 社区交流
@@ -72,6 +73,7 @@
 - 操作审计日志（admin_logs）
 - 维护模式开关
 - 用户管理（封禁、配额调整、admin-management）
+- **风控审计面板**（`admin-risk`：同设备多号、目录跨号互斥接力、跨目录满额扫描，支持 24h/7d 切换、游标翻页与一键批量封禁）
 - OAuth 客户端管理
 - 向量索引重建（reindex，异步分片）
 - 批量删除（异步分片任务）
@@ -230,6 +232,8 @@
 │       ├── path-recommend.js   # 上传路径推荐
 │       ├── admin-logs.js       # 操作审计日志
 │       ├── admin-management.js # 用户/管理员管理与审批工作流
+│       ├── admin-risk.js       # 防换号接力风控审计与批量处置
+│       ├── datacenter-asns.js  # 数据中心/VPS/代理出口 ASN 列表（950 项）
 │       ├── file-boosts.js      # 文件助推/评论 + AI 审核
 │       ├── notifications.js    # 站内通知
 │       ├── passkey.js          # Passkey/WebAuthn
@@ -389,6 +393,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 - `BOT_EMAIL` — 发件邮箱
 - `GOOGLE_SAFE_BROWSING_API_KEY` — 链接安全检测密钥
 - `POW_GATEWAY_URL` / `POW_GATEWAY_SECRET` — 统一人机验证网关地址与密钥
+- `DATACENTER_ASNS` — 可选，逗号分隔的额外机房/代理 ASN 编号，追加到内置 `DATA_CENTER_ASNS`
 - `PROXY_SECRET` — 上游代理密钥，用于校验 `X-Forwarded-Host` 透传并还原真实域名/IP
 - `CDN_DOMAIN` — 对外资源域名（`wrangler.jsonc` 默认 `resource.haolishare.com`）
 
@@ -416,6 +421,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 | `/api/path-recommend` | GET | 上传路径推荐 |
 | `/api/admin-logs` | GET | 操作审计日志 |
 | `/api/admin-management` | GET/POST/PUT | 用户/管理员管理与审批工作流 |
+| `/api/admin-risk` | GET/POST | 风控审计榜单（游标翻页）与批量封禁 |
 | `/api/file-boosts` | GET/POST | 文件助推/评论（含 AI 审核） |
 | `/api/notifications` | GET/POST/DELETE | 站内通知（列表 / 已读 / 删除） |
 | `/api/passkey` | POST/DELETE | Passkey/WebAuthn 凭证 |
@@ -441,12 +447,13 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 | 账号（邮箱前缀/邮箱、昵称、密码哈希、学号、角色、配额） | D1 `users` | 账号存续期间 |
 | 待验证注册/重置/改绑记录 | D1 `pending_*` | 30 分钟（`expires_at` 过期清理） |
 | 登录失败计数 | D1 `login_attempts` | 15 分钟窗口 |
-| 下载/预览记录（账号、文件、IP、大小、时间） | D1 `downloads` | 30 天 |
+| 下载/预览记录（账号、文件、目录、IP、匿名 `device_id`、大小、时间） | D1 `downloads` | 30 天 |
 | 管理员操作日志 | D1 `admin_logs` | 3 天 |
 | OAuth 授权流水（含 IP、User-Agent） | D1 `oauth_authorizations` | 90 天 |
 | 站内通知 | D1 `notifications` | 60 天 |
 | 收藏与文件夹订阅 | D1 `favorites` / `folder_subscriptions` | 账号存续期间 |
 | 上传文件 | R2 `resource` 桶 | 直至删除 |
+| 匿名设备标识（`whut_did`） | 浏览器 `HttpOnly` Cookie（HMAC 签名） | 180 天 |
 | 登录令牌与偏好 | 浏览器 localStorage | 令牌 7 天，其余手动清除 |
 
 第三方处理者：Cloudflare（托管/存储/队列/向量/Workers AI）、兼容 OpenAI 的推理服务（AI 审核、回复与轻量语义解析）、pow-gateway（人机验证）、Google Safe Browsing（外链检测）、学校统一身份认证（SSO）。页面文案与保留期变更时，请同步更新 `privacy.html` 与本节。
