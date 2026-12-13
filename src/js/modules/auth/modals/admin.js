@@ -2210,33 +2210,47 @@ async function showAdminRiskModal() {
                         : '';
                     return `
                         <div class="risk-scanner-card">
-                            <div class="risk-member-main">
-                                <div class="risk-avatar ${u.is_banned ? 'is-banned' : ''}">${avatarLetter(u)}</div>
-                                <div class="risk-member-info">
-                                    <div class="risk-member-name-line">
-                                        <span class="risk-member-nickname">${escapeHtml(u.nickname || u.email)}</span>
-                                        <span class="risk-member-account">${escapeHtml(u.email)}${u.school_id ? ` · ${escapeHtml(u.school_id)}` : ''}</span>
-                                        ${bannedTag}
+                            <div class="risk-scanner-header">
+                                <div class="risk-member-main">
+                                    <div class="risk-avatar ${u.is_banned ? 'is-banned' : ''}">${avatarLetter(u)}</div>
+                                    <div class="risk-member-info">
+                                        <div class="risk-member-name-line">
+                                            <span class="risk-member-nickname">${escapeHtml(u.nickname || u.email)}</span>
+                                            ${bannedTag}
+                                        </div>
+                                        <div class="risk-member-account">${escapeHtml(u.email)}${u.school_id ? ` · ${escapeHtml(u.school_id)}` : ''}</div>
                                     </div>
-                                    <div class="risk-member-chips">
-                                        <span class="risk-chip"><i class="fas fa-file-alt"></i>去重 ${u.unique_files}</span>
-                                        <span class="risk-chip"><i class="fas fa-network-wired"></i>${u.ip_count} IP (${escapeHtml(formatIps(u.ips))})</span>
-                                        <span class="risk-chip"><i class="fas fa-laptop"></i>${u.device_count} 设备${u.no_cookie_count ? ` · 无Cookie ${u.no_cookie_count}` : ''}</span>
-                                        <span class="risk-chip"><i class="fas fa-user-clock"></i>注册 ${escapeHtml(fmtTime(u.created_at))}</span>
-                                        <span class="risk-chip"><i class="fas fa-clock"></i>最近 ${escapeHtml(fmtTime(u.last_at))}</span>
-                                    </div>
+                                </div>
+                                ${banBtn ? `<div class="risk-scanner-action">${banBtn}</div>` : ''}
+                            </div>
+                            <div class="risk-scanner-stats">
+                                <div class="risk-stat-cell ${u.download_count >= 45 ? 'is-high' : ''}">
+                                    <div class="risk-stat-val">${u.download_count}</div>
+                                    <div class="risk-stat-lbl">总下载</div>
+                                </div>
+                                <div class="risk-stat-cell">
+                                    <div class="risk-stat-val">${u.unique_files}</div>
+                                    <div class="risk-stat-lbl">去重文件</div>
+                                </div>
+                                <div class="risk-stat-cell ${u.unique_dirs >= 8 ? 'is-high' : ''}">
+                                    <div class="risk-stat-val">${u.unique_dirs}</div>
+                                    <div class="risk-stat-lbl">跨目录</div>
+                                </div>
+                                <div class="risk-stat-cell ${u.ip_count >= 3 ? 'is-warn' : ''}">
+                                    <div class="risk-stat-val">${u.device_count}<span class="risk-stat-sep">/</span>${u.ip_count}</div>
+                                    <div class="risk-stat-lbl">设备 / IP</div>
                                 </div>
                             </div>
-                            <div class="risk-scanner-metrics">
-                                <div class="risk-metric-box ${u.download_count >= 45 ? 'is-high' : ''}">
-                                    <div class="risk-metric-num">${u.download_count}</div>
-                                    <div class="risk-metric-lbl">总下载</div>
+                            <div class="risk-scanner-footer">
+                                <div class="risk-scanner-tags">
+                                    ${u.ips && u.ips.length ? `<span class="risk-pill" title="${escapeHtml(u.ips.join(', '))}"><i class="fas fa-network-wired"></i>${escapeHtml(formatIps(u.ips))}</span>` : ''}
+                                    ${u.no_cookie_count ? `<span class="risk-pill is-danger"><i class="fas fa-cookie-bite"></i>无Cookie ${u.no_cookie_count}</span>` : ''}
                                 </div>
-                                <div class="risk-metric-box ${u.unique_dirs >= 8 ? 'is-high' : ''}">
-                                    <div class="risk-metric-num">${u.unique_dirs}</div>
-                                    <div class="risk-metric-lbl">跨目录</div>
+                                <div class="risk-scanner-times">
+                                    <span>注册 ${escapeHtml(fmtTime(u.created_at))}</span>
+                                    <span>·</span>
+                                    <span>最近 ${escapeHtml(fmtTime(u.last_at))}</span>
                                 </div>
-                                ${banBtn}
                             </div>
                         </div>
                     `;
