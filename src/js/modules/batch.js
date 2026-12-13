@@ -179,6 +179,38 @@ async function handleBatchDelete() {
         console.log('批量删除操作处理完毕:', error.message);
     }
 }
+async function requestBatchDownloadLinks(fileKeys, token, downloadBtn) {
+    const postOnce = async (powToken) => {
+        const body = powToken ? { keys: fileKeys, powToken } : { keys: fileKeys };
+        const response = await fetch(API_ENDPOINTS.batchDownload, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify(body),
+        });
+        const result = await response.json().catch(() => ({}));
+        return { response, result };
+    };
+    let { response, result } = await postOnce('');
+    if (!response.ok && result && result.requirePow && typeof solvePowChallenge === 'function') {
+        const textSpan = downloadBtn && downloadBtn.querySelector('.download-progress-text');
+        if (textSpan) textSpan.textContent = '安全验证中...';
+        const powRes = await solvePowChallenge(
+            () => {},
+            result.requiredBits || 16,
+            result.powAction || 'batch-download',
+            null
+        );
+        if (textSpan) textSpan.textContent = '获取链接...';
+        ({ response, result } = await postOnce(powRes && powRes.powToken ? powRes.powToken : ''));
+    }
+    if (!response.ok || !result.success) {
+        throw new Error(result.error || `HTTP error ${response.status}`);
+    }
+    return result;
+}
 async function handleBatchDownload() {
     const selectedKeys = Array.from(selectedItems);
     if (selectedKeys.length === 0) {
@@ -225,20 +257,7 @@ async function handleBatchDownload() {
         showNotification(`已跳过 ${skippedMessages.join('和')}，不支持批量下载。`, 'info');
     }
     try {
-        const response = await fetch(API_ENDPOINTS.batchDownload, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-                keys: fileKeys
-            }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.success) {
-            throw new Error(result.error || `HTTP error ${response.status}`);
-        }
+        const result = await requestBatchDownloadLinks(fileKeys, token, downloadBtn);
         const filesToDownload = result.files;
         const files = filesToDownload.map(file => ({
             key: file.key,
@@ -286,20 +305,7 @@ async function handleBatchDownloadLegacy(fileKeys, directoryKeys, linkKeys, down
     }
     showNotification(`正在为 ${fileKeys.length} 个文件生成下载链接...`, 'info');
     try {
-        const response = await fetch(API_ENDPOINTS.batchDownload, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-                keys: fileKeys
-            }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.success) {
-            throw new Error(result.error || `HTTP error ${response.status}`);
-        }
+        const result = await requestBatchDownloadLinks(fileKeys, token, downloadBtn);
         const filesToDownload = result.files;
         const totalFiles = filesToDownload.length;
         let downloadedCount = 0;

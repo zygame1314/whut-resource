@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 const MIN_BITS = 16;
 const MAX_BITS = 21;
@@ -20,38 +20,7 @@ async function computePowBind(action, body) {
 }
 
 async function verifyGatewayToken({ token, action, bind, minBits }, env) {
-  if (!token || typeof token !== 'string') {
-    return { valid: false, error: '请先完成人机验证' };
-  }
-  const url = env.POW_GATEWAY_URL || 'https://xiaoya-get-api.zygame1314.com/_verify/siteverify';
-  const secret = env.POW_GATEWAY_SECRET || '';
-  if (!secret) {
-    return { valid: false, error: '服务端人机网关未配置' };
-  }
-  try {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Gateway-Secret': secret
-      },
-      body: JSON.stringify({
-        token,
-        site: 'whut-resource',
-        action,
-        bind: bind || '',
-        minBits: minBits || 0
-      })
-    });
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok || !data || data.valid !== true) {
-      return { valid: false, error: (data && data.error) || '人机验证未通过，请重试' };
-    }
-    return { valid: true };
-  } catch (e) {
-    console.error('[auth] 调用人机验证网关失败:', e);
-    return { valid: false, error: '人机验证服务暂不可用，请稍后重试' };
-  }
+  return await verifyPowGatewayToken({ token, action, bind, minBits }, env);
 }
 const NICKNAME_MODERATION_PROMPT = `你是严格的昵称审核助手。逐条检查以下规则，命中任意一条即 REJECT。
 
@@ -602,10 +571,13 @@ export async function onRequestPost({ request, env }) {
           return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法登录。' }), { status: 403, headers: addCorsHeaders() });
         }
         const token = await signToken({ id: user.id, email: user.email, role: user.role, exp: Date.now() + 86400000 * 7 }, requireJwtSecret(env));
-        const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+        const today = getBeijingToday();
         if (user.last_download_date !== today) {
           user.quota_used = 0;
         }
+        const effectiveQuotaLimit = getEffectiveQuotaLimit(user);
+        const quotaCapped = isNewUserQuotaCapped(user);
+        const { setCookie } = await ensureDeviceCookie(request, env);
         await Promise.all([
           env.DB.prepare('DELETE FROM login_attempts WHERE identifier = ? AND attempt_type = ?').bind(ip, 'ip').run(),
           env.DB.prepare('DELETE FROM login_attempts WHERE identifier = ? AND attempt_type = ?').bind(studentId, 'email').run()
@@ -620,15 +592,17 @@ export async function onRequestPost({ request, env }) {
             nickname: user.nickname,
             role: user.role,
             school_id: user.school_id,
-            quota_limit: user.quota_limit,
+            quota_limit: effectiveQuotaLimit,
+            base_quota_limit: user.quota_limit,
+            quota_capped: quotaCapped,
             quota_used: user.quota_used,
-            quota_remaining: user.quota_limit - user.quota_used
+            quota_remaining: Math.max(0, effectiveQuotaLimit - user.quota_used)
           }
         };
         if (isNewSsoUser) {
           responseData.initialPassword = rawDefaultPassword;
         }
-        return new Response(JSON.stringify(responseData), { status: 200, headers: addCorsHeaders() });
+        return new Response(JSON.stringify(responseData), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
       } catch (e) {
         return new Response(JSON.stringify({ success: false, error: 'SSO 登录集成维护中: ' + e.message }), { status: 500, headers: addCorsHeaders() });
       }
@@ -724,12 +698,30 @@ export async function onRequestPost({ request, env }) {
         return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法登录。' }), { status: 403, headers: addCorsHeaders() });
       }
       const token = await signToken({ id: user.id, email: user.email, role: user.role, exp: Date.now() + 86400000 * 7 }, requireJwtSecret(env));
-      const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+      const today = getBeijingToday();
       if (user.last_download_date !== today) {
         user.quota_used = 0;
       }
-      const quota_remaining = user.quota_limit - user.quota_used;
-      return new Response(JSON.stringify({ success: true, token, user: { id: user.id, email: user.email, nickname: user.nickname, role: user.role, quota_limit: user.quota_limit, quota_used: user.quota_used, quota_remaining } }), { status: 200, headers: addCorsHeaders() });
+      const effectiveQuotaLimit = getEffectiveQuotaLimit(user);
+      const quotaCapped = isNewUserQuotaCapped(user);
+      const quota_remaining = Math.max(0, effectiveQuotaLimit - user.quota_used);
+      const { setCookie } = await ensureDeviceCookie(request, env);
+      return new Response(JSON.stringify({
+        success: true,
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          nickname: user.nickname,
+          role: user.role,
+          school_id: user.school_id,
+          quota_limit: effectiveQuotaLimit,
+          base_quota_limit: user.quota_limit,
+          quota_capped: quotaCapped,
+          quota_used: user.quota_used,
+          quota_remaining
+        }
+      }), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
     }
     return new Response(JSON.stringify({ success: false, error: '无效操作' }), { status: 400, headers: addCorsHeaders() });
   } catch (e) {
@@ -748,16 +740,21 @@ export async function onRequestGet({ request, env }) {
     return new Response(JSON.stringify({ success: false, error: '令牌无效' }), { status: 401, headers: addCorsHeaders() });
   }
   const [user, maintenanceRow] = await Promise.all([
-    env.DB.prepare('SELECT id, email, nickname, role, quota_limit, quota_used, last_download_date, is_banned FROM users WHERE id = ?').bind(payload.id).first(),
+    env.DB.prepare('SELECT id, email, nickname, role, school_id, created_at, quota_limit, quota_used, last_download_date, is_banned FROM users WHERE id = ?').bind(payload.id).first(),
     env.DB.prepare('SELECT maintenance_mode, maintenance_msg FROM system_stats WHERE id = 1').first().catch(() => null)
   ]);
   if (user) {
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+    const today = getBeijingToday();
     if (user.last_download_date !== today) {
       user.quota_used = 0;
     }
-    user.quota_remaining = user.quota_limit - user.quota_used;
+    const effectiveLimit = getEffectiveQuotaLimit(user);
+    user.base_quota_limit = user.quota_limit;
+    user.quota_limit = effectiveLimit;
+    user.quota_capped = isNewUserQuotaCapped(user);
+    user.quota_remaining = Math.max(0, effectiveLimit - user.quota_used);
   }
+  const { setCookie } = await ensureDeviceCookie(request, env);
   const realMaintenance = maintenanceRow?.maintenance_mode === 1 || maintenanceRow?.maintenance_mode === true;
   const maintenance = realMaintenance && !(user && isAdmin(user));
   const maintenanceMessage = maintenanceRow?.maintenance_msg || '系统正在进行升级维护，请稍候访问...';
@@ -767,7 +764,7 @@ export async function onRequestGet({ request, env }) {
     maintenance,
     real_maintenance: realMaintenance,
     maintenance_message: maintenanceMessage
-  }), { status: 200, headers: addCorsHeaders() });
+  }), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
 }
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: addCorsHeaders() });

@@ -1,4 +1,4 @@
-import { signToken, verifyToken, requireJwtSecret, addCorsHeaders } from '../utils.js';
+import { signToken, verifyToken, requireJwtSecret, addCorsHeaders, ensureDeviceCookie, withDeviceCookieHeader, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday } from '../utils.js';
 function bufferToBase64url(buffer) {
     const bytes = new Uint8Array(buffer);
     let binary = '';
@@ -201,7 +201,7 @@ export async function onRequestPost({ request, env }) {
                 return new Response(JSON.stringify({ success: false, error: '来源不匹配' }), { status: 400, headers: addCorsHeaders() });
             }
             const passkey = await env.DB.prepare(
-                'SELECT p.*, u.id as uid, u.email, u.nickname, u.role, u.school_id, u.quota_limit, u.quota_used, u.last_download_date, u.is_banned FROM user_passkeys p JOIN users u ON p.user_id = u.id WHERE p.credential_id = ?'
+                'SELECT p.*, u.id as uid, u.email, u.nickname, u.role, u.school_id, u.created_at, u.quota_limit, u.quota_used, u.last_download_date, u.is_banned FROM user_passkeys p JOIN users u ON p.user_id = u.id WHERE p.credential_id = ?'
             ).bind(credential.id).first();
             if (!passkey) return new Response(JSON.stringify({ success: false, error: '未找到该通行密钥' }), { status: 404, headers: addCorsHeaders() });
             if (passkey.is_banned) {
@@ -231,12 +231,15 @@ export async function onRequestPost({ request, env }) {
             await env.DB.prepare('UPDATE user_passkeys SET sign_count = MAX(sign_count, ?), last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?')
                 .bind(authData.signCount, credential.id).run();
             const authToken = await signToken({ id: passkey.uid, email: passkey.email, role: passkey.role, exp: Date.now() + 86400000 * 7 }, secret);
-            const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+            const today = getBeijingToday();
             const quota_used = passkey.last_download_date !== today ? 0 : passkey.quota_used;
+            const effectiveQuotaLimit = getEffectiveQuotaLimit(passkey);
+            const quotaCapped = isNewUserQuotaCapped(passkey);
+            const { setCookie } = await ensureDeviceCookie(request, env);
             return new Response(JSON.stringify({
                 success: true, token: authToken,
-                user: { email: passkey.email, nickname: passkey.nickname, role: passkey.role, school_id: passkey.school_id, quota_limit: passkey.quota_limit, quota_used, quota_remaining: passkey.quota_limit - quota_used }
-            }), { status: 200, headers: addCorsHeaders() });
+                user: { id: passkey.uid, email: passkey.email, nickname: passkey.nickname, role: passkey.role, school_id: passkey.school_id, quota_limit: effectiveQuotaLimit, base_quota_limit: passkey.quota_limit, quota_capped: quotaCapped, quota_used, quota_remaining: Math.max(0, effectiveQuotaLimit - quota_used) }
+            }), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
         }
         if (action === 'list') {
             const passkeys = await env.DB.prepare('SELECT id, device_name, sign_count, created_at, last_used_at FROM user_passkeys WHERE user_id = ? ORDER BY created_at DESC').bind(userId).all();

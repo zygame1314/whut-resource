@@ -29,6 +29,7 @@ const API_ENDPOINTS = {
     reindex: `${API_BASE}/api/reindex`,
     pathRecommend: `${API_BASE}/api/path-recommend`,
     adminManagement: `${API_BASE}/api/admin-management`,
+    adminRisk: `${API_BASE}/api/admin-risk`,
     downloadLog: `${API_BASE.replace(/^http/, 'ws')}/api/ws`,
     maintenance: `${API_BASE}/api/maintenance`,
     urlSafety: `${API_BASE}/api/url-safety`,

@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature, readDeviceId, ensureDeviceCookie, withDeviceCookieHeader, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, verifyPowGatewayToken, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -8,11 +8,15 @@ const addCorsHeaders = (headers = {}) => {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 };
-const MAX_KEYS = 100;
+const MAX_KEYS = 50;
 const MAX_BODY_BYTES = 65536;
-async function generateToken(key, secret, userId, expiration = 86400) {
+const BATCH_URL_TTL_SECONDS = 1800;
+const NO_COOKIE_POW_THRESHOLD = 5;
+const BATCH_POW_ACTION = 'batch-download';
+const BATCH_POW_MIN_BITS = 16;
+async function generateToken(key, secret, userId, deviceId = '', expiration = BATCH_URL_TTL_SECONDS) {
   const expires = Date.now() + expiration * 1000;
-  const tokenPayload = `${key}:${expires}:${userId}`;
+  const tokenPayload = deviceId ? `${key}:${expires}:${userId}:${deviceId}` : `${key}:${expires}:${userId}`;
   const token = await computeDownloadSignature(secret, tokenPayload);
   return { token, expires };
 }
@@ -116,6 +120,76 @@ export async function onRequestPost({ request, env }) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
+    const existingDeviceId = await readDeviceId(request, env);
+    let activeDeviceId = existingDeviceId;
+    let setCookieHeader = null;
+    if (!isAdmin(user)) {
+      const today = getBeijingToday();
+      const usedToday = user.last_download_date === today ? Number(user.quota_used || 0) : 0;
+      const effectiveLimit = getEffectiveQuotaLimit(user);
+      const remainingQuota = Math.max(0, effectiveLimit - usedToday);
+      if (remainingQuota <= 0) {
+        return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), {
+          status: 403,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+      if (validKeys.length > remainingQuota) {
+        return new Response(JSON.stringify({
+          success: false,
+          error: `本次选择了 ${validKeys.length} 个文件，但你今日仅剩余 ${remainingQuota} 次下载配额，请减少选择数量。`
+        }), {
+          status: 403,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+      if (existingDeviceId) {
+        const crossCheck = await checkDeviceCrossAccountLimit(env, existingDeviceId, user.id, validKeys.length);
+        if (crossCheck.blocked) {
+          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), {
+            status: 429,
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+          });
+        }
+      } else if (validKeys.length > NO_COOKIE_POW_THRESHOLD && env.POW_GATEWAY_SECRET) {
+        const powToken = typeof payload.powToken === 'string' ? payload.powToken : '';
+        if (!powToken) {
+          return new Response(JSON.stringify({
+            success: false,
+            requirePow: true,
+            powAction: BATCH_POW_ACTION,
+            requiredBits: BATCH_POW_MIN_BITS,
+            error: '当前会话需完成人机验证后再批量下载'
+          }), {
+            status: 403,
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+          });
+        }
+        const powResult = await verifyPowGatewayToken({
+          token: powToken,
+          action: BATCH_POW_ACTION,
+          bind: '',
+          minBits: BATCH_POW_MIN_BITS
+        }, env);
+        if (!powResult.valid) {
+          return new Response(JSON.stringify({
+            success: false,
+            requirePow: true,
+            powAction: BATCH_POW_ACTION,
+            requiredBits: BATCH_POW_MIN_BITS,
+            error: powResult.error || '人机验证未通过，请重试'
+          }), {
+            status: 403,
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+          });
+        }
+      }
+    }
+    if (!activeDeviceId) {
+      const issued = await ensureDeviceCookie(request, env);
+      activeDeviceId = issued.deviceId;
+      setCookieHeader = issued.setCookie;
+    }
     const secret = getSignedUrlSecret(env);
     if (!secret) {
       return new Response(JSON.stringify({ success: false, error: '服务端未配置下载签名密钥。' }), {
@@ -125,8 +199,9 @@ export async function onRequestPost({ request, env }) {
     }
     const signedUrls = [];
     for (const fileKey of validKeys) {
-      const { token, expires } = await generateToken(fileKey, secret, user.id);
-      const urlPath = `/api/download/${encodeURIComponent(fileKey)}?token=${token}&expires=${expires}&user=${user.id}`;
+      const { token, expires } = await generateToken(fileKey, secret, user.id, activeDeviceId || '');
+      const didParam = activeDeviceId ? `&did=${encodeURIComponent(activeDeviceId)}` : '';
+      const urlPath = `/api/download/${encodeURIComponent(fileKey)}?token=${token}&expires=${expires}&user=${user.id}${didParam}`;
       signedUrls.push({
         key: fileKey,
         filename: fileKey.split('/').pop(),
@@ -140,7 +215,7 @@ export async function onRequestPost({ request, env }) {
       });
     }
     return new Response(JSON.stringify({ success: true, files: signedUrls, missing: missing.length ? missing : undefined }), {
-      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      headers: withDeviceCookieHeader(addCorsHeaders({ 'Content-Type': 'application/json' }), setCookieHeader),
     });
   } catch (error) {
     console.error('生成签名URL时出错:', error);

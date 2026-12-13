@@ -39,6 +39,7 @@ function updateAuthUI() {
                     <button id="sync-btn" class="dropdown-item"><i class="fas fa-sync"></i> 同步R2文件</button>
                     <button id="vector-sync-btn" class="dropdown-item"><i class="fas fa-brain"></i> 同步向量索引</button>
                     <button id="admin-logs-btn" class="dropdown-item"><i class="fas fa-history"></i> 操作日志</button>
+                    <button id="admin-risk-btn" class="dropdown-item"><i class="fas fa-shield-alt"></i> 风控审计</button>
                     <button id="oauth-clients-btn" class="dropdown-item"><i class="fas fa-key"></i> SSO客户端</button>
                     <div class="dropdown-divider"></div>
                 `;
@@ -46,6 +47,7 @@ function updateAuthUI() {
                 dropdownItems += `
                     <div class="dropdown-section-label">管理工具</div>
                     <button id="admin-logs-btn" class="dropdown-item"><i class="fas fa-history"></i> 操作日志</button>
+                    <button id="admin-risk-btn" class="dropdown-item"><i class="fas fa-shield-alt"></i> 风控审计</button>
                     <button id="my-requests-btn" class="dropdown-item">
                         <i class="fas fa-tasks"></i> 我的审批请求
                         <span id="my-requests-badge" class="badge u-hidden">0</span>
@@ -114,6 +116,8 @@ function updateAuthUI() {
                 if (isAdmin(currentUser)) {
                     const adminLogsBtn = document.getElementById('admin-logs-btn');
                     if (adminLogsBtn) adminLogsBtn.addEventListener('click', showAdminLogsModal);
+                    const adminRiskBtn = document.getElementById('admin-risk-btn');
+                    if (adminRiskBtn) adminRiskBtn.addEventListener('click', showAdminRiskModal);
                     const myRequestsBtn = document.getElementById('my-requests-btn');
                     if (myRequestsBtn) {
                         myRequestsBtn.addEventListener('click', () => showAdminRequestsModal('mine'));
@@ -235,6 +239,9 @@ function initQuotaPopup() {
             const limit = currentUser.quota_limit || 0;
             const pct = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
             const barColor = pct >= 90 ? '#e74c3c' : pct >= 70 ? '#f39c12' : '#007bff';
+            const cappedRule = currentUser.quota_capped
+                ? '<li style="color:#e67e22;">新注册账号前 48 小时限 15 次/日，使用 SSO 登录可立即解锁 50 次/日</li>'
+                : '';
             popup.innerHTML = `
                 <div class="quota-popup-title">今日下载配额</div>
                 <div class="quota-popup-detail">已用 <strong>${used}</strong> / <strong>${limit}</strong> 次</div>
@@ -243,6 +250,7 @@ function initQuotaPopup() {
                     <li>每次下载或预览扣除 1 次</li>
                     <li>30 秒内重复操作不扣次数</li>
                     <li>每日北京时间 00:00 自动重置</li>
+                    ${cappedRule}
                 </ul>
                 <div class="quota-popup-setting">
                     <span class="quota-popup-setting-label">下载通知</span>

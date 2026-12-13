@@ -3,6 +3,7 @@ import * as openidConfigMod from './functions/.well-known/openid-configuration.j
 import { onRequest as apiMiddleware } from './functions/api/_middleware.js';
 import * as adminLogsMod from './functions/api/admin-logs.js';
 import * as adminManagementMod from './functions/api/admin-management.js';
+import * as adminRiskMod from './functions/api/admin-risk.js';
 import * as aiSearchMod from './functions/api/ai-search.js';
 import * as announcementsMod from './functions/api/announcements.js';
 import * as authMod from './functions/api/auth.js';
@@ -37,6 +38,7 @@ const WELL_KNOWN_ROUTES = {
 const API_ROUTES = {
   '/api/admin-logs': adminLogsMod,
   '/api/admin-management': adminManagementMod,
+  '/api/admin-risk': adminRiskMod,
   '/api/ai-search': aiSearchMod,
   '/api/announcements': announcementsMod,
   '/api/auth': authMod,

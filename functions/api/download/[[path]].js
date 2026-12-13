@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, insertDownloadRecord } from '../../utils.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
@@ -62,8 +62,11 @@ export async function onRequest(context) {
     }
     expires = expiresNum;
     const userId = url.searchParams.get('user');
+    const signedDid = url.searchParams.get('did') || '';
     let tokenPayload;
-    if (userId) {
+    if (userId && signedDid) {
+      tokenPayload = `${key}:${expires}:${userId}:${signedDid}`;
+    } else if (userId) {
       tokenPayload = `${key}:${expires}:${userId}`;
     } else {
       tokenPayload = `${key}:${expires}`;
@@ -76,14 +79,19 @@ export async function onRequest(context) {
       return new Response(JSON.stringify({ success: false, error: '链接已过期。' }), { status: 410, headers: addCorsHeaders() });
     }
     if (userId) {
-      const user = await env.DB.prepare('SELECT id, role, is_banned, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userId).first();
+      const cookieDid = await readDeviceId(request, env);
+      if (signedDid && cookieDid && signedDid !== cookieDid) {
+        return new Response(JSON.stringify({ success: false, error: '下载链接与当前设备不匹配，请重新获取。' }), { status: 403, headers: addCorsHeaders() });
+      }
+      const effectiveDeviceId = cookieDid || signedDid || 'no_cookie';
+      const user = await env.DB.prepare('SELECT id, role, is_banned, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userId).first();
       if (!user) {
         return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders() });
       }
       if (user.is_banned) {
         return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
       }
-      const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+      const today = getBeijingToday();
       const recentDuplicate = await env.DB.prepare(
         `SELECT id FROM downloads
            WHERE user_id = ? AND file_key = ?
@@ -91,12 +99,17 @@ export async function onRequest(context) {
       ).bind(user.id, key).first();
       const shouldCountThisDownload = !recentDuplicate;
       if (shouldCountThisDownload && user.role !== 'admin' && user.role !== 'super_admin') {
+        const crossCheck = await checkDeviceCrossAccountLimit(env, effectiveDeviceId, user.id, 1);
+        if (crossCheck.blocked) {
+          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders() });
+        }
+        const effectiveLimit = getEffectiveQuotaLimit(user);
         let quotaUpdated = false;
         if (user.last_download_date !== today) {
           await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
           quotaUpdated = true;
         } else {
-          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < quota_limit').bind(user.id).run();
+          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
           if (result.success && result.meta.changes > 0) {
             quotaUpdated = true;
           }
@@ -113,9 +126,13 @@ export async function onRequest(context) {
             await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
           }
           const ip = getClientIp(request, env, 'unknown');
-          await env.DB.prepare('INSERT INTO downloads (user_id, file_key, ip_address, size) VALUES (?, ?, ?, ?)')
-            .bind(user.id, key, ip, fileSize)
-            .run();
+          await insertDownloadRecord(env, {
+            userId: user.id,
+            fileKey: key,
+            ip,
+            size: fileSize,
+            deviceId: effectiveDeviceId
+          });
           try {
             if (env.DOWNLOAD_LOGGER) {
               const id = env.DOWNLOAD_LOGGER.idFromName("global");
@@ -154,14 +171,15 @@ export async function onRequest(context) {
     if (!userPayload) {
       return new Response(JSON.stringify({ success: false, error: '未授权：令牌无效。' }), { status: 401, headers: addCorsHeaders() });
     }
-    const user = await env.DB.prepare('SELECT id, role, is_banned, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userPayload.id).first();
+    const user = await env.DB.prepare('SELECT id, role, is_banned, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userPayload.id).first();
     if (!user) {
       return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders() });
     }
     if (user.is_banned) {
       return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
     }
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+    const today = getBeijingToday();
+    const effectiveDeviceId = (await readDeviceId(request, env)) || 'no_cookie';
     if (Array.isArray(path)) {
       key = decodeURIComponent(path.join('/'));
     } else {
@@ -175,12 +193,17 @@ export async function onRequest(context) {
       return new Response(JSON.stringify({ success: false, error: '索引中未找到文件。' }), { status: 404, headers: addCorsHeaders() });
     }
     if (user.role !== 'admin' && user.role !== 'super_admin') {
+      const crossCheck = await checkDeviceCrossAccountLimit(env, effectiveDeviceId, user.id, 1);
+      if (crossCheck.blocked) {
+        return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders() });
+      }
+      const effectiveLimit = getEffectiveQuotaLimit(user);
       let quotaUpdated = false;
       if (user.last_download_date !== today) {
         await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
         quotaUpdated = true;
       } else {
-        const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < quota_limit').bind(user.id).run();
+        const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
         if (result.success && result.meta.changes > 0) {
           quotaUpdated = true;
         }
@@ -193,9 +216,13 @@ export async function onRequest(context) {
       try {
         await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
         const ip = getClientIp(request, env, 'unknown');
-        await env.DB.prepare('INSERT INTO downloads (user_id, file_key, ip_address, size) VALUES (?, ?, ?, ?)')
-          .bind(user.id, key, ip, fileInfo.size)
-          .run();
+        await insertDownloadRecord(env, {
+          userId: user.id,
+          fileKey: key,
+          ip,
+          size: fileInfo.size,
+          deviceId: effectiveDeviceId
+        });
         try {
           if (env.DOWNLOAD_LOGGER) {
             const id = env.DOWNLOAD_LOGGER.idFromName("global");

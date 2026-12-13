@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDeviceCrossAccountLimit, insertDownloadRecord, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -80,7 +80,8 @@ export async function onRequest(context) {
           headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });
       }
-      const userInfo = await env.DB.prepare('SELECT id, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(user.id).first();
+      const deviceId = (await readDeviceId(request, env)) || 'no_cookie';
+      const userInfo = await env.DB.prepare('SELECT id, role, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(user.id).first();
       if (!userInfo) {
         return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
       }
@@ -90,14 +91,19 @@ export async function onRequest(context) {
              AND downloaded_at > DATETIME('now', '-30 seconds')`
       ).bind(user.id, key).first();
       const shouldCountThisDownload = !recentDuplicate;
+      const effectiveLimit = getEffectiveQuotaLimit(userInfo);
       let quotaUpdated = false;
-      if (shouldCountThisDownload) {
-        const today = new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+      if (shouldCountThisDownload && !isAdmin(userInfo)) {
+        const crossCheck = await checkDeviceCrossAccountLimit(env, deviceId, user.id, 1);
+        if (crossCheck.blocked) {
+          return new Response(JSON.stringify({ success: false, error: crossCheck.error }), { status: 429, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+        }
+        const today = getBeijingToday();
         if (userInfo.last_download_date !== today) {
           await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
           quotaUpdated = true;
         } else {
-          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < quota_limit').bind(user.id).run();
+          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
           if (result.success && result.meta.changes > 0) {
             quotaUpdated = true;
           }
@@ -112,9 +118,13 @@ export async function onRequest(context) {
             await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
           }
           const ip = getClientIp(request, env, 'unknown');
-          await env.DB.prepare('INSERT INTO downloads (user_id, file_key, ip_address, size) VALUES (?, ?, ?, ?)')
-            .bind(user.id, key, ip, object.size)
-            .run();
+          await insertDownloadRecord(env, {
+            userId: user.id,
+            fileKey: key,
+            ip,
+            size: object.size,
+            deviceId
+          });
           try {
             if (env.DOWNLOAD_LOGGER) {
               const id = env.DOWNLOAD_LOGGER.idFromName("global");
@@ -138,13 +148,14 @@ export async function onRequest(context) {
         }
       })());
       const textContent = await object.text();
-      const updatedQuota = shouldCountThisDownload ? await env.DB.prepare('SELECT quota_used, quota_limit FROM users WHERE id = ?').bind(user.id).first() : null;
+      const updatedQuota = shouldCountThisDownload && !isAdmin(userInfo) ? await env.DB.prepare('SELECT quota_used FROM users WHERE id = ?').bind(user.id).first() : null;
+      const finalQuotaUsed = updatedQuota ? updatedQuota.quota_used : userInfo.quota_used;
       return new Response(JSON.stringify({
         success: true,
         content: textContent,
         quota_deducted: shouldCountThisDownload && quotaUpdated,
-        quota_used: updatedQuota ? updatedQuota.quota_used : userInfo.quota_used,
-        quota_remaining: updatedQuota ? updatedQuota.quota_limit - updatedQuota.quota_used : userInfo.quota_limit - userInfo.quota_used
+        quota_used: finalQuotaUsed,
+        quota_remaining: Math.max(0, effectiveLimit - finalQuotaUsed)
       }), {
         status: 200,
         headers: addCorsHeaders({
@@ -161,7 +172,8 @@ export async function onRequest(context) {
     }
     const expiresIn = clampSignedUrlTtl(url.searchParams.get('expiresIn'), 300);
     const expires = Date.now() + expiresIn * 1000;
-    const tokenPayload = `${key}:${expires}:${user.id}`;
+    const deviceId = !isOfficePreview ? (await readDeviceId(request, env)) : null;
+    const tokenPayload = deviceId ? `${key}:${expires}:${user.id}:${deviceId}` : `${key}:${expires}:${user.id}`;
     const signature = await computeDownloadSignature(secret, tokenPayload);
     const customDomain = env.CDN_DOMAIN;
     const baseUrl = customDomain ? `https://${customDomain}` : new URL(request.url).origin;
@@ -169,7 +181,8 @@ export async function onRequest(context) {
     if (isOfficePreview) {
       previewUrl = `${baseUrl}/api/download/o/${signature}/${expires}/${user.id}/${encodeURIComponent(key)}`;
     } else {
-      previewUrl = `${baseUrl}/api/download/${encodeURIComponent(key)}?token=${signature}&expires=${expires}&user=${user.id}`;
+      const didParam = deviceId ? `&did=${encodeURIComponent(deviceId)}` : '';
+      previewUrl = `${baseUrl}/api/download/${encodeURIComponent(key)}?token=${signature}&expires=${expires}&user=${user.id}${didParam}`;
       if (isInline) {
         previewUrl += '&inline=true';
       }

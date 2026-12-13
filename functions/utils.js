@@ -2465,3 +2465,237 @@ export async function notifyFolderUpdates(env, newFiles) {
     console.error('文件夹订阅通知失败:', e?.message || e);
   }
 }
+
+export const DEVICE_COOKIE_NAME = 'whut_did';
+export const DEVICE_COOKIE_MAX_AGE = 180 * 24 * 3600;
+export const DEVICE_CROSS_ACCOUNT_MIN_USERS = 2;
+export const DEVICE_CROSS_ACCOUNT_LIMIT_24H = 60;
+export const NEW_USER_WINDOW_HOURS = 48;
+export const NEW_USER_UNVERIFIED_QUOTA_CAP = 15;
+
+export function getBeijingToday() {
+  return new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
+}
+
+export function extractParentPath(key) {
+  if (!key || typeof key !== 'string') return '';
+  const idx = key.lastIndexOf('/');
+  return idx >= 0 ? key.slice(0, idx + 1) : '';
+}
+
+export function isNewUserQuotaCapped(user) {
+  if (!user || isAdmin(user)) return false;
+  if (user.school_id && String(user.school_id).trim().length > 0) return false;
+  const created = parseUtcTimestamp(user.created_at);
+  if (!created) return false;
+  const ageMs = Date.now() - created.getTime();
+  return ageMs >= 0 && ageMs < NEW_USER_WINDOW_HOURS * 3600 * 1000;
+}
+
+export function getEffectiveQuotaLimit(user) {
+  const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : 50;
+  if (!user || isAdmin(user)) return base;
+  if (isNewUserQuotaCapped(user)) {
+    return Math.min(base, NEW_USER_UNVERIFIED_QUOTA_CAP);
+  }
+  return base;
+}
+
+function getDeviceSecret(env) {
+  return requireJwtSecret(env);
+}
+
+async function signDeviceId(deviceId, secret) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`did:${deviceId}`)
+  );
+  return Array.from(new Uint8Array(sig).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function parseCookies(cookieHeader) {
+  const result = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return result;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    const val = part.slice(eq + 1).trim();
+    if (name) result[name] = val;
+  }
+  return result;
+}
+
+export async function readDeviceId(request, env) {
+  try {
+    const cookies = parseCookies(request?.headers?.get('Cookie'));
+    const raw = cookies[DEVICE_COOKIE_NAME];
+    if (!raw || typeof raw !== 'string') return null;
+    const dot = raw.indexOf('.');
+    if (dot <= 0) return null;
+    const id = raw.slice(0, dot);
+    const sig = raw.slice(dot + 1);
+    if (!/^[a-f0-9]{16,32}$/i.test(id) || !/^[a-f0-9]{24}$/i.test(sig)) return null;
+    const expected = await signDeviceId(id, getDeviceSecret(env));
+    if (!timingSafeEqualString(sig, expected)) return null;
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureDeviceCookie(request, env) {
+  const existing = await readDeviceId(request, env);
+  if (existing) {
+    return { deviceId: existing, setCookie: null, isNew: false };
+  }
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const deviceId = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const sig = await signDeviceId(deviceId, getDeviceSecret(env));
+  let isHttps = true;
+  try {
+    isHttps = new URL(request.url).protocol === 'https:';
+  } catch {
+    isHttps = true;
+  }
+  const secureFlag = isHttps ? '; Secure' : '';
+  const setCookie = `${DEVICE_COOKIE_NAME}=${deviceId}.${sig}; Path=/; Max-Age=${DEVICE_COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax${secureFlag}`;
+  return { deviceId, setCookie, isNew: true };
+}
+
+export function withDeviceCookieHeader(headers, setCookie) {
+  if (!setCookie) return headers;
+  if (headers instanceof Headers) {
+    headers.append('Set-Cookie', setCookie);
+    return headers;
+  }
+  return { ...headers, 'Set-Cookie': setCookie };
+}
+
+let _warnedMissingRiskColumns = false;
+function isMissingRiskColumnError(err) {
+  const msg = String(err?.message || err || '');
+  return /no such column:\s*(device_id|parent_path)/i.test(msg);
+}
+
+export async function checkDeviceCrossAccountLimit(env, deviceId, currentUserId, requestedCount = 1) {
+  if (!env?.DB || !deviceId || deviceId === 'no_cookie') {
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
+  }
+  try {
+    const row = await env.DB.prepare(
+      `SELECT
+          COUNT(DISTINCT user_id) AS acct_cnt,
+          COUNT(*) AS dl_cnt,
+          SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS self_cnt
+       FROM downloads
+       WHERE device_id = ?
+         AND downloaded_at >= datetime('now', '-24 hours')`
+    ).bind(currentUserId, deviceId).first();
+    const acctCnt = Number(row?.acct_cnt || 0);
+    const dlCnt = Number(row?.dl_cnt || 0);
+    const selfCnt = Number(row?.self_cnt || 0);
+    const effectiveAccounts = selfCnt > 0 ? acctCnt : acctCnt + 1;
+    if (effectiveAccounts < DEVICE_CROSS_ACCOUNT_MIN_USERS) {
+      return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
+    }
+    const remaining = Math.max(0, DEVICE_CROSS_ACCOUNT_LIMIT_24H - dlCnt);
+    if (dlCnt >= DEVICE_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining: 0,
+        error: '检测到本设备 24 小时内切换多账号高频下载，已暂停继续下载（明日自动恢复，如有误判请联系管理员）。'
+      };
+    }
+    if (requestedCount > 1 && dlCnt + requestedCount > DEVICE_CROSS_ACCOUNT_LIMIT_24H) {
+      return {
+        blocked: true,
+        accountCount: effectiveAccounts,
+        downloadCount: dlCnt,
+        remaining,
+        error: `检测到本设备 24 小时内切换多账号下载，本设备今日剩余可用 ${remaining} 次（当前选择了 ${requestedCount} 个文件），请减少选择数量或明日再试。`
+      };
+    }
+    return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining };
+  } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      if (!_warnedMissingRiskColumns) {
+        _warnedMissingRiskColumns = true;
+        console.warn('[anti-relay] downloads 表尚未迁移 device_id/parent_path 字段，跳过跨号检查');
+      }
+      return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
+    }
+    console.error('[anti-relay] 跨号检查出错，降级放行:', e?.message || e);
+    return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
+  }
+}
+
+export async function insertDownloadRecord(env, { userId, fileKey, ip, size, deviceId }) {
+  if (!env?.DB) return;
+  const parentPath = extractParentPath(fileKey);
+  const safeDeviceId = deviceId || 'no_cookie';
+  try {
+    await env.DB.prepare(
+      'INSERT INTO downloads (user_id, file_key, ip_address, size, device_id, parent_path) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(userId, fileKey, ip || 'unknown', size || 0, safeDeviceId, parentPath).run();
+  } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      if (!_warnedMissingRiskColumns) {
+        _warnedMissingRiskColumns = true;
+        console.warn('[anti-relay] downloads 表尚未迁移 device_id/parent_path 字段，回退旧写入');
+      }
+      await env.DB.prepare(
+        'INSERT INTO downloads (user_id, file_key, ip_address, size) VALUES (?, ?, ?, ?)'
+      ).bind(userId, fileKey, ip || 'unknown', size || 0).run();
+      return;
+    }
+    throw e;
+  }
+}
+
+export async function verifyPowGatewayToken({ token, action, bind = '', minBits = 0 }, env) {
+  if (!token || typeof token !== 'string') {
+    return { valid: false, error: '请先完成人机验证' };
+  }
+  const url = env.POW_GATEWAY_URL || 'https://xiaoya-get-api.zygame1314.com/_verify/siteverify';
+  const secret = env.POW_GATEWAY_SECRET || '';
+  if (!secret) {
+    return { valid: false, error: '服务端人机网关未配置' };
+  }
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Gateway-Secret': secret
+      },
+      body: JSON.stringify({
+        token,
+        site: 'whut-resource',
+        action,
+        bind: bind || '',
+        minBits: minBits || 0
+      })
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.valid !== true) {
+      return { valid: false, error: (data && data.error) || '人机验证未通过，请重试' };
+    }
+    return { valid: true };
+  } catch (e) {
+    console.error('[pow] 调用人机验证网关失败:', e);
+    return { valid: false, error: '人机验证服务暂不可用，请稍后重试' };
+  }
+}
