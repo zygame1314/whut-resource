@@ -1,5 +1,7 @@
 import { getUserFromRequest, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction } from '../utils.js';
 
+const VALID_TABS = new Set(['devices', 'relays', 'scanners']);
+
 function isMissingRiskColumnError(err) {
   const msg = String(err?.message || err || '');
   return /no such column:\s*(device_id|parent_path)/i.test(msg);
@@ -10,8 +12,48 @@ function parseWindowParam(raw) {
   return { key: '24h', modifier: '-24 hours', label: '近 24 小时' };
 }
 
-async function queryMultiAccountDevices(DB, modifier) {
-  const { results: deviceRows } = await DB.prepare(
+function parseTabParam(raw) {
+  return VALID_TABS.has(raw) ? raw : 'devices';
+}
+
+function parseLimitParam(raw, defaultLimit, maxLimit) {
+  const n = parseInt(raw, 10);
+  if (!Number.isFinite(n) || n <= 0) return defaultLimit;
+  return Math.min(n, maxLimit);
+}
+
+function parseTwoPartCursor(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const sep = raw.indexOf('|');
+  if (sep <= 0) return null;
+  const num = parseInt(raw.slice(0, sep), 10);
+  const key = raw.slice(sep + 1);
+  if (!Number.isFinite(num) || !key) return null;
+  return { num, key };
+}
+
+function parseThreePartCursor(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const parts = raw.split('|');
+  if (parts.length !== 3) return null;
+  const a = parseInt(parts[0], 10);
+  const b = parseInt(parts[1], 10);
+  const c = parseInt(parts[2], 10);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c)) return null;
+  return { a, b, c };
+}
+
+async function queryMultiAccountDevices(DB, modifier, { limit = 10, cursor = null } = {}) {
+  const cur = parseTwoPartCursor(cursor);
+  const havingParts = ['COUNT(DISTINCT d.user_id) >= 2', 'COUNT(*) >= 20'];
+  const binds = [modifier];
+  if (cur) {
+    havingParts.push('(COUNT(*) < ? OR (COUNT(*) = ? AND d.device_id > ?))');
+    binds.push(cur.num, cur.num, cur.key);
+  }
+  binds.push(limit + 1);
+
+  const { results: rawRows } = await DB.prepare(
     `SELECT
         d.device_id,
         COUNT(DISTINCT d.user_id) AS account_count,
@@ -29,13 +71,17 @@ async function queryMultiAccountDevices(DB, modifier) {
        AND +d.device_id != 'no_cookie'
        AND u.role = 'user'
      GROUP BY +d.device_id
-     HAVING COUNT(DISTINCT d.user_id) >= 2 AND COUNT(*) >= 20
-     ORDER BY download_count DESC
-     LIMIT 30`
-  ).bind(modifier).all();
+     HAVING ${havingParts.join(' AND ')}
+     ORDER BY download_count DESC, d.device_id ASC
+     LIMIT ?`
+  ).bind(...binds).all();
 
-  const devices = deviceRows || [];
-  if (devices.length === 0) return [];
+  const rows = rawRows || [];
+  const hasMore = rows.length > limit;
+  const devices = hasMore ? rows.slice(0, limit) : rows;
+  if (devices.length === 0) {
+    return { items: [], hasMore: false, nextCursor: null };
+  }
 
   const deviceIds = devices.map(d => d.device_id);
   const ph = deviceIds.map(() => '?').join(',');
@@ -59,7 +105,7 @@ async function queryMultiAccountDevices(DB, modifier) {
        AND d.device_id IN (${ph})
        AND u.role = 'user'
      GROUP BY d.device_id, u.id
-     ORDER BY download_count DESC`
+     ORDER BY download_count DESC, u.id ASC`
   ).bind(modifier, ...deviceIds).all();
 
   const membersByDevice = new Map();
@@ -80,7 +126,7 @@ async function queryMultiAccountDevices(DB, modifier) {
     });
   }
 
-  return devices.map(d => ({
+  const items = devices.map(d => ({
     device_id: d.device_id,
     account_count: Number(d.account_count || 0),
     download_count: Number(d.download_count || 0),
@@ -91,10 +137,29 @@ async function queryMultiAccountDevices(DB, modifier) {
     last_at: d.last_at,
     users: membersByDevice.get(d.device_id) || []
   }));
+  const last = items[items.length - 1];
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last ? `${last.download_count}|${last.device_id}` : null
+  };
 }
 
-async function queryDirectoryRelays(DB, modifier) {
-  const { results: dirRows } = await DB.prepare(
+async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } = {}) {
+  const cur = parseTwoPartCursor(cursor);
+  const havingParts = [
+    'COUNT(DISTINCT d.user_id) >= 2',
+    'COUNT(DISTINCT d.file_key) >= 40',
+    '(CAST(COUNT(DISTINCT d.file_key) AS REAL) / COUNT(*)) >= 0.85'
+  ];
+  const binds = [modifier, modifier];
+  if (cur) {
+    havingParts.push('(COUNT(DISTINCT d.file_key) < ? OR (COUNT(DISTINCT d.file_key) = ? AND d.parent_path > ?))');
+    binds.push(cur.num, cur.num, cur.key);
+  }
+  binds.push(limit + 1);
+
+  const { results: rawRows } = await DB.prepare(
     `WITH high_users AS (
         SELECT d.user_id
         FROM downloads d
@@ -118,15 +183,17 @@ async function queryDirectoryRelays(DB, modifier) {
        AND d.parent_path IS NOT NULL
        AND d.parent_path != ''
      GROUP BY d.parent_path
-     HAVING COUNT(DISTINCT d.user_id) >= 2
-        AND COUNT(DISTINCT d.file_key) >= 40
-        AND (CAST(COUNT(DISTINCT d.file_key) AS REAL) / COUNT(*)) >= 0.85
-     ORDER BY unique_files DESC
-     LIMIT 30`
-  ).bind(modifier, modifier).all();
+     HAVING ${havingParts.join(' AND ')}
+     ORDER BY unique_files DESC, d.parent_path ASC
+     LIMIT ?`
+  ).bind(...binds).all();
 
-  const dirs = dirRows || [];
-  if (dirs.length === 0) return [];
+  const rows = rawRows || [];
+  const hasMore = rows.length > limit;
+  const dirs = hasMore ? rows.slice(0, limit) : rows;
+  if (dirs.length === 0) {
+    return { items: [], hasMore: false, nextCursor: null };
+  }
 
   const paths = dirs.map(d => d.parent_path);
   const ph = paths.map(() => '?').join(',');
@@ -158,7 +225,7 @@ async function queryDirectoryRelays(DB, modifier) {
      WHERE d.downloaded_at >= datetime('now', ?)
        AND d.parent_path IN (${ph})
      GROUP BY d.parent_path, u.id
-     ORDER BY first_at ASC`
+     ORDER BY first_at ASC, u.id ASC`
   ).bind(modifier, modifier, ...paths).all();
 
   const usersByPath = new Map();
@@ -178,7 +245,7 @@ async function queryDirectoryRelays(DB, modifier) {
     });
   }
 
-  return dirs.map(d => ({
+  const items = dirs.map(d => ({
     parent_path: d.parent_path,
     account_count: Number(d.account_count || 0),
     download_count: Number(d.download_count || 0),
@@ -188,10 +255,25 @@ async function queryDirectoryRelays(DB, modifier) {
     last_at: d.last_at,
     users: usersByPath.get(d.parent_path) || []
   }));
+  const last = items[items.length - 1];
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last ? `${last.unique_files}|${last.parent_path}` : null
+  };
 }
 
-async function queryHeavyScanners(DB, modifier) {
-  const { results } = await DB.prepare(
+async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = {}) {
+  const cur = parseThreePartCursor(cursor);
+  const havingParts = ['COUNT(*) >= 40', 'unique_dirs >= 5'];
+  const binds = [modifier];
+  if (cur) {
+    havingParts.push('(unique_dirs < ? OR (unique_dirs = ? AND COUNT(*) < ?) OR (unique_dirs = ? AND COUNT(*) = ? AND u.id > ?))');
+    binds.push(cur.a, cur.a, cur.b, cur.a, cur.b, cur.c);
+  }
+  binds.push(limit + 1);
+
+  const { results: rawRows } = await DB.prepare(
     `SELECT
         u.id AS user_id,
         u.email,
@@ -212,12 +294,15 @@ async function queryHeavyScanners(DB, modifier) {
      WHERE d.downloaded_at >= datetime('now', ?)
        AND u.role = 'user'
      GROUP BY +u.id
-     HAVING COUNT(*) >= 40 AND unique_dirs >= 5
-     ORDER BY unique_dirs DESC, download_count DESC
-     LIMIT 50`
-  ).bind(modifier).all();
+     HAVING ${havingParts.join(' AND ')}
+     ORDER BY unique_dirs DESC, download_count DESC, u.id ASC
+     LIMIT ?`
+  ).bind(...binds).all();
 
-  return (results || []).map(r => ({
+  const rows = rawRows || [];
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const items = page.map(r => ({
     id: r.user_id,
     email: r.email,
     nickname: r.nickname,
@@ -233,10 +318,28 @@ async function queryHeavyScanners(DB, modifier) {
     ips: r.ips ? String(r.ips).split(',').filter(Boolean).slice(0, 5) : [],
     last_at: r.last_at
   }));
+  const last = items[items.length - 1];
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last ? `${last.unique_dirs}|${last.download_count}|${last.id}` : null
+  };
 }
 
-async function queryFallbackHeavyUsers(DB, modifier) {
-  const { results } = await DB.prepare(
+async function queryFallbackHeavyUsers(DB, modifier, { limit = 15, cursor = null } = {}) {
+  const cur = parseTwoPartCursor(cursor);
+  const havingParts = ['COUNT(*) >= 40'];
+  const binds = [modifier];
+  if (cur) {
+    const curId = parseInt(cur.key, 10);
+    if (Number.isFinite(curId)) {
+      havingParts.push('(COUNT(*) < ? OR (COUNT(*) = ? AND u.id > ?))');
+      binds.push(cur.num, cur.num, curId);
+    }
+  }
+  binds.push(limit + 1);
+
+  const { results: rawRows } = await DB.prepare(
     `SELECT
         u.id AS user_id,
         u.email,
@@ -254,12 +357,15 @@ async function queryFallbackHeavyUsers(DB, modifier) {
      WHERE d.downloaded_at >= datetime('now', ?)
        AND u.role = 'user'
      GROUP BY +u.id
-     HAVING COUNT(*) >= 40
-     ORDER BY download_count DESC
-     LIMIT 50`
-  ).bind(modifier).all();
+     HAVING ${havingParts.join(' AND ')}
+     ORDER BY download_count DESC, u.id ASC
+     LIMIT ?`
+  ).bind(...binds).all();
 
-  return (results || []).map(r => ({
+  const rows = rawRows || [];
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const items = page.map(r => ({
     id: r.user_id,
     email: r.email,
     nickname: r.nickname,
@@ -275,61 +381,76 @@ async function queryFallbackHeavyUsers(DB, modifier) {
     ips: r.ips ? String(r.ips).split(',').filter(Boolean).slice(0, 5) : [],
     last_at: r.last_at
   }));
+  const last = items[items.length - 1];
+  return {
+    items,
+    hasMore,
+    nextCursor: hasMore && last ? `${last.download_count}|${last.id}` : null
+  };
+}
+
+async function queryNoCookieCount(DB, modifier) {
+  const row = await DB.prepare(
+    `SELECT COUNT(*) AS cnt
+     FROM downloads
+     WHERE downloaded_at >= datetime('now', ?)
+       AND (device_id IS NULL OR device_id = '' OR device_id = 'no_cookie')`
+  ).bind(modifier).first();
+  return Number(row?.cnt || 0);
 }
 
 async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const win = parseWindowParam(url.searchParams.get('window'));
+  const tab = parseTabParam(url.searchParams.get('tab'));
+  const cursor = url.searchParams.get('cursor') || null;
+  const includeNoCookie = url.searchParams.get('includeNoCookie') !== '0' && !cursor;
+  const defaultLimit = tab === 'scanners' ? 15 : 10;
+  const maxLimit = tab === 'scanners' ? 50 : 30;
+  const limit = parseLimitParam(url.searchParams.get('limit'), defaultLimit, maxLimit);
   const DB = env.DB;
 
   try {
-    const [multiAccountDevices, directoryRelays, heavyScanners, noCookieRow] = await Promise.all([
-      queryMultiAccountDevices(DB, win.modifier),
-      queryDirectoryRelays(DB, win.modifier),
-      queryHeavyScanners(DB, win.modifier),
-      DB.prepare(
-        `SELECT COUNT(*) AS cnt
-         FROM downloads
-         WHERE downloaded_at >= datetime('now', ?)
-           AND (device_id IS NULL OR device_id = '' OR device_id = 'no_cookie')`
-      ).bind(win.modifier).first()
+    const queryTab = () => {
+      if (tab === 'relays') return queryDirectoryRelays(DB, win.modifier, { limit, cursor });
+      if (tab === 'scanners') return queryHeavyScanners(DB, win.modifier, { limit, cursor });
+      return queryMultiAccountDevices(DB, win.modifier, { limit, cursor });
+    };
+
+    const [pageResult, noCookieDownloads] = await Promise.all([
+      queryTab(),
+      includeNoCookie ? queryNoCookieCount(DB, win.modifier) : Promise.resolve(null)
     ]);
 
     return new Response(JSON.stringify({
       success: true,
       window: win.key,
       windowLabel: win.label,
+      tab,
       canBan: isSuperAdmin(user),
       migrationRequired: false,
-      summary: {
-        multiDeviceCount: multiAccountDevices.length,
-        relayDirCount: directoryRelays.length,
-        scannerCount: heavyScanners.length,
-        noCookieDownloads: Number(noCookieRow?.cnt || 0)
-      },
-      multiAccountDevices,
-      directoryRelays,
-      heavyScanners
+      items: pageResult.items,
+      hasMore: pageResult.hasMore,
+      nextCursor: pageResult.nextCursor,
+      noCookieDownloads
     }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
   } catch (e) {
     if (isMissingRiskColumnError(e)) {
-      const fallbackScanners = await queryFallbackHeavyUsers(DB, win.modifier);
+      const pageResult = tab === 'scanners'
+        ? await queryFallbackHeavyUsers(DB, win.modifier, { limit, cursor })
+        : { items: [], hasMore: false, nextCursor: null };
       return new Response(JSON.stringify({
         success: true,
         window: win.key,
         windowLabel: win.label,
+        tab,
         canBan: isSuperAdmin(user),
         migrationRequired: true,
         migrationHint: 'downloads 表尚未添加 device_id / parent_path 字段，请先执行 scripts/migrations/2026-anti-relay.sql。',
-        summary: {
-          multiDeviceCount: 0,
-          relayDirCount: 0,
-          scannerCount: fallbackScanners.length,
-          noCookieDownloads: 0
-        },
-        multiAccountDevices: [],
-        directoryRelays: [],
-        heavyScanners: fallbackScanners
+        items: pageResult.items,
+        hasMore: pageResult.hasMore,
+        nextCursor: pageResult.nextCursor,
+        noCookieDownloads: 0
       }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
     throw e;

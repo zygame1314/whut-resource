@@ -1814,27 +1814,56 @@ async function showOauthClientsModal() {
 
 async function showAdminRiskModal() {
     const modal = document.createElement('div');
-    modal.className = 'auth-modal admin-logs-modal';
+    modal.className = 'auth-modal admin-risk-modal';
     modal.innerHTML = `
-        <div class="auth-box" style="max-width:860px;width:94vw;max-height:88vh;display:flex;flex-direction:column;">
-            <div class="admin-modal-header" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-                <h2 class="auth-title" style="margin:0;"><i class="fas fa-shield-alt u-margin-right-small"></i>风控审计（防换号接力）</h2>
-                <div style="display:flex;align-items:center;gap:8px;">
-                    <button type="button" class="secondary-btn small risk-win-btn active" data-win="24h">近 24 小时</button>
-                    <button type="button" class="secondary-btn small risk-win-btn" data-win="7d">近 7 天</button>
-                    <button type="button" id="risk-refresh-btn" class="secondary-btn small" title="刷新"><i class="fas fa-sync-alt"></i></button>
-                    <button type="button" id="close-risk-modal" class="close-modal-btn" style="position:static;"><i class="fas fa-times"></i></button>
+        <div class="auth-box">
+            <div class="risk-modal-header">
+                <div class="risk-header-title-wrap">
+                    <div class="risk-header-icon"><i class="fas fa-shield-alt"></i></div>
+                    <div class="risk-header-text">
+                        <h2 class="auth-title">风控审计</h2>
+                        <p class="risk-header-subtitle">跨账号换号、目录接力与异常扫库监测</p>
+                    </div>
+                </div>
+                <div class="risk-header-actions">
+                    <div class="risk-window-switch" role="group" aria-label="时间窗口">
+                        <button type="button" class="risk-win-btn active" data-win="24h">近 24 小时</button>
+                        <button type="button" class="risk-win-btn" data-win="7d">近 7 天</button>
+                    </div>
+                    <button type="button" id="risk-refresh-btn" class="risk-icon-btn" title="刷新数据">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                    <button type="button" id="close-risk-modal" class="close-modal-btn" title="关闭">
+                        <i class="fas fa-times"></i>
+                    </button>
                 </div>
             </div>
-            <div id="risk-migration-banner" style="display:none;padding:10px 12px;border-radius:8px;background:rgba(243,156,18,0.14);border:1px solid rgba(243,156,18,0.4);color:var(--text-color);font-size:0.85rem;margin-bottom:10px;"></div>
-            <div id="risk-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px;"></div>
-            <div style="display:flex;gap:8px;border-bottom:1px solid var(--border-color);padding-bottom:8px;margin-bottom:12px;flex-wrap:wrap;">
-                <button type="button" class="primary-btn small risk-tab-btn" data-tab="devices">同设备多号 <span class="risk-tab-cnt" data-cnt="devices">0</span></button>
-                <button type="button" class="secondary-btn small risk-tab-btn" data-tab="relays">目录接力 <span class="risk-tab-cnt" data-cnt="relays">0</span></button>
-                <button type="button" class="secondary-btn small risk-tab-btn" data-tab="scanners">跨目录扫描 <span class="risk-tab-cnt" data-cnt="scanners">0</span></button>
+
+            <div id="risk-migration-banner" class="risk-migration-banner"></div>
+            <div id="risk-summary" class="risk-kpi-grid"></div>
+
+            <div class="risk-tabs" role="tablist">
+                <button type="button" class="risk-tab-btn active" data-tab="devices" role="tab">
+                    <i class="fas fa-laptop"></i>
+                    <span>同设备多号</span>
+                    <span class="risk-tab-badge" data-cnt="devices">0</span>
+                </button>
+                <button type="button" class="risk-tab-btn" data-tab="relays" role="tab">
+                    <i class="fas fa-people-arrows"></i>
+                    <span>目录接力</span>
+                    <span class="risk-tab-badge" data-cnt="relays">0</span>
+                </button>
+                <button type="button" class="risk-tab-btn" data-tab="scanners" role="tab">
+                    <i class="fas fa-crosshairs"></i>
+                    <span>跨目录扫描</span>
+                    <span class="risk-tab-badge" data-cnt="scanners">0</span>
+                </button>
             </div>
-            <div id="risk-content" style="flex:1;overflow-y:auto;min-height:240px;padding-right:4px;">
-                <div style="text-align:center;padding:40px 0;"><div class="loading-spinner"></div></div>
+
+            <div id="risk-rule-hint" class="risk-rule-hint"></div>
+
+            <div id="risk-content" class="risk-content-area">
+                <div class="risk-loading-state"><div class="loading-spinner"></div><span>正在分析下载日志...</span></div>
             </div>
         </div>
     `;
@@ -1843,7 +1872,31 @@ async function showAdminRiskModal() {
 
     let currentWindow = '24h';
     let currentTab = 'devices';
-    let riskData = null;
+    let canBan = false;
+    let migrationRequired = false;
+    let migrationHint = '';
+    let noCookieDownloads = null;
+
+    const createEmptyTabState = () => ({
+        loaded: false,
+        loading: false,
+        items: [],
+        hasMore: false,
+        nextCursor: null,
+        error: null
+    });
+    let tabStates = {
+        devices: createEmptyTabState(),
+        relays: createEmptyTabState(),
+        scanners: createEmptyTabState()
+    };
+    let requestSeq = 0;
+
+    const TAB_HINTS = {
+        devices: '同一浏览器设备凭证（HttpOnly Cookie）下关联 ≥ 2 个普通账号且合计下载 ≥ 20 次；单号正常批量下载不会上榜。',
+        relays: '同一目录下存在 ≥ 2 个高用量账号（单号 ≥ 30 次）、合计去重 ≥ 40 文件且去重率 ≥ 85%（互不重叠分工扫库特征）。',
+        scanners: '单个普通账号在窗口内下载 ≥ 40 次且横跨 ≥ 5 个不同目录，结合设备数、IP 数与注册时间综合研判。'
+    };
 
     const fmtTime = (raw) => {
         if (!raw) return '-';
@@ -1862,6 +1915,51 @@ async function showAdminRiskModal() {
         return ips.map(ip => shortenIpForDisplay(ip)).join(', ');
     };
 
+    const avatarLetter = (u) => {
+        const src = String(u.nickname || u.email || '?').trim();
+        return escapeHtml((src[0] || '?').toUpperCase());
+    };
+
+    const formatCountLabel = (st) => {
+        if (!st || !st.loaded) return '—';
+        return st.hasMore ? `${st.items.length}+` : String(st.items.length);
+    };
+
+    const markBannedLocally = (bannedIds) => {
+        const idSet = new Set((bannedIds || []).map(Number));
+        if (idSet.size === 0) return;
+        for (const key of ['devices', 'relays']) {
+            for (const group of tabStates[key].items) {
+                for (const u of (group.users || [])) {
+                    if (idSet.has(Number(u.id))) u.is_banned = true;
+                }
+            }
+        }
+        for (const u of tabStates.scanners.items) {
+            if (idSet.has(Number(u.id))) u.is_banned = true;
+        }
+    };
+
+    const switchTab = async (tabName) => {
+        currentTab = tabName;
+        modal.querySelectorAll('.risk-tab-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === currentTab);
+        });
+        modal.querySelectorAll('.risk-kpi-card[data-jump-tab]').forEach(c => {
+            c.classList.toggle('is-active', c.dataset.jumpTab === currentTab);
+        });
+        const hintEl = modal.querySelector('#risk-rule-hint');
+        if (hintEl) {
+            hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab] || '')}</span>`;
+        }
+        const st = tabStates[currentTab];
+        if (!st.loaded && !st.loading) {
+            await fetchTabPage(currentTab, { append: false });
+        } else {
+            renderTab();
+        }
+    };
+
     const batchBanUsers = async (userIds, reason, triggerBtn) => {
         const ids = [...new Set(userIds.map(n => parseInt(n, 10)).filter(n => Number.isFinite(n) && n > 0))];
         if (ids.length === 0) {
@@ -1877,7 +1975,7 @@ async function showAdminRiskModal() {
         if (!confirmed) return;
         const oldHtml = triggerBtn.innerHTML;
         triggerBtn.disabled = true;
-        triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 处理中';
         try {
             const res = await fetch(API_ENDPOINTS.adminRisk, {
                 method: 'POST',
@@ -1887,7 +1985,8 @@ async function showAdminRiskModal() {
             const result = await res.json();
             if (!res.ok || !result.success) throw new Error(result.error || '封禁失败');
             showNotification(result.message || '封禁成功', 'success');
-            await loadRiskData();
+            markBannedLocally(result.bannedIds || ids);
+            renderTab();
         } catch (err) {
             showNotification(err.message || '封禁失败', 'error');
             triggerBtn.disabled = false;
@@ -1896,134 +1995,261 @@ async function showAdminRiskModal() {
     };
 
     const renderSummary = () => {
-        const s = riskData?.summary || {};
-        const cardStyle = 'padding:10px 12px;border-radius:8px;border:1px solid var(--border-color);background:var(--bg-color);';
-        modal.querySelector('#risk-summary').innerHTML = `
-            <div style="${cardStyle}"><div style="font-size:0.78rem;color:var(--text-secondary);">同设备多号</div><div style="font-size:1.35rem;font-weight:700;">${s.multiDeviceCount || 0}</div></div>
-            <div style="${cardStyle}"><div style="font-size:0.78rem;color:var(--text-secondary);">疑似目录接力</div><div style="font-size:1.35rem;font-weight:700;">${s.relayDirCount || 0}</div></div>
-            <div style="${cardStyle}"><div style="font-size:0.78rem;color:var(--text-secondary);">跨目录满额号</div><div style="font-size:1.35rem;font-weight:700;">${s.scannerCount || 0}</div></div>
-            <div style="${cardStyle}"><div style="font-size:0.78rem;color:var(--text-secondary);">无Cookie下载</div><div style="font-size:1.35rem;font-weight:700;">${s.noCookieDownloads || 0}</div></div>
+        const dSt = tabStates.devices;
+        const rSt = tabStates.relays;
+        const sSt = tabStates.scanners;
+        const dHasAlert = dSt.loaded && dSt.items.length > 0;
+        const rHasAlert = rSt.loaded && rSt.items.length > 0;
+        const sHasAlert = sSt.loaded && sSt.items.length > 0;
+
+        const summaryEl = modal.querySelector('#risk-summary');
+        summaryEl.innerHTML = `
+            <div class="risk-kpi-card is-clickable risk-kpi-danger ${dHasAlert ? 'has-alert' : ''} ${currentTab === 'devices' ? 'is-active' : ''}" data-jump-tab="devices">
+                <div class="risk-kpi-meta">
+                    <div class="risk-kpi-label">同设备多号</div>
+                    <div class="risk-kpi-value ${!dSt.loaded ? 'is-unloaded' : ''}">${formatCountLabel(dSt)}</div>
+                </div>
+                <div class="risk-kpi-icon"><i class="fas fa-laptop"></i></div>
+            </div>
+            <div class="risk-kpi-card is-clickable risk-kpi-danger ${rHasAlert ? 'has-alert' : ''} ${currentTab === 'relays' ? 'is-active' : ''}" data-jump-tab="relays">
+                <div class="risk-kpi-meta">
+                    <div class="risk-kpi-label">疑似目录接力</div>
+                    <div class="risk-kpi-value ${!rSt.loaded ? 'is-unloaded' : ''}">${formatCountLabel(rSt)}</div>
+                </div>
+                <div class="risk-kpi-icon"><i class="fas fa-people-arrows"></i></div>
+            </div>
+            <div class="risk-kpi-card is-clickable risk-kpi-warning ${sHasAlert ? 'has-alert' : ''} ${currentTab === 'scanners' ? 'is-active' : ''}" data-jump-tab="scanners">
+                <div class="risk-kpi-meta">
+                    <div class="risk-kpi-label">跨目录满额号</div>
+                    <div class="risk-kpi-value ${!sSt.loaded ? 'is-unloaded' : ''}">${formatCountLabel(sSt)}</div>
+                </div>
+                <div class="risk-kpi-icon"><i class="fas fa-crosshairs"></i></div>
+            </div>
+            <div class="risk-kpi-card risk-kpi-neutral">
+                <div class="risk-kpi-meta">
+                    <div class="risk-kpi-label">无 Cookie 下载</div>
+                    <div class="risk-kpi-value ${noCookieDownloads === null ? 'is-unloaded' : ''}">${noCookieDownloads === null ? '—' : noCookieDownloads}</div>
+                </div>
+                <div class="risk-kpi-icon"><i class="fas fa-cookie-bite"></i></div>
+            </div>
         `;
-        modal.querySelector('[data-cnt="devices"]').textContent = String(s.multiDeviceCount || 0);
-        modal.querySelector('[data-cnt="relays"]').textContent = String(s.relayDirCount || 0);
-        modal.querySelector('[data-cnt="scanners"]').textContent = String(s.scannerCount || 0);
+        summaryEl.querySelectorAll('[data-jump-tab]').forEach(card => {
+            card.addEventListener('click', () => switchTab(card.dataset.jumpTab));
+        });
+
+        const setBadge = (key, st) => {
+            const el = modal.querySelector(`[data-cnt="${key}"]`);
+            if (!el) return;
+            el.textContent = formatCountLabel(st);
+            el.classList.toggle('has-items', st.loaded && st.items.length > 0);
+        };
+        setBadge('devices', dSt);
+        setBadge('relays', rSt);
+        setBadge('scanners', sSt);
+
         const banner = modal.querySelector('#risk-migration-banner');
-        if (riskData?.migrationRequired) {
-            banner.style.display = 'block';
-            banner.innerHTML = `<i class="fas fa-exclamation-triangle"></i> ${escapeHtml(riskData.migrationHint || '需先执行 D1 迁移脚本')}`;
+        if (migrationRequired) {
+            banner.classList.add('visible');
+            banner.innerHTML = `<i class="fas fa-exclamation-triangle"></i><span>${escapeHtml(migrationHint || '需先执行 D1 迁移脚本')}</span>`;
         } else {
-            banner.style.display = 'none';
+            banner.classList.remove('visible');
         }
     };
 
-    const renderUserRow = (u, canBan, reasonText) => {
+    const renderEmptyState = (title, desc) => `
+        <div class="risk-empty-state">
+            <div class="risk-empty-icon"><i class="fas fa-check-circle"></i></div>
+            <div class="risk-empty-title">${escapeHtml(title)}</div>
+            <div class="risk-empty-desc">${escapeHtml(desc)}</div>
+        </div>
+    `;
+
+    const renderUserRow = (u, canBanFlag, reasonText) => {
         const bannedTag = u.is_banned
-            ? '<span class="status-badge rejected" style="font-size:0.72rem;margin-left:6px;"><i class="fas fa-ban"></i> 已封禁</span>'
+            ? '<span class="status-badge rejected" style="font-size:0.7rem;"><i class="fas fa-ban"></i> 已封禁</span>'
             : '';
-        const banBtn = canBan && !u.is_banned
-            ? `<button type="button" class="secondary-btn small risk-ban-one" data-uid="${u.id}" data-reason="${escapeHtml(reasonText)}" style="padding:4px 8px;font-size:0.78rem;"><i class="fas fa-ban"></i> 封禁</button>`
+        const banBtn = canBanFlag && !u.is_banned
+            ? `<button type="button" class="risk-ban-btn risk-ban-one" data-uid="${u.id}" data-reason="${escapeHtml(reasonText)}"><i class="fas fa-ban"></i> 封禁</button>`
             : '';
-        const extra = [];
-        extra.push(`下载 ${u.download_count}（去重 ${u.unique_files}）`);
-        if (u.unique_dirs) extra.push(`目录 ${u.unique_dirs}`);
-        if (u.ips && u.ips.length) extra.push(`IP: ${formatIps(u.ips)}`);
-        if (u.first_at && u.last_at) extra.push(`${fmtTime(u.first_at)} ~ ${fmtTime(u.last_at)}`);
-        else if (u.last_at) extra.push(`最近 ${fmtTime(u.last_at)}`);
+        const chips = [
+            `<span class="risk-chip"><i class="fas fa-download"></i>下载 ${u.download_count}（去重 ${u.unique_files}）</span>`
+        ];
+        if (u.unique_dirs) chips.push(`<span class="risk-chip"><i class="fas fa-folder"></i>${u.unique_dirs} 目录</span>`);
+        if (u.ips && u.ips.length) chips.push(`<span class="risk-chip"><i class="fas fa-network-wired"></i>${escapeHtml(formatIps(u.ips))}</span>`);
+        if (u.first_at && u.last_at) {
+            chips.push(`<span class="risk-chip"><i class="fas fa-clock"></i>${escapeHtml(fmtTime(u.first_at))} ~ ${escapeHtml(fmtTime(u.last_at))}</span>`);
+        } else if (u.last_at) {
+            chips.push(`<span class="risk-chip"><i class="fas fa-clock"></i>最近 ${escapeHtml(fmtTime(u.last_at))}</span>`);
+        }
+
         return `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-top:1px solid var(--border-color);font-size:0.84rem;">
-                <div style="min-width:0;flex:1;">
-                    <div style="font-weight:600;word-break:break-all;">${escapeHtml(u.nickname || u.email)} <span style="font-weight:400;color:var(--text-secondary);">(${escapeHtml(u.email)}${u.school_id ? ' · ' + escapeHtml(u.school_id) : ''})</span>${bannedTag}</div>
-                    <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;">${escapeHtml(extra.join(' · '))}</div>
+            <div class="risk-member-row">
+                <div class="risk-member-main">
+                    <div class="risk-avatar ${u.is_banned ? 'is-banned' : ''}">${avatarLetter(u)}</div>
+                    <div class="risk-member-info">
+                        <div class="risk-member-name-line">
+                            <span class="risk-member-nickname">${escapeHtml(u.nickname || u.email)}</span>
+                            <span class="risk-member-account">${escapeHtml(u.email)}${u.school_id ? ` · ${escapeHtml(u.school_id)}` : ''}</span>
+                            ${bannedTag}
+                        </div>
+                        <div class="risk-member-chips">${chips.join('')}</div>
+                    </div>
                 </div>
-                <div>${banBtn}</div>
+                ${banBtn ? `<div>${banBtn}</div>` : ''}
             </div>
         `;
     };
 
+    const renderFooter = (st) => {
+        if (!st.loaded || st.items.length === 0) return '';
+        if (st.hasMore) {
+            return `
+                <div class="risk-load-more-wrap">
+                    <button type="button" id="risk-load-more-btn" class="risk-load-more-btn" ${st.loading ? 'disabled' : ''}>
+                        ${st.loading
+                            ? '<i class="fas fa-spinner fa-spin"></i><span>加载中...</span>'
+                            : `<i class="fas fa-chevron-down"></i><span>已加载 ${st.items.length} 项 · 加载更多</span>`}
+                    </button>
+                </div>
+            `;
+        }
+        return `<div class="risk-load-more-wrap"><span class="risk-list-end">已显示全部 ${st.items.length} 项</span></div>`;
+    };
+
     const renderTab = () => {
         const container = modal.querySelector('#risk-content');
-        if (!riskData) return;
-        const canBan = !!riskData.canBan;
+        const st = tabStates[currentTab];
+        if (!st) return;
+
+        if (!st.loaded && st.loading) {
+            container.innerHTML = '<div class="risk-loading-state"><div class="loading-spinner"></div><span>正在分析下载日志...</span></div>';
+            return;
+        }
+        if (st.error && st.items.length === 0) {
+            container.innerHTML = `<div class="risk-error-state"><i class="fas fa-exclamation-circle" style="font-size:1.6rem;"></i><div>加载失败：${escapeHtml(st.error)}</div></div>`;
+            return;
+        }
+
+        const list = st.items || [];
         let html = '';
 
         if (currentTab === 'devices') {
-            const list = riskData.multiAccountDevices || [];
             if (list.length === 0) {
-                html = '<div style="text-align:center;color:var(--text-secondary);padding:40px 0;">当前时间窗口内未发现同设备多账号高频下载。</div>';
+                html = renderEmptyState('未发现同设备多号异常', '当前时间窗口内没有设备在切换多个账号后高频下载，一切正常。');
             } else {
                 html = list.map(dev => {
                     const unbannedIds = dev.users.filter(u => !u.is_banned).map(u => u.id);
                     const batchBtn = canBan && unbannedIds.length > 0
-                        ? `<button type="button" class="primary-btn small risk-ban-group" data-uids="${unbannedIds.join(',')}" data-reason="风控审计：同设备多号接力 (${dev.device_id.slice(0, 8)})" style="padding:4px 10px;font-size:0.78rem;"><i class="fas fa-ban"></i> 封禁未封账号 (${unbannedIds.length})</button>`
+                        ? `<button type="button" class="risk-ban-btn is-solid risk-ban-group" data-uids="${unbannedIds.join(',')}" data-reason="风控审计：同设备多号接力 (${dev.device_id.slice(0, 8)})"><i class="fas fa-ban"></i> 封禁未封账号 (${unbannedIds.length})</button>`
                         : '';
                     return `
-                        <div style="border:1px solid var(--border-color);border-radius:10px;margin-bottom:10px;overflow:hidden;background:var(--bg-color);">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;flex-wrap:wrap;">
-                                <div>
-                                    <strong>设备 #${escapeHtml(dev.device_id.slice(0, 10))}</strong>
-                                    <span style="font-size:0.8rem;color:var(--text-secondary);margin-left:8px;">${dev.account_count} 个账号 · 共 ${dev.download_count} 次（去重 ${dev.unique_files}）· ${dev.unique_dirs} 个目录 · ${dev.ip_count} 个IP</span>
+                        <div class="risk-group-card">
+                            <div class="risk-group-header">
+                                <div class="risk-group-title-block">
+                                    <div class="risk-group-title">
+                                        <i class="fas fa-laptop"></i>
+                                        <span>共享设备</span>
+                                        <span class="risk-code-id">#${escapeHtml(dev.device_id.slice(0, 10))}</span>
+                                    </div>
+                                    <div class="risk-pill-row">
+                                        <span class="risk-pill is-danger">${dev.account_count} 个账号</span>
+                                        <span class="risk-pill is-warning">共 ${dev.download_count} 次下载</span>
+                                        <span class="risk-pill">去重 ${dev.unique_files} 文件</span>
+                                        <span class="risk-pill">${dev.unique_dirs} 个目录</span>
+                                        <span class="risk-pill">${dev.ip_count} 个 IP</span>
+                                    </div>
                                 </div>
-                                <div>${batchBtn}</div>
+                                ${batchBtn ? `<div>${batchBtn}</div>` : ''}
                             </div>
-                            ${dev.users.map(u => renderUserRow(u, canBan, `风控审计：同设备多号切换 (${dev.device_id.slice(0, 8)})`)).join('')}
+                            <div class="risk-member-list">
+                                ${dev.users.map(u => renderUserRow(u, canBan, `风控审计：同设备多号切换 (${dev.device_id.slice(0, 8)})`)).join('')}
+                            </div>
                         </div>
                     `;
                 }).join('');
             }
         } else if (currentTab === 'relays') {
-            const list = riskData.directoryRelays || [];
             if (list.length === 0) {
-                html = '<div style="text-align:center;color:var(--text-secondary);padding:40px 0;">当前时间窗口内未发现同目录跨账号互斥接力。</div>';
+                html = renderEmptyState('未发现目录跨号接力', '当前时间窗口内没有目录出现多个高用量账号互补分工扫库的现象。');
             } else {
                 html = list.map(dir => {
                     const unbannedIds = dir.users.filter(u => !u.is_banned).map(u => u.id);
                     const ratioPct = Math.round((dir.uniqueness_ratio || 0) * 100);
                     const batchBtn = canBan && unbannedIds.length > 0
-                        ? `<button type="button" class="primary-btn small risk-ban-group" data-uids="${unbannedIds.join(',')}" data-reason="风控审计：目录跨号接力爬取 (${dir.parent_path})" style="padding:4px 10px;font-size:0.78rem;"><i class="fas fa-ban"></i> 封禁该组 (${unbannedIds.length})</button>`
+                        ? `<button type="button" class="risk-ban-btn is-solid risk-ban-group" data-uids="${unbannedIds.join(',')}" data-reason="风控审计：目录跨号接力爬取 (${dir.parent_path})"><i class="fas fa-ban"></i> 封禁该组 (${unbannedIds.length})</button>`
                         : '';
                     return `
-                        <div style="border:1px solid var(--border-color);border-radius:10px;margin-bottom:10px;overflow:hidden;background:var(--bg-color);">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;flex-wrap:wrap;">
-                                <div style="min-width:0;flex:1;">
-                                    <strong style="word-break:break-all;"><i class="fas fa-folder-open"></i> ${escapeHtml(dir.parent_path)}</strong>
-                                    <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">${dir.account_count} 个高用量账号 · 共 ${dir.download_count} 次 · 去重 ${dir.unique_files} 文件（去重率 ${ratioPct}%）</div>
+                        <div class="risk-group-card">
+                            <div class="risk-group-header">
+                                <div class="risk-group-title-block">
+                                    <div class="risk-group-title">
+                                        <i class="fas fa-folder-open"></i>
+                                        <span>${escapeHtml(dir.parent_path)}</span>
+                                    </div>
+                                    <div class="risk-pill-row">
+                                        <span class="risk-pill is-danger">去重率 ${ratioPct}%</span>
+                                        <span class="risk-pill is-warning">${dir.account_count} 个高用量号</span>
+                                        <span class="risk-pill">共 ${dir.download_count} 次</span>
+                                        <span class="risk-pill">去重 ${dir.unique_files} 文件</span>
+                                    </div>
                                 </div>
-                                <div>${batchBtn}</div>
+                                ${batchBtn ? `<div>${batchBtn}</div>` : ''}
                             </div>
-                            ${dir.users.map(u => renderUserRow(u, canBan, `风控审计：目录跨号接力爬取 (${dir.parent_path})`)).join('')}
+                            <div class="risk-member-list">
+                                ${dir.users.map(u => renderUserRow(u, canBan, `风控审计：目录跨号接力爬取 (${dir.parent_path})`)).join('')}
+                            </div>
                         </div>
                     `;
                 }).join('');
             }
         } else {
-            const list = riskData.heavyScanners || [];
             if (list.length === 0) {
-                html = '<div style="text-align:center;color:var(--text-secondary);padding:40px 0;">当前时间窗口内未发现跨多目录满额扫描账号。</div>';
+                html = renderEmptyState('未发现跨目录满额扫描', '当前时间窗口内没有账号高频横跨大量不相关目录拉取资料。');
             } else {
-                html = `<div style="border:1px solid var(--border-color);border-radius:10px;overflow:hidden;background:var(--bg-color);">
-                    ${list.map(u => {
-                        const bannedTag = u.is_banned
-                            ? '<span class="status-badge rejected" style="font-size:0.72rem;margin-left:6px;"><i class="fas fa-ban"></i> 已封禁</span>'
-                            : '';
-                        const banBtn = canBan && !u.is_banned
-                            ? `<button type="button" class="secondary-btn small risk-ban-one" data-uid="${u.id}" data-reason="风控审计：跨多目录满额扫描" style="padding:4px 8px;font-size:0.78rem;"><i class="fas fa-ban"></i> 封禁</button>`
-                            : '';
-                        return `
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border-color);font-size:0.84rem;">
-                                <div style="min-width:0;flex:1;">
-                                    <div style="font-weight:600;word-break:break-all;">${escapeHtml(u.nickname || u.email)} <span style="font-weight:400;color:var(--text-secondary);">(${escapeHtml(u.email)}${u.school_id ? ' · ' + escapeHtml(u.school_id) : ''})</span>${bannedTag}</div>
-                                    <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:2px;">下载 ${u.download_count}（去重 ${u.unique_files}）· 跨 ${u.unique_dirs} 目录 · ${u.ip_count} IP · ${u.device_count} 设备${u.no_cookie_count ? ` · 无Cookie ${u.no_cookie_count}` : ''} · 注册 ${fmtTime(u.created_at)}</div>
-                                    <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">IP: ${escapeHtml(formatIps(u.ips))} · 最近 ${fmtTime(u.last_at)}</div>
+                html = list.map(u => {
+                    const bannedTag = u.is_banned
+                        ? '<span class="status-badge rejected" style="font-size:0.7rem;"><i class="fas fa-ban"></i> 已封禁</span>'
+                        : '';
+                    const banBtn = canBan && !u.is_banned
+                        ? `<button type="button" class="risk-ban-btn risk-ban-one" data-uid="${u.id}" data-reason="风控审计：跨多目录满额扫描"><i class="fas fa-ban"></i> 封禁</button>`
+                        : '';
+                    return `
+                        <div class="risk-scanner-card">
+                            <div class="risk-member-main">
+                                <div class="risk-avatar ${u.is_banned ? 'is-banned' : ''}">${avatarLetter(u)}</div>
+                                <div class="risk-member-info">
+                                    <div class="risk-member-name-line">
+                                        <span class="risk-member-nickname">${escapeHtml(u.nickname || u.email)}</span>
+                                        <span class="risk-member-account">${escapeHtml(u.email)}${u.school_id ? ` · ${escapeHtml(u.school_id)}` : ''}</span>
+                                        ${bannedTag}
+                                    </div>
+                                    <div class="risk-member-chips">
+                                        <span class="risk-chip"><i class="fas fa-file-alt"></i>去重 ${u.unique_files}</span>
+                                        <span class="risk-chip"><i class="fas fa-network-wired"></i>${u.ip_count} IP (${escapeHtml(formatIps(u.ips))})</span>
+                                        <span class="risk-chip"><i class="fas fa-laptop"></i>${u.device_count} 设备${u.no_cookie_count ? ` · 无Cookie ${u.no_cookie_count}` : ''}</span>
+                                        <span class="risk-chip"><i class="fas fa-user-clock"></i>注册 ${escapeHtml(fmtTime(u.created_at))}</span>
+                                        <span class="risk-chip"><i class="fas fa-clock"></i>最近 ${escapeHtml(fmtTime(u.last_at))}</span>
+                                    </div>
                                 </div>
-                                <div>${banBtn}</div>
                             </div>
-                        `;
-                    }).join('')}
-                </div>`;
+                            <div class="risk-scanner-metrics">
+                                <div class="risk-metric-box ${u.download_count >= 45 ? 'is-high' : ''}">
+                                    <div class="risk-metric-num">${u.download_count}</div>
+                                    <div class="risk-metric-lbl">总下载</div>
+                                </div>
+                                <div class="risk-metric-box ${u.unique_dirs >= 8 ? 'is-high' : ''}">
+                                    <div class="risk-metric-num">${u.unique_dirs}</div>
+                                    <div class="risk-metric-lbl">跨目录</div>
+                                </div>
+                                ${banBtn}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
             }
         }
 
-        container.innerHTML = html;
+        container.innerHTML = html + renderFooter(st);
         container.querySelectorAll('.risk-ban-one').forEach(btn => {
             btn.addEventListener('click', () => batchBanUsers([btn.dataset.uid], btn.dataset.reason, btn));
         });
@@ -2031,50 +2257,99 @@ async function showAdminRiskModal() {
             const ids = (btn.dataset.uids || '').split(',').filter(Boolean);
             btn.addEventListener('click', () => batchBanUsers(ids, btn.dataset.reason, btn));
         });
+        const loadMoreBtn = container.querySelector('#risk-load-more-btn');
+        if (loadMoreBtn) {
+            loadMoreBtn.addEventListener('click', () => fetchTabPage(currentTab, { append: true }));
+        }
     };
 
-    const loadRiskData = async () => {
-        const container = modal.querySelector('#risk-content');
-        container.innerHTML = '<div style="text-align:center;padding:40px 0;"><div class="loading-spinner"></div></div>';
+    const refreshBtn = modal.querySelector('#risk-refresh-btn');
+    const fetchTabPage = async (tabName, { append = false } = {}) => {
+        const st = tabStates[tabName];
+        if (!st || st.loading) return;
+        if (append && (!st.hasMore || !st.nextCursor)) return;
+
+        const seq = ++requestSeq;
+        const winSnapshot = currentWindow;
+        st.loading = true;
+        st.error = null;
+        if (!append) refreshBtn.classList.add('is-loading');
+        if (currentTab === tabName) renderTab();
+
         try {
-            const res = await fetch(`${API_ENDPOINTS.adminRisk}?window=${encodeURIComponent(currentWindow)}`, {
+            const params = new URLSearchParams({
+                window: winSnapshot,
+                tab: tabName,
+                includeNoCookie: noCookieDownloads === null ? '1' : '0'
+            });
+            if (append && st.nextCursor) params.set('cursor', st.nextCursor);
+
+            const res = await fetch(`${API_ENDPOINTS.adminRisk}?${params.toString()}`, {
                 headers: { 'Authorization': `Bearer ${token}` },
                 cache: 'no-store'
             });
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || '加载失败');
-            riskData = data;
-            renderSummary();
-            renderTab();
+            if (winSnapshot !== currentWindow) return;
+
+            canBan = !!data.canBan;
+            migrationRequired = !!data.migrationRequired;
+            migrationHint = data.migrationHint || '';
+            if (typeof data.noCookieDownloads === 'number') {
+                noCookieDownloads = data.noCookieDownloads;
+            }
+            const incoming = Array.isArray(data.items) ? data.items : [];
+            st.items = append ? st.items.concat(incoming) : incoming;
+            st.hasMore = !!data.hasMore;
+            st.nextCursor = data.nextCursor || null;
+            st.loaded = true;
         } catch (err) {
-            container.innerHTML = `<div style="text-align:center;color:#e74c3c;padding:32px 0;">加载失败：${escapeHtml(err.message)}</div>`;
+            if (winSnapshot !== currentWindow) return;
+            st.error = err.message || '加载失败';
+            if (append) showNotification('加载更多失败：' + st.error, 'error');
+        } finally {
+            st.loading = false;
+            if (seq === requestSeq) refreshBtn.classList.remove('is-loading');
+            if (winSnapshot === currentWindow) {
+                renderSummary();
+                if (currentTab === tabName) renderTab();
+            }
         }
+    };
+
+    const resetAndReload = async () => {
+        noCookieDownloads = null;
+        tabStates = {
+            devices: createEmptyTabState(),
+            relays: createEmptyTabState(),
+            scanners: createEmptyTabState()
+        };
+        renderSummary();
+        await fetchTabPage(currentTab, { append: false });
     };
 
     modal.querySelectorAll('.risk-win-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+            if (btn.dataset.win === currentWindow) return;
             currentWindow = btn.dataset.win;
             modal.querySelectorAll('.risk-win-btn').forEach(b => {
-                const active = b.dataset.win === currentWindow;
-                b.className = `${active ? 'primary-btn' : 'secondary-btn'} small risk-win-btn`;
+                b.classList.toggle('active', b.dataset.win === currentWindow);
             });
-            loadRiskData();
+            resetAndReload();
         });
     });
     modal.querySelectorAll('.risk-tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            currentTab = btn.dataset.tab;
-            modal.querySelectorAll('.risk-tab-btn').forEach(b => {
-                const active = b.dataset.tab === currentTab;
-                b.className = `${active ? 'primary-btn' : 'secondary-btn'} small risk-tab-btn`;
-            });
-            renderTab();
-        });
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
-    modal.querySelector('#risk-refresh-btn').addEventListener('click', loadRiskData);
-    modal.querySelector('.risk-win-btn[data-win="24h"]').className = 'primary-btn small risk-win-btn';
+    refreshBtn.addEventListener('click', resetAndReload);
 
-    await loadRiskData();
+    const hintEl = modal.querySelector('#risk-rule-hint');
+    if (hintEl) {
+        hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab])}</span>`;
+    }
+
+    renderSummary();
+    await fetchTabPage(currentTab, { append: false });
 }
 
 
