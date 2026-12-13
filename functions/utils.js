@@ -1,3 +1,5 @@
+import { DATA_CENTER_ASNS } from './api/datacenter-asns.js';
+
 export function folderKeyUpperBound(folderKey) {
   if (!folderKey) return null;
   const last = folderKey.charCodeAt(folderKey.length - 1);
@@ -2478,40 +2480,6 @@ export const DATACENTER_POW_MIN_BITS = 18;
 export const NEW_USER_WINDOW_HOURS = 48;
 export const NEW_USER_UNVERIFIED_QUOTA_CAP = 15;
 
-// Common cloud/VPS/datacenter ASNs (never includes consumer ISPs or CERNET/campus networks)
-const DEFAULT_DATACENTER_ASNS = new Set([
-  37963,  // Aliyun CN
-  45102,  // Alibaba Cloud Global
-  45090,  // Tencent Cloud CN
-  132203, // Tencent Cloud Global
-  136907, // Huawei Cloud Global
-  55990,  // Huawei Cloud CN
-  55967,  // Baidu Cloud
-  137718, // Volcengine / ByteDance Cloud
-  59019,  // Kingsoft Cloud
-  135377, // UCloud
-  138949, // JD Cloud
-  16509,  // Amazon AWS
-  14618,  // Amazon AWS
-  15169,  // Google Cloud
-  396982, // Google Cloud
-  8075,   // Microsoft Azure
-  31898,  // Oracle Cloud
-  14061,  // DigitalOcean
-  20473,  // Vultr / Choopa
-  63949,  // Linode / Akamai Cloud
-  24940,  // Hetzner
-  16276,  // OVH
-  51167,  // Contabo
-  36352,  // ColoCrossing / RackNerd
-  25820,  // IT7 / BandwagonHost
-  60781,  // LeaseWeb NL
-  16265,  // LeaseWeb
-  12876,  // Scaleway
-  53667,  // FranTech / BuyVM
-  906     // DMIT
-]);
-
 export function getClientAsn(request, env) {
   const asn = Number(resolveClientContext(request, env)?.cf?.asn);
   return Number.isFinite(asn) && asn > 0 ? asn : null;
@@ -2520,7 +2488,7 @@ export function getClientAsn(request, env) {
 export function isDatacenterAsn(asn, env) {
   const num = Number(asn);
   if (!Number.isFinite(num) || num <= 0) return false;
-  if (DEFAULT_DATACENTER_ASNS.has(num)) return true;
+  if (DATA_CENTER_ASNS.has(num)) return true;
   const extraRaw = env && typeof env.DATACENTER_ASNS === 'string' ? env.DATACENTER_ASNS : '';
   if (extraRaw) {
     for (const part of extraRaw.split(',')) {
