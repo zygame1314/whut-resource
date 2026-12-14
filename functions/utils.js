@@ -2470,6 +2470,7 @@ export async function notifyFolderUpdates(env, newFiles) {
 
 export const DEVICE_COOKIE_NAME = 'whut_did';
 export const DEVICE_COOKIE_MAX_AGE = 180 * 24 * 3600;
+export const OFFICE_PREVIEW_DEVICE_ID = 'office_preview';
 export const DEVICE_CROSS_ACCOUNT_MIN_USERS = 2;
 export const DEVICE_CROSS_ACCOUNT_LIMIT_24H = 60;
 export const NO_COOKIE_IP_CROSS_ACCOUNT_MIN_USERS = 2;
@@ -2619,7 +2620,7 @@ function isMissingRiskColumnError(err) {
 }
 
 export async function checkDeviceCrossAccountLimit(env, deviceId, currentUserId, requestedCount = 1) {
-  if (!env?.DB || !deviceId || deviceId === 'no_cookie') {
+  if (!env?.DB || !deviceId || deviceId === 'no_cookie' || deviceId === OFFICE_PREVIEW_DEVICE_ID) {
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
   }
   try {
@@ -2735,8 +2736,9 @@ export async function checkDatacenterIpCrossAccountLimit(env, ip, currentUserId,
           SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS self_cnt
        FROM downloads
        WHERE ip_address = ?
-         AND downloaded_at >= datetime('now', '-24 hours')`
-    ).bind(currentUserId, ip).first();
+         AND downloaded_at >= datetime('now', '-24 hours')
+         AND (device_id IS NULL OR device_id != ?)`
+    ).bind(currentUserId, ip, OFFICE_PREVIEW_DEVICE_ID).first();
     const acctCnt = Number(row?.acct_cnt || 0);
     const dlCnt = Number(row?.dl_cnt || 0);
     const selfCnt = Number(row?.self_cnt || 0);
@@ -2765,6 +2767,9 @@ export async function checkDatacenterIpCrossAccountLimit(env, ip, currentUserId,
     }
     return { blocked: false, accountCount: effectiveAccounts, downloadCount: dlCnt, remaining };
   } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
+    }
     console.error('[anti-relay] 机房IP跨号检查出错，降级放行:', e?.message || e);
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
   }

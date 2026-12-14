@@ -1,4 +1,4 @@
-import { getUserFromRequest, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction } from '../utils.js';
+import { getUserFromRequest, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction, OFFICE_PREVIEW_DEVICE_ID } from '../utils.js';
 
 const VALID_TABS = new Set(['devices', 'relays', 'scanners']);
 
@@ -46,7 +46,7 @@ function parseThreePartCursor(raw) {
 async function queryMultiAccountDevices(DB, modifier, { limit = 10, cursor = null } = {}) {
   const cur = parseTwoPartCursor(cursor);
   const havingParts = ['COUNT(DISTINCT d.user_id) >= 2', 'COUNT(*) >= 20'];
-  const binds = [modifier];
+  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID];
   if (cur) {
     havingParts.push('(COUNT(*) < ? OR (COUNT(*) = ? AND d.device_id > ?))');
     binds.push(cur.num, cur.num, cur.key);
@@ -69,6 +69,7 @@ async function queryMultiAccountDevices(DB, modifier, { limit = 10, cursor = nul
        AND +d.device_id IS NOT NULL
        AND +d.device_id != ''
        AND +d.device_id != 'no_cookie'
+       AND +d.device_id != ?
        AND u.role = 'user'
      GROUP BY +d.device_id
      HAVING ${havingParts.join(' AND ')}
@@ -152,7 +153,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
     'COUNT(DISTINCT d.file_key) >= 40',
     '(CAST(COUNT(DISTINCT d.file_key) AS REAL) / COUNT(*)) >= 0.85'
   ];
-  const binds = [modifier, modifier];
+  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID, modifier, OFFICE_PREVIEW_DEVICE_ID];
   if (cur) {
     havingParts.push('(COUNT(DISTINCT d.file_key) < ? OR (COUNT(DISTINCT d.file_key) = ? AND d.parent_path > ?))');
     binds.push(cur.num, cur.num, cur.key);
@@ -165,6 +166,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
         FROM downloads d
         CROSS JOIN users u ON u.id = d.user_id
         WHERE d.downloaded_at >= datetime('now', ?)
+          AND (d.device_id IS NULL OR d.device_id != ?)
           AND u.role = 'user'
         GROUP BY +d.user_id
         HAVING COUNT(*) >= 30
@@ -180,6 +182,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
      FROM high_users h
      CROSS JOIN downloads d ON d.user_id = h.user_id
      WHERE d.downloaded_at >= datetime('now', ?)
+       AND (d.device_id IS NULL OR d.device_id != ?)
        AND d.parent_path IS NOT NULL
        AND d.parent_path != ''
      GROUP BY d.parent_path
@@ -203,6 +206,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
         FROM downloads d
         CROSS JOIN users u ON u.id = d.user_id
         WHERE d.downloaded_at >= datetime('now', ?)
+          AND (d.device_id IS NULL OR d.device_id != ?)
           AND u.role = 'user'
         GROUP BY +d.user_id
         HAVING COUNT(*) >= 30
@@ -223,10 +227,11 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
      CROSS JOIN downloads d ON d.user_id = h.user_id
      JOIN users u ON u.id = d.user_id
      WHERE d.downloaded_at >= datetime('now', ?)
+       AND (d.device_id IS NULL OR d.device_id != ?)
        AND d.parent_path IN (${ph})
      GROUP BY d.parent_path, u.id
      ORDER BY first_at ASC, u.id ASC`
-  ).bind(modifier, modifier, ...paths).all();
+  ).bind(modifier, OFFICE_PREVIEW_DEVICE_ID, modifier, OFFICE_PREVIEW_DEVICE_ID, ...paths).all();
 
   const usersByPath = new Map();
   for (const m of (memberRows || [])) {
@@ -266,7 +271,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
 async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = {}) {
   const cur = parseThreePartCursor(cursor);
   const havingParts = ['COUNT(*) >= 40', 'unique_dirs >= 5'];
-  const binds = [modifier];
+  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID];
   if (cur) {
     havingParts.push('(unique_dirs < ? OR (unique_dirs = ? AND COUNT(*) < ?) OR (unique_dirs = ? AND COUNT(*) = ? AND u.id > ?))');
     binds.push(cur.a, cur.a, cur.b, cur.a, cur.b, cur.c);
@@ -292,6 +297,7 @@ async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = 
      FROM downloads d
      CROSS JOIN users u ON u.id = d.user_id
      WHERE d.downloaded_at >= datetime('now', ?)
+       AND (d.device_id IS NULL OR d.device_id != ?)
        AND u.role = 'user'
      GROUP BY +u.id
      HAVING ${havingParts.join(' AND ')}

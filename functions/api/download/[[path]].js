@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
@@ -164,15 +164,16 @@ async function recordAndGuardDownload(context, { user, key, fileSize, effectiveD
     }
 
     if (!isAdmin(user)) {
-      const riskCheck = await checkDownloadRiskGuards(env, {
-        request,
-        userId: user.id,
-        deviceId: effectiveDeviceId,
-        requestedCount: 1,
-        skipDatacenter: isOfficeSignedPath
-      });
-      if (riskCheck.blocked) {
-        return { allowed: false, status: 429, error: riskCheck.error };
+      if (!isOfficeSignedPath) {
+        const riskCheck = await checkDownloadRiskGuards(env, {
+          request,
+          userId: user.id,
+          deviceId: effectiveDeviceId,
+          requestedCount: 1
+        });
+        if (riskCheck.blocked) {
+          return { allowed: false, status: 429, error: riskCheck.error };
+        }
       }
       const today = getBeijingToday();
       const effectiveLimit = getEffectiveQuotaLimit(user);
@@ -318,11 +319,11 @@ export async function onRequest(context) {
       return new Response(JSON.stringify({ success: false, error: '链接已过期。' }), { status: 410, headers: addCorsHeaders() });
     }
     if (userId) {
-      const cookieDid = await readDeviceId(request, env);
+      const cookieDid = isOfficeSignedPath ? null : (await readDeviceId(request, env));
       if (signedDid && cookieDid && signedDid !== cookieDid) {
         return new Response(JSON.stringify({ success: false, error: '下载链接与当前设备不匹配，请重新获取。' }), { status: 403, headers: addCorsHeaders() });
       }
-      const effectiveDeviceId = cookieDid || signedDid || 'no_cookie';
+      const effectiveDeviceId = isOfficeSignedPath ? OFFICE_PREVIEW_DEVICE_ID : (cookieDid || signedDid || 'no_cookie');
       const user = await env.DB.prepare('SELECT id, role, is_banned, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userId).first();
       if (!user) {
         return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders() });

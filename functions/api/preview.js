@@ -172,7 +172,23 @@ export async function onRequest(context) {
     }
     const expiresIn = clampSignedUrlTtl(url.searchParams.get('expiresIn'), 300);
     const expires = Date.now() + expiresIn * 1000;
-    const deviceId = !isOfficePreview ? (await readDeviceId(request, env)) : null;
+    const browserDeviceId = await readDeviceId(request, env);
+    if (isOfficePreview && !isAdmin(user)) {
+      // 在用户侧按真实设备与 IP 执行风控校验，避免后续微软预览服务器触发无 Cookie 跨号拦截
+      const riskCheck = await checkDownloadRiskGuards(env, {
+        request,
+        userId: user.id,
+        deviceId: browserDeviceId || 'no_cookie',
+        requestedCount: 1
+      });
+      if (riskCheck.blocked) {
+        return new Response(JSON.stringify({ success: false, error: riskCheck.error }), {
+          status: 429,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+    }
+    const deviceId = !isOfficePreview ? browserDeviceId : null;
     const tokenPayload = deviceId ? `${key}:${expires}:${user.id}:${deviceId}` : `${key}:${expires}:${user.id}`;
     const signature = await computeDownloadSignature(secret, tokenPayload);
     const customDomain = env.CDN_DOMAIN;
