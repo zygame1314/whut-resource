@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, insertDownloadRecord, isAdmin } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -117,41 +117,36 @@ export async function onRequest(context) {
           return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
       }
-      context.waitUntil((async () => {
+      if (shouldCountThisDownload) {
+        const ip = getClientIp(request, env, 'unknown');
+        let inserted = false;
         try {
-          if (shouldCountThisDownload) {
-            await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
-          }
-          const ip = getClientIp(request, env, 'unknown');
-          await insertDownloadRecord(env, {
+          inserted = await tryInsertDownloadRecordIfNotRecent(env, {
             userId: user.id,
             fileKey: key,
             ip,
             size: object.size,
-            deviceId
+            deviceId,
+            windowSeconds: 30
           });
-          try {
-            if (env.DOWNLOAD_LOGGER) {
-              const id = env.DOWNLOAD_LOGGER.idFromName("global");
-              const stub = env.DOWNLOAD_LOGGER.get(id);
-              const filename = key.split('/').pop();
-              await stub.fetch("http://do/broadcast", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: 'download',
-                  filename: filename,
-                  timestamp: Date.now()
-                })
-              });
-            }
-          } catch (err) {
-            console.error("广播下载信息失败:", err);
-          }
         } catch (e) {
-          console.error("更新统计信息时出错:", e);
+          console.error("写入下载记录失败:", e);
         }
-      })());
+        if (inserted) {
+          context.waitUntil((async () => {
+            try {
+              await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
+              await broadcastDownloadEvent(env, {
+                filename: key.split('/').pop(),
+                dedupeKey: `dl:${user.id}:${key}`,
+                dedupeTtlMs: 30000
+              });
+            } catch (e) {
+              console.error("更新统计信息时出错:", e);
+            }
+          })());
+        }
+      }
       const textContent = await object.text();
       const updatedQuota = shouldCountThisDownload && !isAdmin(userInfo) ? await env.DB.prepare('SELECT quota_used FROM users WHERE id = ?').bind(user.id).first() : null;
       const finalQuotaUsed = updatedQuota ? updatedQuota.quota_used : userInfo.quota_used;

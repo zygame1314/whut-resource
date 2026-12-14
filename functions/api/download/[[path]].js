@@ -1,16 +1,253 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, insertDownloadRecord } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin } from '../../utils.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac', aac: 'audio/aac',
 };
+const NORMAL_DEDUP_SECONDS = 30;
+const OFFICE_PREVIEW_DEDUP_SECONDS = 300;
+const CLAIM_CACHE_CLEANUP_THRESHOLD = 2000;
+const _recentDownloadClaims = new Map();
+const _inFlightDownloadClaims = new Map();
+
+function cleanupRecentClaims(now) {
+  if (_recentDownloadClaims.size < CLAIM_CACHE_CLEANUP_THRESHOLD) return;
+  for (const [k, exp] of _recentDownloadClaims) {
+    if (exp <= now) _recentDownloadClaims.delete(k);
+  }
+}
+
+function getClientCacheControl(isSignedUrl, expires) {
+  let clientCacheControl = 'private, max-age=300';
+  if (isSignedUrl) {
+    let cacheMaxAge = 300;
+    if (expires) {
+      const remainingMs = expires - Date.now();
+      if (remainingMs > 0) {
+        cacheMaxAge = Math.min(Math.floor(remainingMs / 1000), 3600);
+      }
+    }
+    clientCacheControl = `public, max-age=${cacheMaxAge}`;
+  }
+  return clientCacheControl;
+}
+
+function parseByteRange(rangeHeader, fileSize) {
+  const suffixMatch = rangeHeader.match(/^bytes=-(\d+)$/);
+  const rangeMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
+  let start, end;
+  if (suffixMatch) {
+    const suffixLength = parseInt(suffixMatch[1], 10);
+    start = Math.max(0, fileSize - suffixLength);
+    end = fileSize - 1;
+  } else if (rangeMatch) {
+    start = rangeMatch[1] ? parseInt(rangeMatch[1], 10) : 0;
+    end = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : fileSize - 1;
+  } else {
+    return { valid: false, status: 416 };
+  }
+  if (start >= fileSize || end >= fileSize || start > end) {
+    return { valid: false, status: 416, unsatisfied: true };
+  }
+  return { valid: true, start, end };
+}
+
+function applyCommonFileHeaders(headers, { key, filename, isInline, cacheControl }) {
+  if (isInline) {
+    const ext = key.split('.').pop().toLowerCase();
+    if (INLINE_CONTENT_TYPES[ext]) {
+      headers.set('Content-Type', INLINE_CONTENT_TYPES[ext]);
+    }
+  }
+  headers.set('Accept-Ranges', 'bytes');
+  if (isInline) {
+    headers.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  } else {
+    headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  }
+  if (cacheControl) {
+    headers.set('Cache-Control', cacheControl);
+  }
+  const corsHeaders = addCorsHeaders();
+  for (const [k, v] of Object.entries(corsHeaders)) {
+    headers.set(k, v);
+  }
+}
+
+async function serveHeadResponse(env, { key, filename, isInline, isSignedUrl, expires, rangeHeader }) {
+  const object = await env.R2_bucket.head(key);
+  if (object === null) {
+    return new Response(null, {
+      status: 404,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
+  const headers = new Headers();
+  if (typeof object.writeHttpMetadata === 'function') {
+    object.writeHttpMetadata(headers);
+  }
+  if (object.httpEtag) {
+    headers.set('etag', object.httpEtag);
+  }
+  if (rangeHeader) {
+    const fileSize = object.size;
+    const parsed = parseByteRange(rangeHeader, fileSize);
+    if (!parsed.valid) {
+      const headers416 = new Headers(addCorsHeaders());
+      if (parsed.unsatisfied) {
+        headers416.set('Content-Range', `bytes */${fileSize}`);
+      }
+      return new Response(null, { status: 416, headers: headers416 });
+    }
+    const ext = key.split('.').pop().toLowerCase();
+    const rangeCacheControl = isInline && INLINE_CONTENT_TYPES[ext] ? 'private, max-age=86400' : 'no-store';
+    applyCommonFileHeaders(headers, { key, filename, isInline, cacheControl: rangeCacheControl });
+    headers.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${fileSize}`);
+    headers.set('Content-Length', String(parsed.end - parsed.start + 1));
+    return new Response(null, { status: 206, headers });
+  }
+  applyCommonFileHeaders(headers, {
+    key,
+    filename,
+    isInline,
+    cacheControl: getClientCacheControl(isSignedUrl, expires)
+  });
+  if (typeof object.size === 'number') {
+    headers.set('Content-Length', String(object.size));
+  }
+  return new Response(null, { status: 200, headers });
+}
+
+async function recordAndGuardDownload(context, { user, key, fileSize, effectiveDeviceId, isOfficeSignedPath, signature }) {
+  const { request, env } = context;
+  const dedupeWindowSeconds = isOfficeSignedPath ? OFFICE_PREVIEW_DEDUP_SECONDS : NORMAL_DEDUP_SECONDS;
+  const dedupeWindowMs = dedupeWindowSeconds * 1000;
+  // Office 在线预览会由微软服务在数分钟内多次探测与拉取同一文件，使用更长窗口并与普通下载键隔离
+  const claimKey = isOfficeSignedPath ? `o:${user.id}:${key}` : `d:${user.id}:${key}`;
+  const now = Date.now();
+  cleanupRecentClaims(now);
+
+  const existingInFlight = _inFlightDownloadClaims.get(claimKey);
+  if (existingInFlight) {
+    const claimed = await existingInFlight;
+    if (claimed) {
+      return { allowed: true };
+    }
+  }
+
+  const cachedExpiry = _recentDownloadClaims.get(claimKey);
+  if (cachedExpiry && cachedExpiry > Date.now()) {
+    return { allowed: true };
+  }
+
+  let resolveInFlight;
+  const inFlightPromise = new Promise((resolve) => {
+    resolveInFlight = resolve;
+  });
+  _inFlightDownloadClaims.set(claimKey, inFlightPromise);
+
+  let claimedSuccess = false;
+  try {
+    const windowModifier = `-${dedupeWindowSeconds} seconds`;
+    const recentDuplicate = await env.DB.prepare(
+      `SELECT id FROM downloads
+         WHERE user_id = ? AND file_key = ?
+           AND downloaded_at > DATETIME('now', ?)
+         LIMIT 1`
+    ).bind(user.id, key, windowModifier).first();
+
+    if (recentDuplicate) {
+      _recentDownloadClaims.set(claimKey, Date.now() + dedupeWindowMs);
+      claimedSuccess = true;
+      return { allowed: true };
+    }
+
+    if (!isAdmin(user)) {
+      const riskCheck = await checkDownloadRiskGuards(env, {
+        request,
+        userId: user.id,
+        deviceId: effectiveDeviceId,
+        requestedCount: 1,
+        skipDatacenter: isOfficeSignedPath
+      });
+      if (riskCheck.blocked) {
+        return { allowed: false, status: 429, error: riskCheck.error };
+      }
+      const today = getBeijingToday();
+      const effectiveLimit = getEffectiveQuotaLimit(user);
+      let quotaUpdated = false;
+      if (user.last_download_date !== today) {
+        await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
+        quotaUpdated = true;
+      } else {
+        const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
+        if (result.success && result.meta.changes > 0) {
+          quotaUpdated = true;
+        }
+      }
+      if (!quotaUpdated) {
+        return { allowed: false, status: 403, error: '今日下载次数已达上限。' };
+      }
+    }
+
+    const ip = getClientIp(request, env, 'unknown');
+    let inserted = false;
+    try {
+      inserted = await tryInsertDownloadRecordIfNotRecent(env, {
+        userId: user.id,
+        fileKey: key,
+        ip,
+        size: fileSize,
+        deviceId: effectiveDeviceId,
+        windowSeconds: dedupeWindowSeconds
+      });
+    } catch (e) {
+      console.error('写入下载记录失败:', e);
+    }
+
+    _recentDownloadClaims.set(claimKey, Date.now() + dedupeWindowMs);
+    claimedSuccess = true;
+
+    if (inserted) {
+      const filename = key.split('/').pop();
+      const dedupeKey = isOfficeSignedPath && signature ? `office:${signature}` : `dl:${user.id}:${key}`;
+      context.waitUntil((async () => {
+        try {
+          await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
+          await broadcastDownloadEvent(env, {
+            filename,
+            dedupeKey,
+            dedupeTtlMs: dedupeWindowMs
+          });
+        } catch (e) {
+          console.error('更新统计信息时出错:', e);
+        }
+      })());
+    }
+
+    return { allowed: true };
+  } finally {
+    if (_inFlightDownloadClaims.get(claimKey) === inFlightPromise) {
+      _inFlightDownloadClaims.delete(claimKey);
+    }
+    resolveInFlight(claimedSuccess);
+  }
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const path = params.path;
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: addCorsHeaders() });
   }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response(JSON.stringify({ success: false, error: '方法不允许' }), {
+      status: 405,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json', 'Allow': 'GET, HEAD, OPTIONS' }),
+    });
+  }
+  const isHeadRequest = request.method === 'HEAD';
   const url = new URL(request.url);
   let key;
   let isSignedUrl = false;
@@ -93,76 +330,24 @@ export async function onRequest(context) {
       if (user.is_banned) {
         return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
       }
-      const today = getBeijingToday();
-      const recentDuplicate = await env.DB.prepare(
-        `SELECT id FROM downloads
-           WHERE user_id = ? AND file_key = ?
-             AND downloaded_at > DATETIME('now', '-30 seconds')`
-      ).bind(user.id, key).first();
-      const shouldCountThisDownload = !recentDuplicate;
-      if (shouldCountThisDownload && user.role !== 'admin' && user.role !== 'super_admin') {
-        const riskCheck = await checkDownloadRiskGuards(env, {
-          request,
-          userId: user.id,
-          deviceId: effectiveDeviceId,
-          requestedCount: 1,
-          skipDatacenter: isOfficeSignedPath
+      if (!isHeadRequest) {
+        const fileInfo = await env.DB.prepare('SELECT size FROM files WHERE key = ?').bind(key).first();
+        const fileSize = fileInfo ? fileInfo.size : 0;
+        const guardResult = await recordAndGuardDownload(context, {
+          user,
+          key,
+          fileSize,
+          effectiveDeviceId,
+          isOfficeSignedPath,
+          signature
         });
-        if (riskCheck.blocked) {
-          return new Response(JSON.stringify({ success: false, error: riskCheck.error }), { status: 429, headers: addCorsHeaders() });
-        }
-        const effectiveLimit = getEffectiveQuotaLimit(user);
-        let quotaUpdated = false;
-        if (user.last_download_date !== today) {
-          await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
-          quotaUpdated = true;
-        } else {
-          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
-          if (result.success && result.meta.changes > 0) {
-            quotaUpdated = true;
-          }
-        }
-        if (!quotaUpdated) {
-          return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), { status: 403, headers: addCorsHeaders() });
+        if (!guardResult.allowed) {
+          return new Response(JSON.stringify({ success: false, error: guardResult.error }), {
+            status: guardResult.status,
+            headers: addCorsHeaders()
+          });
         }
       }
-      const fileInfo = await env.DB.prepare('SELECT size FROM files WHERE key = ?').bind(key).first();
-      const fileSize = fileInfo ? fileInfo.size : 0;
-      context.waitUntil((async () => {
-        try {
-          if (shouldCountThisDownload) {
-            await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
-          }
-          const ip = getClientIp(request, env, 'unknown');
-          await insertDownloadRecord(env, {
-            userId: user.id,
-            fileKey: key,
-            ip,
-            size: fileSize,
-            deviceId: effectiveDeviceId
-          });
-          try {
-            if (env.DOWNLOAD_LOGGER) {
-              const id = env.DOWNLOAD_LOGGER.idFromName("global");
-              const stub = env.DOWNLOAD_LOGGER.get(id);
-              const filename = key.split('/').pop();
-              await stub.fetch("http://do/broadcast", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  type: 'download',
-                  filename: filename,
-                  timestamp: Date.now()
-                })
-              });
-            }
-          } catch (err) {
-            console.error("广播下载信息失败:", err);
-          }
-        } catch (e) {
-          console.error("更新统计信息时出错:", e);
-        }
-      })());
     }
   } else {
     let token = null;
@@ -186,7 +371,6 @@ export async function onRequest(context) {
     if (user.is_banned) {
       return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
     }
-    const today = getBeijingToday();
     const effectiveDeviceId = (await readDeviceId(request, env)) || 'no_cookie';
     if (Array.isArray(path)) {
       key = decodeURIComponent(path.join('/'));
@@ -200,69 +384,30 @@ export async function onRequest(context) {
     if (!fileInfo) {
       return new Response(JSON.stringify({ success: false, error: '索引中未找到文件。' }), { status: 404, headers: addCorsHeaders() });
     }
-    if (user.role !== 'admin' && user.role !== 'super_admin') {
-      const riskCheck = await checkDownloadRiskGuards(env, {
-        request,
-        userId: user.id,
-        deviceId: effectiveDeviceId,
-        requestedCount: 1
+    if (!isHeadRequest) {
+      const guardResult = await recordAndGuardDownload(context, {
+        user,
+        key,
+        fileSize: fileInfo.size,
+        effectiveDeviceId,
+        isOfficeSignedPath: false,
+        signature: null
       });
-      if (riskCheck.blocked) {
-        return new Response(JSON.stringify({ success: false, error: riskCheck.error }), { status: 429, headers: addCorsHeaders() });
-      }
-      const effectiveLimit = getEffectiveQuotaLimit(user);
-      let quotaUpdated = false;
-      if (user.last_download_date !== today) {
-        await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
-        quotaUpdated = true;
-      } else {
-        const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
-        if (result.success && result.meta.changes > 0) {
-          quotaUpdated = true;
-        }
-      }
-      if (!quotaUpdated) {
-        return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), { status: 403, headers: addCorsHeaders() });
+      if (!guardResult.allowed) {
+        return new Response(JSON.stringify({ success: false, error: guardResult.error }), {
+          status: guardResult.status,
+          headers: addCorsHeaders()
+        });
       }
     }
-    context.waitUntil((async () => {
-      try {
-        await env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE key = ?').bind(key).run();
-        const ip = getClientIp(request, env, 'unknown');
-        await insertDownloadRecord(env, {
-          userId: user.id,
-          fileKey: key,
-          ip,
-          size: fileInfo.size,
-          deviceId: effectiveDeviceId
-        });
-        try {
-          if (env.DOWNLOAD_LOGGER) {
-            const id = env.DOWNLOAD_LOGGER.idFromName("global");
-            const stub = env.DOWNLOAD_LOGGER.get(id);
-            const filename = key.split('/').pop();
-            await stub.fetch("http://do/broadcast", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                type: 'download',
-                filename: filename,
-                timestamp: Date.now()
-              })
-            });
-          }
-        } catch (err) {
-          console.error("广播下载信息失败:", err);
-        }
-      } catch (e) {
-        console.error("更新统计信息时出错:", e);
-      }
-    })());
   }
   try {
     const isInline = url.searchParams.get('inline') === 'true';
     const filename = key.split('/').pop();
     const rangeHeader = request.headers.get('Range');
+    if (isHeadRequest) {
+      return await serveHeadResponse(env, { key, filename, isInline, isSignedUrl, expires, rangeHeader });
+    }
     if (rangeHeader) {
       const object = await env.R2_bucket.head(key);
       if (object === null) {
@@ -272,29 +417,19 @@ export async function onRequest(context) {
         });
       }
       const fileSize = object.size;
-      const suffixMatch = rangeHeader.match(/^bytes=-(\d+)$/);
-      const rangeMatch = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
-      let start, end;
-      if (suffixMatch) {
-        const suffixLength = parseInt(suffixMatch[1], 10);
-        start = Math.max(0, fileSize - suffixLength);
-        end = fileSize - 1;
-      } else if (rangeMatch) {
-        start = rangeMatch[1] ? parseInt(rangeMatch[1], 10) : 0;
-        end = rangeMatch[2] ? parseInt(rangeMatch[2], 10) : fileSize - 1;
-      } else {
+      const parsed = parseByteRange(rangeHeader, fileSize);
+      if (!parsed.valid) {
+        if (parsed.unsatisfied) {
+          const headers416 = new Headers(addCorsHeaders());
+          headers416.set('Content-Range', `bytes */${fileSize}`);
+          return new Response(null, { status: 416, headers: headers416 });
+        }
         return new Response(JSON.stringify({ success: false, error: '无效的 Range 请求。' }), {
           status: 416,
           headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });
       }
-      if (start >= fileSize || end >= fileSize || start > end) {
-        const headers416 = new Headers();
-        headers416.set('Content-Range', `bytes */${fileSize}`);
-        const cors416 = addCorsHeaders();
-        for (const [k, v] of Object.entries(cors416)) { headers416.set(k, v); }
-        return new Response(null, { status: 416, headers: headers416 });
-      }
+      const { start, end } = parsed;
       const rangeR2 = { offset: start, length: end - start + 1 };
       const rangeObject = await env.R2_bucket.get(key, { range: rangeR2 });
       if (rangeObject === null) {
@@ -305,27 +440,11 @@ export async function onRequest(context) {
       }
       const headers = new Headers();
       rangeObject.writeHttpMetadata(headers);
-      if (isInline) {
-        const ext = key.split('.').pop().toLowerCase();
-        if (INLINE_CONTENT_TYPES[ext]) {
-          headers.set('Content-Type', INLINE_CONTENT_TYPES[ext]);
-        }
-      }
+      const ext = key.split('.').pop().toLowerCase();
+      const rangeCacheControl = isInline && INLINE_CONTENT_TYPES[ext] ? 'private, max-age=86400' : 'no-store';
+      applyCommonFileHeaders(headers, { key, filename, isInline, cacheControl: rangeCacheControl });
       headers.set('Content-Range', `bytes ${start}-${end}/${fileSize}`);
       headers.set('Content-Length', String(end - start + 1));
-      headers.set('Accept-Ranges', 'bytes');
-      if (isInline && INLINE_CONTENT_TYPES[key.split('.').pop().toLowerCase()]) {
-        headers.set('Cache-Control', 'private, max-age=86400');
-      } else {
-        headers.set('Cache-Control', 'no-store');
-      }
-      if (isInline) {
-        headers.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
-      } else {
-        headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
-      }
-      const corsHeaders = addCorsHeaders();
-      for (const [k, v] of Object.entries(corsHeaders)) { headers.set(k, v); }
       return new Response(rangeObject.body, { status: 206, headers });
     }
     const cache = caches.default;
@@ -333,31 +452,11 @@ export async function onRequest(context) {
     const cacheKey = new Request(cacheKeyUrl.toString(), {
       method: 'GET',
     });
-    let clientCacheControl = 'private, max-age=300';
-    if (isSignedUrl) {
-      let cacheMaxAge = 300;
-      if (expires) {
-        const remainingMs = expires - Date.now();
-        if (remainingMs > 0) {
-          cacheMaxAge = Math.min(Math.floor(remainingMs / 1000), 3600);
-        }
-      }
-      clientCacheControl = `public, max-age=${cacheMaxAge}`;
-    }
+    const clientCacheControl = getClientCacheControl(isSignedUrl, expires);
     let cachedResponse = await cache.match(cacheKey);
     if (cachedResponse) {
       const responseHeaders = new Headers(cachedResponse.headers);
-      responseHeaders.set('Cache-Control', clientCacheControl);
-      const corsHeaders = addCorsHeaders();
-      for (const [k, v] of Object.entries(corsHeaders)) {
-        responseHeaders.set(k, v);
-      }
-      if (isInline) {
-        const ext = key.split('.').pop().toLowerCase();
-        if (INLINE_CONTENT_TYPES[ext]) {
-          responseHeaders.set('Content-Type', INLINE_CONTENT_TYPES[ext]);
-        }
-      }
+      applyCommonFileHeaders(responseHeaders, { key, filename, isInline, cacheControl: clientCacheControl });
       return new Response(cachedResponse.body, {
         status: cachedResponse.status,
         headers: responseHeaders,
@@ -372,27 +471,11 @@ export async function onRequest(context) {
     }
     const headers = new Headers();
     object.writeHttpMetadata(headers);
-    if (isInline) {
-      const ext = key.split('.').pop().toLowerCase();
-      if (INLINE_CONTENT_TYPES[ext]) {
-        headers.set('Content-Type', INLINE_CONTENT_TYPES[ext]);
-      }
-    }
     headers.set('etag', object.httpEtag);
     if (typeof object.size === 'number') {
       headers.set('Content-Length', String(object.size));
     }
-    headers.set('Accept-Ranges', 'bytes');
-    if (isInline) {
-      headers.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    } else {
-      headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    }
-    headers.set('Cache-Control', clientCacheControl);
-    const corsHeaders = addCorsHeaders();
-    for (const [k, v] of Object.entries(corsHeaders)) {
-      headers.set(k, v);
-    }
+    applyCommonFileHeaders(headers, { key, filename, isInline, cacheControl: clientCacheControl });
     const [clientStream, cacheStream] = object.body ? object.body.tee() : [null, null];
     if (cacheStream) {
       const edgeHeaders = new Headers(headers);

@@ -30,6 +30,7 @@ export class DownloadLogger {
         this.state = state;
         this.env = env;
         this.onlineCount = null;
+        this.recentDownloadBroadcasts = new Map();
     }
     async fetch(request) {
         const url = new URL(request.url);
@@ -74,6 +75,13 @@ export class DownloadLogger {
         }
         if (url.pathname === "/broadcast" && request.method === "POST") {
             const data = await request.json();
+            if (data && data.type === 'download' && this._isDuplicateDownloadBroadcast(data)) {
+                return new Response("OK", { status: 200 });
+            }
+            if (data && typeof data === 'object') {
+                delete data.dedupeKey;
+                delete data.dedupeTtlMs;
+            }
             this.broadcast(data);
             return new Response("OK", { status: 200 });
         }
@@ -84,6 +92,23 @@ export class DownloadLogger {
             });
         }
         return new Response("未找到", { status: 404 });
+    }
+    _isDuplicateDownloadBroadcast(data) {
+        const key = typeof data.dedupeKey === 'string' && data.dedupeKey ? data.dedupeKey : '';
+        if (!key) return false;
+        const now = Date.now();
+        if (this.recentDownloadBroadcasts.size > 1000) {
+            for (const [k, exp] of this.recentDownloadBroadcasts) {
+                if (exp <= now) this.recentDownloadBroadcasts.delete(k);
+            }
+        }
+        const existingExp = this.recentDownloadBroadcasts.get(key);
+        if (existingExp && existingExp > now) {
+            return true;
+        }
+        const ttl = Math.min(Math.max(Number(data.dedupeTtlMs) || 30000, 1000), 600000);
+        this.recentDownloadBroadcasts.set(key, now + ttl);
+        return false;
     }
     _ensureCounter() {
         if (this.onlineCount === null) {

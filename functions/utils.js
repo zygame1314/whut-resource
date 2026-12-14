@@ -2810,6 +2810,92 @@ export async function insertDownloadRecord(env, { userId, fileKey, ip, size, dev
   }
 }
 
+/**
+ * 仅在窗口期内不存在同用户同文件记录时写入 downloads，避免并发或分段请求重复记账。
+ */
+export async function tryInsertDownloadRecordIfNotRecent(env, { userId, fileKey, ip, size, deviceId, windowSeconds = 30 }) {
+  if (!env?.DB) return true;
+  const parentPath = extractParentPath(fileKey);
+  const safeDeviceId = deviceId || 'no_cookie';
+  const safeWindow = Math.max(1, Math.floor(Number(windowSeconds) || 30));
+  const windowModifier = `-${safeWindow} seconds`;
+  try {
+    const result = await env.DB.prepare(
+      `INSERT INTO downloads (user_id, file_key, ip_address, size, device_id, parent_path)
+       SELECT ?, ?, ?, ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM downloads
+         WHERE user_id = ? AND file_key = ?
+           AND downloaded_at > DATETIME('now', ?)
+       )`
+    ).bind(
+      userId,
+      fileKey,
+      ip || 'unknown',
+      size || 0,
+      safeDeviceId,
+      parentPath,
+      userId,
+      fileKey,
+      windowModifier
+    ).run();
+    return Boolean(result?.success && (result?.meta?.changes ?? 0) > 0);
+  } catch (e) {
+    if (isMissingRiskColumnError(e)) {
+      if (!_warnedMissingRiskColumns) {
+        _warnedMissingRiskColumns = true;
+        console.warn('[anti-relay] downloads 表尚未迁移 device_id/parent_path 字段，回退旧写入');
+      }
+      const fallback = await env.DB.prepare(
+        `INSERT INTO downloads (user_id, file_key, ip_address, size)
+         SELECT ?, ?, ?, ?
+         WHERE NOT EXISTS (
+           SELECT 1 FROM downloads
+           WHERE user_id = ? AND file_key = ?
+             AND downloaded_at > DATETIME('now', ?)
+         )`
+      ).bind(
+        userId,
+        fileKey,
+        ip || 'unknown',
+        size || 0,
+        userId,
+        fileKey,
+        windowModifier
+      ).run();
+      return Boolean(fallback?.success && (fallback?.meta?.changes ?? 0) > 0);
+    }
+    throw e;
+  }
+}
+
+/**
+ * 向全局 DownloadLogger Durable Object 广播单次下载通知。
+ */
+export async function broadcastDownloadEvent(env, { filename, dedupeKey = '', dedupeTtlMs = 30000 }) {
+  if (!env?.DOWNLOAD_LOGGER || !filename) return;
+  try {
+    const id = env.DOWNLOAD_LOGGER.idFromName('global');
+    const stub = env.DOWNLOAD_LOGGER.get(id);
+    const payload = {
+      type: 'download',
+      filename,
+      timestamp: Date.now()
+    };
+    if (dedupeKey) {
+      payload.dedupeKey = dedupeKey;
+      payload.dedupeTtlMs = dedupeTtlMs;
+    }
+    await stub.fetch('http://do/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    console.error('广播下载信息失败:', err);
+  }
+}
+
 export async function verifyPowGatewayToken({ token, action, bind = '', minBits = 0 }, env) {
   if (!token || typeof token !== 'string') {
     return { valid: false, error: '请先完成人机验证' };
