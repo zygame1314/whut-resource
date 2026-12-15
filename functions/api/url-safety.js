@@ -28,20 +28,72 @@ const FAVICON_SERVICES = [
     { url: (origin) => `https://favicon.im/${origin}`, referer: null },
     { url: (origin) => `https://api.iowen.cn/favicon/${origin.replace(/^https?:\/\//, '').replace(/\/$/, '')}.png`, referer: 'https://www.baidu.com/' },
 ];
+function domainPattern(domain) {
+    const escaped = domain.replace(/\./g, '\\.');
+    return new RegExp(`(?:^|\\.)${escaped}$`, 'i');
+}
+
+const WHUT_DEFAULT_DESC = '武汉理工大学校内网站或内网系统，可能需要连接校园网、通过 WebVPN 访问或进行统一身份认证。';
+const WHUT_FALLBACK_FAVICON = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1d4ed8"/><path d="M32 12L10 23l22 11 22-11-22-11zm-14 17v12c0 5.5 6.3 10 14 10s14-4.5 14-10V29l-14 7-14-7z" fill="#fff"/></svg>')}`;
+let whutFaviconCache = null;
+
+const WHUT_PRESETS = [
+    { pattern: domainPattern('i.whut.edu.cn'), title: '武汉理工大学校园信息网', description: '武汉理工大学校内信息发布平台，发布学校各部门、学院通知公告及校内新闻动态（通常需校园网或 VPN/WebVPN 访问）。', isWhut: true },
+    { pattern: domainPattern('zhlgd.whut.edu.cn'), title: '智慧理工大（统一身份认证）', description: '武汉理工大学统一身份认证与一站式网上服务门户，支持单点登录校内各业务系统。', isWhut: true },
+    { pattern: domainPattern('webvpn.whut.edu.cn'), title: '武汉理工大学 WebVPN', description: '武汉理工大学校外安全访问入口，校外免客户端登录即可访问校内内网系统与学术资源。', isWhut: true },
+    { pattern: domainPattern('vpn.whut.edu.cn'), title: '武汉理工大学校园 VPN', description: '武汉理工大学校外 VPN 接入服务（aTrust），用于校外访问校内专网资源。', isWhut: true },
+    { pattern: domainPattern('jwxt.whut.edu.cn'), title: '武汉理工大学本科生教务系统', description: '武汉理工大学教务管理信息系统（课表、成绩、学籍与考务查询），通常需校园网或 WebVPN 访问。', isWhut: true },
+    { pattern: domainPattern('jwxk.whut.edu.cn'), title: '武汉理工大学本科生选课系统', description: '武汉理工大学本科生网上选课系统，通常仅在选课期间或校园网/WebVPN 环境下开放。', isWhut: true },
+    { pattern: domainPattern('jwc.whut.edu.cn'), title: '武汉理工大学本科生院（教务处）', description: '武汉理工大学本科生院官方网站，发布教学通知、培养方案、考试安排与教务系统入口。', isWhut: true },
+    { pattern: domainPattern('yjsgl.whut.edu.cn'), title: '武汉理工大学研究生教育管理信息系统', description: '武汉理工大学研究生教务与培养管理系统，提供选课、成绩、培养方案及学位申请等服务。', isWhut: true },
+    { pattern: domainPattern('gd.whut.edu.cn'), title: '武汉理工大学研究生院', description: '武汉理工大学研究生院官方网站，发布招生、培养、学位管理与各类研究生通知。', isWhut: true },
+    { pattern: domainPattern('jxpt.whut.edu.cn'), title: '武汉理工大学在线教育综合平台', description: '武汉理工大学网络教学平台，提供课程资料下载、作业提交与在线学习互动。', isWhut: true },
+    { pattern: domainPattern('lib.whut.edu.cn'), title: '武汉理工大学图书馆', description: '武汉理工大学图书馆，提供馆藏检索、座位与空间预约、学位论文及中外文学术数据库访问。', isWhut: true },
+    { pattern: domainPattern('yktapp.whut.edu.cn'), title: '武汉理工大学校园一卡通', description: '武汉理工大学校园一卡通服务平台，用于校园卡充值、消费查询及统一认证服务。', isWhut: true },
+    { pattern: domainPattern('mail.whut.edu.cn'), title: '武汉理工大学校园邮箱', description: '武汉理工大学师生官方电子邮箱（@whut.edu.cn）登录入口。', isWhut: true },
+    { pattern: domainPattern('nic.whut.edu.cn'), title: '武汉理工大学网络信息中心', description: '武汉理工大学网络信息中心，提供校园网指南、一卡通、统一身份认证与信息化服务支持。', isWhut: true },
+    { pattern: domainPattern('jcc.whut.edu.cn'), title: '武汉理工大学计划财务处', description: '武汉理工大学计划财务处及财务综合服务入口，提供财务公告与报销查询。', isWhut: true },
+    { pattern: domainPattern('pay.whut.edu.cn'), title: '武汉理工大学校园统一缴费平台', description: '武汉理工大学校园统一支付与学杂费网上缴费平台。', isWhut: true },
+    { pattern: domainPattern('cwsf.whut.edu.cn'), title: '武汉理工大学财务缴费平台', description: '武汉理工大学校园学杂费网上缴费与查询平台。', isWhut: true },
+    { pattern: domainPattern('xuegong.whut.edu.cn'), title: '武汉理工大学智慧学工平台', description: '武汉理工大学学生工作综合管理与服务平台。', isWhut: true },
+    { pattern: domainPattern('xgb.whut.edu.cn'), title: '武汉理工大学学生工作部', description: '武汉理工大学学生工作部官方网站，发布学生管理、资助与日常通知。', isWhut: true },
+    { pattern: domainPattern('stuplaza.whut.edu.cn'), title: '武汉理工大学学工在线', description: '武汉理工大学学工在线平台，提供思想政治教育、奖惩资助与学生日常服务。', isWhut: true },
+    { pattern: domainPattern('scc.whut.edu.cn'), title: '武汉理工大学就业信息网', description: '武汉理工大学学生就业指导中心，提供招聘信息、宣讲会日程与就业手续服务。', isWhut: true },
+    { pattern: domainPattern('welcome.whut.edu.cn'), title: '武汉理工大学迎新网', description: '武汉理工大学新生线上报到、入学指南与信息填报入口。', isWhut: true },
+    { pattern: domainPattern('aqjc.whut.edu.cn'), title: '武汉理工大学智慧实验室安全管理平台', description: '武汉理工大学实验室安全准入考试、隐患排查与安全管理平台。', isWhut: true },
+    { pattern: domainPattern('kfy.whut.edu.cn'), title: '武汉理工大学科学技术发展院', description: '武汉理工大学科学技术发展院官网，发布科研项目申报与科技管理信息。', isWhut: true },
+    { pattern: domainPattern('cgyztb.whut.edu.cn'), title: '武汉理工大学采购与招标管理办公室', description: '武汉理工大学招标公告与采购业务管理平台。', isWhut: true },
+    { pattern: /^(?:www\.)?whut\.edu\.cn$/i, title: '武汉理工大学官网', description: '武汉理工大学（WHUT）官方门户网站。', isWhut: true },
+];
+
+const MATRIX_FRIEND_PRESETS = [
+    { pattern: domainPattern('resource.haolishare.com'), title: '武理资源共享平台', description: '一个无偿分享武理学习资源的小站。人会各奔东西，但知识永恒传承。', domain: 'resource.haolishare.com' },
+    { pattern: domainPattern('exam.haoli.space'), title: '武理 · 题栈 —— CWA', description: '在线组题练习', domain: 'exam.haoli.space' },
+    { pattern: domainPattern('resource.law100.xyz'), title: 'Resource —— law100', description: '高速下载资源站大文件', domain: 'resource.law100.xyz' },
+    { pattern: domainPattern('zongce.haolishare.com'), title: '综测计算器 —— 毫厘', description: '综合素质测评核算', domain: 'zongce.haolishare.com' },
+    { pattern: domainPattern('pe.melichem.cn'), title: '体育在线考试题库 —— MeLi', description: '体育理论考试题目查询', domain: 'pe.melichem.cn' },
+    { pattern: domainPattern('home.haolishare.com'), title: '毫厘 — 站长主页', description: '武理资源共享平台站长主页', domain: 'home.haolishare.com' },
+    { pattern: domainPattern('blog.zygame1314.com'), title: 'zygame1314 — 开发者主页', description: '武理资源共享平台开发者主页与博客', domain: 'blog.zygame1314.com' },
+    { pattern: domainPattern('github.com'), pathPattern: /^\/zygame1314\/whut-resource(?:\/.*)?$/i, title: 'whut-resource — GitHub 仓库', description: '武理资源共享平台开源仓库，源码、反馈与共建', domain: 'github.com' },
+    { pattern: domainPattern('xiaoya-get.zygame1314.com'), title: '便捷服务', description: '小雅、清华社等快速方案', domain: 'xiaoya-get.zygame1314.com' },
+];
+
 const SPA_PRESETS = [
-    { pattern: /bilibili\.com/, title: '哔哩哔哩', description: '哔哩哔哩是国内知名的视频弹幕网站，这里有及时的动漫新番，活跃的ACG氛围，有创意的Up主。', domain: 'bilibili.com' },
-    { pattern: /123pan\.com/, title: '123云盘', description: '123云盘为您提供高速、安全、稳定的网盘存储服务。', domain: '123pan.com' },
-    { pattern: /douyin\.com/, title: '抖音', description: '抖音 - 记录美好生活', domain: 'douyin.com' },
-    { pattern: /kdocs\.cn/, title: '金山文档', description: '金山文档是一款可多人实时协作编辑的在线文档，修改后自动保存，无需转换格式，支持多人在线协作编辑文档和表格。', domain: 'kdocs.cn' },
-    { pattern: /docs\.qq\.com/, title: '腾讯文档', description: '腾讯文档是一款可多人协作的在线文档，支持Word、Excel和PPT类型，支持多人实时编辑、批注和修订。', domain: 'docs.qq.com' },
-    { pattern: /shimo\.im/, title: '石墨文档', description: '石墨文档，全新一代云端 Office，支持多人在线协作编辑文档和表格。', domain: 'shimo.im' },
-    { pattern: /yuque\.com/, title: '语雀', description: '语雀，专业的云端知识库，面向个人和团队，提供构建知识体系的全新方式。', domain: 'yuque.com' },
-    { pattern: /pan\.baidu\.com/, title: '百度网盘', description: '百度网盘为您提供文件的网络备份、同步和分享服务。空间大、速度快、安全稳固。', domain: 'pan.baidu.com' },
-    { pattern: /pan\.quark\.cn/, title: '夸克网盘', description: '夸克网盘是夸克推出的云端存储服务，覆盖手机、PC、iPad三端，致力于为用户提供高效、智能、安全的数据存储与处理服务。', domain: 'pan.quark.cn' },
-    { pattern: /lanzou.\.com/, title: '蓝奏云', description: '蓝奏云网盘，不限速，支持云存储、云分享。', domain: 'lanzou.com' },
-    { pattern: /feishu\.cn/, title: '飞书', description: '飞书是字节跳动旗下先进企业协作与管理平台，一站式整合即时沟通、日历、音视频会议、云文档、云盘、工作台等功能。', domain: 'feishu.cn' },
-    { pattern: /alipan\.com/, title: '阿里云盘', description: '阿里云盘是一款速度快、不打扰、够安全、易于分享的网盘。', domain: 'alipan.com' },
-    { pattern: /xiaohongshu\.com/, title: '小红书', description: '小红书 - 你的生活兴趣社区。', domain: 'xiaohongshu.com' }
+    ...WHUT_PRESETS,
+    ...MATRIX_FRIEND_PRESETS,
+    { pattern: domainPattern('bilibili.com'), title: '哔哩哔哩', description: '哔哩哔哩是国内知名的视频弹幕网站，这里有及时的动漫新番，活跃的ACG氛围，有创意的Up主。', domain: 'bilibili.com' },
+    { pattern: domainPattern('123pan.com'), title: '123云盘', description: '123云盘为您提供高速、安全、稳定的网盘存储服务。', domain: '123pan.com' },
+    { pattern: domainPattern('douyin.com'), title: '抖音', description: '抖音 - 记录美好生活', domain: 'douyin.com' },
+    { pattern: domainPattern('kdocs.cn'), title: '金山文档', description: '金山文档是一款可多人实时协作编辑的在线文档，修改后自动保存，无需转换格式，支持多人在线协作编辑文档和表格。', domain: 'kdocs.cn' },
+    { pattern: domainPattern('docs.qq.com'), title: '腾讯文档', description: '腾讯文档是一款可多人协作的在线文档，支持Word、Excel和PPT类型，支持多人实时编辑、批注和修订。', domain: 'docs.qq.com' },
+    { pattern: domainPattern('shimo.im'), title: '石墨文档', description: '石墨文档，全新一代云端 Office，支持多人在线协作编辑文档和表格。', domain: 'shimo.im' },
+    { pattern: domainPattern('yuque.com'), title: '语雀', description: '语雀，专业的云端知识库，面向个人和团队，提供构建知识体系的全新方式。', domain: 'yuque.com' },
+    { pattern: domainPattern('pan.baidu.com'), title: '百度网盘', description: '百度网盘为您提供文件的网络备份、同步和分享服务。空间大、速度快、安全稳固。', domain: 'pan.baidu.com' },
+    { pattern: domainPattern('pan.quark.cn'), title: '夸克网盘', description: '夸克网盘是夸克推出的云端存储服务，覆盖手机、PC、iPad三端，致力于为用户提供高效、智能、安全的数据存储与处理服务。', domain: 'pan.quark.cn' },
+    { pattern: /^(?:[^.]+\.)*lanzou.\.com$/i, title: '蓝奏云', description: '蓝奏云网盘，不限速，支持云存储、云分享。', domain: 'lanzou.com' },
+    { pattern: domainPattern('feishu.cn'), title: '飞书', description: '飞书是字节跳动旗下先进企业协作与管理平台，一站式整合即时沟通、日历、音视频会议、云文档、云盘、工作台等功能。', domain: 'feishu.cn' },
+    { pattern: domainPattern('alipan.com'), title: '阿里云盘', description: '阿里云盘是一款速度快、不打扰、够安全、易于分享的网盘。', domain: 'alipan.com' },
+    { pattern: domainPattern('xiaohongshu.com'), title: '小红书', description: '小红书 - 你的生活兴趣社区。', domain: 'xiaohongshu.com' }
 ];
 function parseIpv4(host) {
     const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -104,7 +156,7 @@ function isBlockedHostname(hostname) {
     if (ip.includes(':')) return isBlockedIpv6(ip);
     return false;
 }
-async function safeFetch(url, options = {}, maxRedirects = 3) {
+async function safeFetchWithFinalUrl(url, options = {}, maxRedirects = 3) {
     let current = url;
     for (let i = 0; i <= maxRedirects; i++) {
         const target = new URL(current);
@@ -117,13 +169,17 @@ async function safeFetch(url, options = {}, maxRedirects = 3) {
         const response = await fetch(current, { ...options, redirect: 'manual' });
         if (response.status >= 300 && response.status < 400) {
             const location = response.headers.get('location');
-            if (!location) return response;
+            if (!location) return { response, finalUrl: current };
             current = new URL(location, current).toString();
             continue;
         }
-        return response;
+        return { response, finalUrl: current };
     }
     throw new Error('重定向次数过多');
+}
+async function safeFetch(url, options = {}, maxRedirects = 3) {
+    const { response } = await safeFetchWithFinalUrl(url, options, maxRedirects);
+    return response;
 }
 async function fetchFaviconAsDataUrl(faviconUrl, externalSignal = null) {
     try {
@@ -192,35 +248,75 @@ async function fetchFaviconFromServices(origin, externalSignal = null) {
         return null;
     }
 }
+function isWhutHostname(hostname) {
+    const h = String(hostname || '').toLowerCase().replace(/\.+$/, '');
+    return h === 'whut.edu.cn' || h.endsWith('.whut.edu.cn');
+}
+
+function isWhutSsoLoginUrl(url) {
+    return /zhlgd\.whut\.edu\.cn\/tpass/i.test(url) || /\/cas\/login/i.test(url);
+}
+
+async function getWhutFavicon(externalSignal = null) {
+    if (whutFaviconCache) return whutFaviconCache;
+    const fetched = await fetchFaviconFromServices('https://www.whut.edu.cn/', externalSignal);
+    if (fetched) {
+        whutFaviconCache = fetched;
+        return fetched;
+    }
+    return WHUT_FALLBACK_FAVICON;
+}
+
+async function buildWhutFallbackInfo(hostname, externalSignal = null) {
+    return {
+        title: `武汉理工大学校内系统 (${hostname})`,
+        description: WHUT_DEFAULT_DESC,
+        favicon: await getWhutFavicon(externalSignal),
+    };
+}
+
 async function fetchPageInfo(url, externalSignal = null) {
+    let urlObj;
     try {
-        try {
-            const urlObj = new URL(url);
-            const preset = SPA_PRESETS.find(p => p.pattern.test(urlObj.hostname));
-            if (preset) {
-                if (preset.favicon) {
-                    return {
-                        title: preset.title,
-                        description: preset.description,
-                        favicon: preset.favicon
-                    };
-                }
-                const dataUrl = await fetchFaviconFromServices(`https://${preset.domain}/`, externalSignal);
+        urlObj = new URL(url);
+    } catch (e) {
+        return null;
+    }
+    const hostname = urlObj.hostname.toLowerCase();
+    const isWhut = isWhutHostname(hostname);
+
+    try {
+        const preset = SPA_PRESETS.find(
+            p => p.pattern.test(hostname) && (!p.pathPattern || p.pathPattern.test(urlObj.pathname))
+        );
+        if (preset) {
+            if (preset.favicon) {
                 return {
                     title: preset.title,
                     description: preset.description,
-                    favicon: dataUrl
+                    favicon: preset.favicon
                 };
             }
-        } catch (e) {
-            console.warn('预置列表匹配出错:', e);
+            const favicon = preset.isWhut
+                ? await getWhutFavicon(externalSignal)
+                : await fetchFaviconFromServices(`https://${preset.domain}/`, externalSignal);
+            return {
+                title: preset.title,
+                description: preset.description,
+                favicon
+            };
         }
+    } catch (e) {
+        console.warn('预置列表匹配出错:', e);
+    }
+
+    try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
         if (externalSignal) {
             externalSignal.addEventListener('abort', () => controller.abort());
         }
-        const response = await safeFetch(url, {
+        const { response, finalUrl } = await safeFetchWithFinalUrl(url, {
             method: 'GET',
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -241,15 +337,13 @@ async function fetchPageInfo(url, externalSignal = null) {
             signal: controller.signal,
         });
         clearTimeout(timeoutId);
-        if (!response.ok) {
-            return null;
+        if (!response.ok || (isWhut && isWhutSsoLoginUrl(finalUrl))) {
+            return isWhut ? await buildWhutFallbackInfo(hostname, externalSignal) : null;
         }
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.includes('text/html')) {
             return { title: null, description: null, favicon: null, contentType: contentType.split(';')[0] };
         }
-        const urlObj = new URL(url);
-        const origin = urlObj.origin;
         const info = {
             title: null,
             description: null,
@@ -299,6 +393,9 @@ async function fetchPageInfo(url, externalSignal = null) {
             description = description.trim();
             if (description.length > 200) description = description.substring(0, 200) + '...';
         }
+        if (isWhut && !title && !description) {
+            return await buildWhutFallbackInfo(hostname, externalSignal);
+        }
         let favicon = null;
         if (info.iconHref) {
             try {
@@ -308,12 +405,18 @@ async function fetchPageInfo(url, externalSignal = null) {
             }
         }
         if (!favicon) {
-            favicon = await fetchFaviconFromServices(urlObj.origin, externalSignal);
+            favicon = isWhut
+                ? await getWhutFavicon(externalSignal)
+                : await fetchFaviconFromServices(urlObj.origin, externalSignal);
         }
-        return { title, description, favicon };
+        return {
+            title,
+            description: description || (isWhut ? WHUT_DEFAULT_DESC : null),
+            favicon
+        };
     } catch (e) {
         console.warn('抓取页面信息失败:', e.message);
-        return null;
+        return isWhut ? await buildWhutFallbackInfo(hostname, externalSignal) : null;
     }
 }
 export async function onRequest(context) {

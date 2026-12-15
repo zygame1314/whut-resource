@@ -1009,9 +1009,10 @@
 }
 
 .list-loader-dot {
+    --pulse-rgb: var(--list-accent-rgb);
     position: relative;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--list-accent);
     flex-shrink: 0;
@@ -1022,7 +1023,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--list-accent);
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
@@ -1202,6 +1202,7 @@
 }
 
 .recent-loader-dot {
+    --pulse-rgb: var(--recent-accent-rgb);
     position: relative;
     width: 6px;
     height: 6px;
@@ -1215,7 +1216,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--recent-accent);
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
@@ -1526,11 +1526,13 @@
 }
 
 .auth-gate-badge-dot {
+    --pulse-rgb: var(--gate-accent-rgb);
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--gate-accent);
     position: relative;
+    flex-shrink: 0;
 }
 
 .auth-gate-badge-dot::after {
@@ -1538,7 +1540,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--gate-accent);
     animation: previewLiveDotPulse 1.8s ease-out infinite;
 }
 
@@ -2700,9 +2701,10 @@
 }
 
 .preview-loader-live-dot {
+    --pulse-rgb: var(--loader-accent-rgb);
     position: relative;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--loader-accent);
     flex-shrink: 0;
@@ -2713,7 +2715,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--loader-accent);
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
@@ -3721,11 +3722,13 @@
 }
 
 .gb-gate-badge-dot {
+    --pulse-rgb: var(--gb-accent-rgb);
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--gb-accent);
     position: relative;
+    flex-shrink: 0;
 }
 
 .gb-gate-badge-dot::after {
@@ -3733,7 +3736,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--gb-accent);
     animation: previewLiveDotPulse 1.8s ease-out infinite;
 }
 
@@ -4088,9 +4090,10 @@
 }
 
 .gb-loader-dot {
+    --pulse-rgb: var(--gb-accent-rgb);
     position: relative;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--gb-accent);
     flex-shrink: 0;
@@ -4101,7 +4104,6 @@
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: var(--gb-accent);
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
