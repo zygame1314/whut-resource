@@ -531,26 +531,55 @@ export async function queuePendingTodosRecheck(env, { limit = 30 } = {}) {
     const todos = pendingTodos || [];
     if (todos.length === 0) return { checkedTodos: 0, queuedMessages: 0 };
 
-    // Fast literal hit pre-filter in files table before calling AI queue
-    const hitTodoIds = [];
-    for (const todo of todos) {
-        const names = todoAllNames(todo)
-            .map(n => normalizeTodoStrict(n))
-            .filter(n => n.length >= 2);
-        const core = normalizeTodoKey(todo.category);
-        if (core.length >= 2 && !names.includes(core)) names.push(core);
-        let hit = false;
-        for (const term of names.slice(0, 4)) {
-            const likeTerm = `%${term}%`;
-            const found = await env.DB.prepare(
-                'SELECT 1 FROM files WHERE LOWER(name) LIKE ? OR LOWER(parent_path) LIKE ? LIMIT 1'
-            ).bind(likeTerm, likeTerm).first();
-            if (found) {
-                hit = true;
-                break;
+    // Single scan of files table in memory (avoids N*M full-index LIKE scans)
+    const { results: fileRows } = await env.DB.prepare(
+        'SELECT name, parent_path FROM files'
+    ).all();
+    const files = fileRows || [];
+    if (files.length === 0) return { checkedTodos: todos.length, queuedMessages: 0 };
+
+    const remaining = todos.map(todo => {
+        const strictTerms = [];
+        const keyTerms = [];
+        const seenStrict = new Set();
+        const seenKey = new Set();
+        for (const name of todoAllNames(todo)) {
+            const strict = normalizeTodoStrict(name);
+            if (strict.length >= 2 && !seenStrict.has(strict)) {
+                seenStrict.add(strict);
+                strictTerms.push(strict);
+            }
+            const noLevel = strict.replace(TRAILING_LEVEL_RE, '');
+            if (noLevel.length >= 3 && !seenStrict.has(noLevel)) {
+                seenStrict.add(noLevel);
+                strictTerms.push(noLevel);
+            }
+            const key = normalizeTodoKey(name);
+            if (key.length >= 4 && !seenKey.has(key)) {
+                seenKey.add(key);
+                keyTerms.push(key);
             }
         }
-        if (hit) hitTodoIds.push(todo.id);
+        return { id: todo.id, strictTerms, keyTerms };
+    }).filter(t => t.strictTerms.length > 0 || t.keyTerms.length > 0);
+
+    const hitTodoIds = [];
+    for (const f of files) {
+        if (remaining.length === 0) break;
+        const rawText = `${f.parent_path || ''} ${f.name || ''}`;
+        const strictText = normalizeTodoStrict(rawText);
+        const keyText = normalizeTodoKey(rawText);
+        if (!strictText && !keyText) continue;
+        for (let i = remaining.length - 1; i >= 0; i--) {
+            const t = remaining[i];
+            const matched =
+                t.strictTerms.some(term => strictText.includes(term)) ||
+                t.keyTerms.some(term => strictText.includes(term) || (keyText && keyText.includes(term)));
+            if (matched) {
+                hitTodoIds.push(t.id);
+                remaining.splice(i, 1);
+            }
+        }
     }
     if (hitTodoIds.length === 0) return { checkedTodos: todos.length, queuedMessages: 0 };
 
