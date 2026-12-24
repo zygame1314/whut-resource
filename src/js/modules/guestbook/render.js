@@ -135,7 +135,7 @@ function renderGuestbookReply(reply, ctx) {
     return `
         <div class="guestbook-reply-item" data-reply-id="${reply.id}" id="gb-${reply.id}">
             <div class="guestbook-reply-avatar">
-                <div class="user-avatar-placeholder reply-avatar" style="background: ${replyAvatarColor}">${reply.isAdmin ? `<i class="fas fa-${reply.isSuperAdmin ? 'crown' : 'shield-alt'} avatar-role-icon reply-role-icon${reply.isSuperAdmin ? ' super' : ''}"></i>` : ''}${replyAvatarUrl ? `<img class="user-avatar-img" src="${replyAvatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<span class="user-avatar-text">${replyAvatarChar}</span></div>
+                <div class="user-avatar-placeholder reply-avatar${replyAvatarUrl ? ' has-avatar' : ''}" style="background: ${replyAvatarColor}">${reply.isAdmin ? `<i class="fas fa-${reply.isSuperAdmin ? 'crown' : 'shield-alt'} avatar-role-icon reply-role-icon${reply.isSuperAdmin ? ' super' : ''}"></i>` : ''}${replyAvatarUrl ? `<img class="user-avatar-img" src="${replyAvatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-avatar');this.remove()">` : ''}<span class="user-avatar-text">${replyAvatarChar}</span></div>
             </div>
             <div class="guestbook-reply-main">
                 <div class="guestbook-header">
@@ -289,7 +289,7 @@ function renderGuestbookItem(msg) {
         return `
             <div class="guestbook-item ${msg.is_hidden ? 'is-hidden' : ''} ${msg.is_pinned ? 'is-pinned' : ''}" id="gb-${msg.id}">
                 <div class="guestbook-left">
-                    <div class="user-avatar-placeholder" style="background: ${avatarColor}">${msg.isAdmin ? `<i class="fas fa-${msg.isSuperAdmin ? 'crown' : 'shield-alt'} avatar-role-icon${msg.isSuperAdmin ? ' super' : ''}"></i>` : ''}${avatarUrl ? `<img class="user-avatar-img" src="${avatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}<span class="user-avatar-text">${avatarChar}</span></div>
+                    <div class="user-avatar-placeholder${avatarUrl ? ' has-avatar' : ''}" style="background: ${avatarColor}">${msg.isAdmin ? `<i class="fas fa-${msg.isSuperAdmin ? 'crown' : 'shield-alt'} avatar-role-icon${msg.isSuperAdmin ? ' super' : ''}"></i>` : ''}${avatarUrl ? `<img class="user-avatar-img" src="${avatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.classList.remove('has-avatar');this.remove()">` : ''}<span class="user-avatar-text">${avatarChar}</span></div>
                 </div>
                 <div class="guestbook-main">
                     <div class="guestbook-header">

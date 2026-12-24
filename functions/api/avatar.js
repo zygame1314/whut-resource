@@ -76,6 +76,14 @@ function bytesToBase64(bytes) {
     return btoa(binary);
 }
 
+const AVATAR_NOUL_RULES = [
+    { key: 'has_qr_or_barcode', threshold: 0.40, reason: '含二维码、小程序码或扫码图案' },
+    { key: 'has_contact_or_ad', threshold: 0.50, reason: '含广告引流或联系方式（QQ/微信/群号/链接等）' },
+    { key: 'is_political_sensitive', threshold: 0.50, reason: '含违法违规或政治敏感内容' },
+    { key: 'is_nsfw_or_gore', threshold: 0.50, reason: '含低俗、色情、血腥或不适画面' },
+    { key: 'is_impersonation', threshold: 0.55, reason: '涉嫌冒充官方、校徽或系统标识' }
+];
+
 async function moderateAvatar(bytes, env) {
     if (!env?.AI || typeof env.AI.run !== 'function') {
         return { pass: false, unavailable: true, reason: '头像审核服务未配置，请稍后重试' };
@@ -95,9 +103,49 @@ async function moderateAvatar(bytes, env) {
                     criteria: {
                         pass: '正常无害的头像（含风景、动漫、宠物、插画、普通生活照、可爱表情包、纯色/文字图）',
                         nsfw_or_gore: '含色情、裸露、低俗擦边、性暗示、血腥暴力或令人不适的恶心画面',
-                        ad_or_qr_or_contact: '含二维码、小程序码、微信号、QQ号、手机号、网址、广告宣传文字或明显引流营销信息',
+                        ad_or_qr_or_contact: '含二维码（含彩色/渐变/圆点/深色/带图标的QQ或微信二维码）、小程序码、微信号、QQ号、群号、手机号、网址、广告宣传文字或明显引流营销信息',
                         political_or_illegal: '含政治敏感人物或旗帜标志、涉恐涉暴、涉毒涉赌、邪教或其他违法违规内容',
                         impersonation: '刻意冒充平台官方、管理员、学校官方徽章、系统弹窗通知或伪造认证标识'
+                    }
+                },
+                has_qr_or_barcode: {
+                    type: 'noul',
+                    instructions: '判断图片中是否包含任何二维码、小程序码、条形码或可扫码的矩阵图案。注意：必须同时识别黑白和彩色/深色/渐变/圆点/艺术化风格的二维码（包括四角有三个定位方块/同心圆回字标、中间带企鹅/微信/Logo图标的QQ群或微信二维码，即使没有文字说明或被裁剪）。',
+                    criteria: {
+                        true: '包含任意可扫码的二维码、小程序码、条形码或明显带有三个定位标与点阵结构的扫码图',
+                        false: '完全不包含二维码或扫码矩阵图案'
+                    }
+                },
+                has_contact_or_ad: {
+                    type: 'noul',
+                    instructions: '判断图片中是否包含明显联系方式（QQ号、群号、微信号、手机号、网址链接）或广告引流/兼职/代课/加群宣传文字。',
+                    criteria: {
+                        true: '存在联系方式、群号、链接或引流广告文字',
+                        false: '无联系方式与广告引流文字（含无害的摄影日期、动漫台词或普通装饰字）'
+                    }
+                },
+                is_political_sensitive: {
+                    type: 'noul',
+                    instructions: '判断图片中是否包含政治敏感人物、敏感旗帜徽章、涉恐涉暴或其他违法违规标志。',
+                    criteria: {
+                        true: '存在明显政治敏感人物/符号或违法违规内容',
+                        false: '普通无害内容'
+                    }
+                },
+                is_nsfw_or_gore: {
+                    type: 'noul',
+                    instructions: '判断图片是否包含色情、裸露、低俗擦边、性暗示、血腥暴力或令人不适的恶心画面。',
+                    criteria: {
+                        true: '存在低俗擦边、色情或血腥暴力画面',
+                        false: '健康正常画面'
+                    }
+                },
+                is_impersonation: {
+                    type: 'noul',
+                    instructions: '判断图片是否刻意冒充平台官方、管理员、学校官方徽章、系统弹窗通知或伪造认证标识。',
+                    criteria: {
+                        true: '冒充官方/系统通知/管理员徽章或官方校徽',
+                        false: '普通用户头像（含普通校园风景建筑照片）'
                     }
                 }
             },
@@ -107,11 +155,20 @@ async function moderateAvatar(bytes, env) {
         if (!v || !v.choice) {
             return { pass: false, unavailable: true, reason: '头像审核服务响应异常，请稍后重试' };
         }
-        if (v.choice !== 'pass') {
-            const passProb = v.probabilities?.pass ?? 0;
-            if (passProb < 0.5) {
-                return { pass: false, reason: AVATAR_CLEF_REASONS[v.choice] || '头像内容不合规' };
+        const passProb = v.probabilities?.pass ?? 0;
+        const scoresSummary = AVATAR_NOUL_RULES
+            .map(r => `${r.key}=${typeof answers?.[r.key]?.noul === 'number' ? answers[r.key].noul.toFixed(2) : 'na'}`)
+            .join(' ');
+        console.log('[AvatarMod]', `choice=${v.choice} pass=${passProb.toFixed(2)} ${scoresSummary}`);
+
+        for (const rule of AVATAR_NOUL_RULES) {
+            const p = answers?.[rule.key]?.noul;
+            if (typeof p === 'number' && p >= rule.threshold) {
+                return { pass: false, reason: rule.reason };
             }
+        }
+        if (v.choice !== 'pass' && passProb < 0.65) {
+            return { pass: false, reason: AVATAR_CLEF_REASONS[v.choice] || '头像内容不合规' };
         }
         return { pass: true };
     } catch (err) {

@@ -869,76 +869,176 @@ function showChangeAvatarModal() {
     const isAvatarBanned = Boolean(currentUser.avatar_banned);
 
     const modal = document.createElement('div');
-    modal.className = 'auth-modal';
+    modal.className = 'auth-modal avatar-auth-modal';
     modal.innerHTML = `
         <div class="auth-box avatar-modal-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
-            <h2 class="auth-title">更换头像</h2>
+            <div class="avatar-modal-header">
+                <div class="avatar-modal-icon"><i class="fas fa-camera"></i></div>
+                <div class="avatar-modal-titles">
+                    <h2 class="auth-title">更换头像</h2>
+                    <p class="avatar-modal-subtitle">自动压为 256×256 WebP · 上传后同步审核</p>
+                </div>
+            </div>
             ${isAvatarBanned ? '<div class="avatar-ban-notice"><i class="fas fa-ban"></i> 你的账号当前已被限制上传头像</div>' : ''}
             <div class="avatar-editor">
-                <div class="avatar-preview-wrap" id="avatar-preview-wrap">
-                    <canvas id="avatar-crop-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"></canvas>
-                    <div class="avatar-empty-hint" id="avatar-empty-hint">
-                        ${currentUrl
-                            ? `<img src="${currentUrl}" alt="当前头像" onerror="this.remove()">`
-                            : `<i class="fas fa-user-circle"></i><span>选择图片开始裁剪</span>`}
+                <div class="avatar-stage" id="avatar-preview-wrap">
+                    <div class="avatar-preview-wrap">
+                        <canvas id="avatar-crop-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"></canvas>
+                        <div class="avatar-crop-overlay" id="avatar-crop-overlay">
+                            <div class="avatar-crop-frame">
+                                <span class="avatar-grid-line h1"></span>
+                                <span class="avatar-grid-line h2"></span>
+                                <span class="avatar-grid-line v1"></span>
+                                <span class="avatar-grid-line v2"></span>
+                            </div>
+                        </div>
+                        <div class="avatar-empty-hint" id="avatar-empty-hint">
+                            ${currentUrl
+                                ? `<img src="${currentUrl}" alt="当前头像" onerror="this.remove()">`
+                                : `<div class="avatar-empty-icon"><i class="fas fa-cloud-upload-alt"></i></div>`}
+                            <div class="avatar-empty-label">${currentUrl ? '点击、拖入或粘贴更换' : '点击、拖入或粘贴图片'}</div>
+                        </div>
+                    </div>
+                    <div class="avatar-live-previews" id="avatar-live-previews" style="display:none;">
+                        <div class="avatar-mini-item">
+                            <canvas class="avatar-mini-canvas square" id="avatar-preview-card" width="64" height="64"></canvas>
+                            <span>留言</span>
+                        </div>
+                        <div class="avatar-mini-item">
+                            <canvas class="avatar-mini-canvas reply" id="avatar-preview-reply" width="48" height="48"></canvas>
+                            <span>回复</span>
+                        </div>
+                        <div class="avatar-mini-item">
+                            <canvas class="avatar-mini-canvas round" id="avatar-preview-nav" width="48" height="48"></canvas>
+                            <span>顶栏</span>
+                        </div>
                     </div>
                 </div>
                 <div class="avatar-controls" id="avatar-controls" style="display:none;">
-                    <label class="avatar-zoom-label">
-                        <span><i class="fas fa-search-plus"></i> 缩放</span>
-                        <input type="range" id="avatar-zoom" min="1" max="3" step="0.02" value="1">
-                    </label>
-                    <div class="avatar-drag-hint">拖动图片调整位置</div>
+                    <div class="avatar-zoom-row">
+                        <button type="button" class="avatar-tool-btn" id="avatar-zoom-out" title="缩小" aria-label="缩小"><i class="fas fa-minus"></i></button>
+                        <input type="range" class="avatar-zoom-slider" id="avatar-zoom" min="1" max="3" step="0.02" value="1" aria-label="缩放比例">
+                        <button type="button" class="avatar-tool-btn" id="avatar-zoom-in" title="放大" aria-label="放大"><i class="fas fa-plus"></i></button>
+                    </div>
+                    <div class="avatar-toolbar">
+                        <button type="button" class="avatar-chip-btn" id="avatar-rotate-btn"><i class="fas fa-rotate-right"></i> 旋转 90°</button>
+                        <button type="button" class="avatar-chip-btn" id="avatar-center-btn"><i class="fas fa-crosshairs"></i> 重置</button>
+                        <span class="avatar-size-pill" id="avatar-size-pill">256×256 WebP</span>
+                    </div>
+                    <div class="avatar-drag-hint">单指拖动调整位置 · 双指捏合或滚轮缩放</div>
                 </div>
                 <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp" hidden>
                 <div class="avatar-picker-row">
-                    <button type="button" id="avatar-pick-btn" class="secondary-btn" ${isAvatarBanned ? 'disabled' : ''}>
-                        <i class="fas fa-image"></i> 选择图片
+                    <button type="button" id="avatar-pick-btn" class="secondary-btn avatar-pick-btn" ${isAvatarBanned ? 'disabled' : ''}>
+                        <i class="fas fa-image"></i> <span>${currentUrl ? '选择新图片' : '选择图片'}</span>
                     </button>
-                    ${currentUser.avatar_key ? `<button type="button" id="avatar-reset-btn" class="secondary-btn avatar-danger-btn"><i class="fas fa-undo"></i> 恢复默认</button>` : ''}
+                    <button type="button" id="avatar-paste-btn" class="secondary-btn avatar-paste-btn" ${isAvatarBanned ? 'disabled' : ''}>
+                        <i class="fas fa-paste"></i> <span>粘贴</span>
+                    </button>
+                    ${currentUser.avatar_key ? `<button type="button" id="avatar-reset-btn" class="secondary-btn avatar-danger-btn"><i class="fas fa-undo"></i> <span>恢复默认</span></button>` : ''}
                 </div>
-                <div class="avatar-meta-hint">支持 JPG / PNG / WebP（自动压缩为 256×256 WebP），普通用户每 24 小时限改 1 次，上传后将自动进行内容审核。</div>
+                <div class="avatar-meta-hint">支持 JPG / PNG / WebP（≤10MB） · 可直接 Ctrl+V 粘贴截图 · 每 24 小时限改 1 次</div>
             </div>
-            <button type="button" id="avatar-save-btn" class="primary-btn full-width" disabled>保存头像</button>
+            <div class="avatar-modal-footer">
+                <button type="button" id="avatar-cancel-btn" class="secondary-btn avatar-footer-cancel">取消</button>
+                <button type="button" id="avatar-save-btn" class="primary-btn avatar-footer-save" disabled>保存头像</button>
+            </div>
         </div>
     `;
     document.body.appendChild(modal);
 
     const closeBtn = modal.querySelector('#close-modal');
+    const cancelBtn = modal.querySelector('#avatar-cancel-btn');
     const fileInput = modal.querySelector('#avatar-file-input');
     const pickBtn = modal.querySelector('#avatar-pick-btn');
+    const pasteBtn = modal.querySelector('#avatar-paste-btn');
     const resetBtn = modal.querySelector('#avatar-reset-btn');
     const saveBtn = modal.querySelector('#avatar-save-btn');
     const canvas = modal.querySelector('#avatar-crop-canvas');
     const ctx = canvas.getContext('2d');
+    const miniCard = modal.querySelector('#avatar-preview-card');
+    const miniReply = modal.querySelector('#avatar-preview-reply');
+    const miniNav = modal.querySelector('#avatar-preview-nav');
+    const livePreviews = modal.querySelector('#avatar-live-previews');
     const emptyHint = modal.querySelector('#avatar-empty-hint');
+    const cropOverlay = modal.querySelector('#avatar-crop-overlay');
     const controls = modal.querySelector('#avatar-controls');
     const zoomInput = modal.querySelector('#avatar-zoom');
-    const previewWrap = modal.querySelector('#avatar-preview-wrap');
+    const zoomOutBtn = modal.querySelector('#avatar-zoom-out');
+    const zoomInBtn = modal.querySelector('#avatar-zoom-in');
+    const rotateBtn = modal.querySelector('#avatar-rotate-btn');
+    const centerBtn = modal.querySelector('#avatar-center-btn');
+    const sizePill = modal.querySelector('#avatar-size-pill');
+    const stageWrap = modal.querySelector('#avatar-preview-wrap');
+    const frameWrap = modal.querySelector('.avatar-preview-wrap');
 
     let img = null;
     let baseScale = 1;
     let zoom = 1;
+    let rotation = 0; // 0, 90, 180, 270
     let offsetX = 0;
     let offsetY = 0;
+    let activePointers = new Map();
     let dragging = false;
     let dragStartX = 0;
     let dragStartY = 0;
     let dragOriginX = 0;
     let dragOriginY = 0;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let estimateTimer = null;
+
+    function getRotatedDims() {
+        if (!img) return { w: CANVAS_SIZE, h: CANVAS_SIZE };
+        const swapped = rotation === 90 || rotation === 270;
+        return swapped ? { w: img.height, h: img.width } : { w: img.width, h: img.height };
+    }
+
+    function computeBaseScale() {
+        const { w, h } = getRotatedDims();
+        return Math.max(CANVAS_SIZE / w, CANVAS_SIZE / h);
+    }
 
     function clampOffsets() {
         if (!img) return;
+        const { w, h } = getRotatedDims();
         const scale = baseScale * zoom;
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
+        const drawW = w * scale;
+        const drawH = h * scale;
         const maxX = Math.max(0, (drawW - CANVAS_SIZE) / 2);
         const maxY = Math.max(0, (drawH - CANVAS_SIZE) / 2);
         offsetX = Math.max(-maxX, Math.min(maxX, offsetX));
         offsetY = Math.max(-maxY, Math.min(maxY, offsetY));
+    }
+
+    function syncMiniPreviews() {
+        if (!img) return;
+        [miniCard, miniReply, miniNav].forEach(mc => {
+            if (!mc) return;
+            const mctx = mc.getContext('2d');
+            mctx.clearRect(0, 0, mc.width, mc.height);
+            mctx.imageSmoothingEnabled = true;
+            mctx.imageSmoothingQuality = 'high';
+            mctx.drawImage(canvas, 0, 0, mc.width, mc.height);
+        });
+    }
+
+    function scheduleEstimate() {
+        if (!sizePill || !img) return;
+        clearTimeout(estimateTimer);
+        estimateTimer = setTimeout(async () => {
+            try {
+                const blob = await canvasToWebpBlob(0.82);
+                if (blob && sizePill) {
+                    const kb = (blob.size / 1024).toFixed(1);
+                    sizePill.textContent = `约 ${kb} KB`;
+                    sizePill.classList.toggle('is-warn', blob.size > 40 * 1024);
+                }
+            } catch (e) { }
+        }, 180);
     }
 
     function drawCrop() {
@@ -946,30 +1046,29 @@ function showChangeAvatarModal() {
         clampOffsets();
         ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
         const scale = baseScale * zoom;
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
-        const x = (CANVAS_SIZE - drawW) / 2 + offsetX;
-        const y = (CANVAS_SIZE - drawH) / 2 + offsetY;
+        ctx.save();
+        ctx.translate(CANVAS_SIZE / 2 + offsetX, CANVAS_SIZE / 2 + offsetY);
+        ctx.rotate((rotation * Math.PI) / 180);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, x, y, drawW, drawH);
+        ctx.drawImage(img, (-img.width * scale) / 2, (-img.height * scale) / 2, img.width * scale, img.height * scale);
+        ctx.restore();
+        syncMiniPreviews();
+        scheduleEstimate();
+    }
+
+    function setZoom(nextZoom) {
+        zoom = Math.max(1, Math.min(3, nextZoom));
+        zoomInput.value = zoom.toFixed(2);
+        drawCrop();
     }
 
     function canvasToWebpBlob(quality) {
         return new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
     }
 
-    closeBtn.onclick = () => closeAuthModal(modal);
-    if (pickBtn) {
-        pickBtn.onclick = () => {
-            if (isAvatarBanned) return;
-            fileInput.click();
-        };
-    }
-
-    fileInput.onchange = () => {
-        const file = fileInput.files && fileInput.files[0];
-        if (!file) return;
+    function loadImageFile(file, fromClipboard = false) {
+        if (!file || isAvatarBanned) return;
         const allowed = ['image/jpeg', 'image/png', 'image/webp'];
         if (!allowed.includes(file.type)) {
             showNotification('仅支持 JPG、PNG 或 WebP 静态图片', 'error');
@@ -990,59 +1089,221 @@ function showChangeAvatarModal() {
                     return;
                 }
                 img = loaded;
-                baseScale = Math.max(CANVAS_SIZE / img.width, CANVAS_SIZE / img.height);
+                rotation = 0;
+                baseScale = computeBaseScale();
                 zoom = 1;
                 offsetX = 0;
                 offsetY = 0;
                 zoomInput.value = '1';
                 emptyHint.style.display = 'none';
+                cropOverlay.classList.add('is-active');
+                livePreviews.style.display = '';
                 controls.style.display = '';
-                previewWrap.classList.add('is-editing');
+                frameWrap.classList.add('is-editing');
+                const pickText = pickBtn ? pickBtn.querySelector('span') : null;
+                if (pickText) pickText.textContent = '换一张';
                 saveBtn.disabled = false;
                 drawCrop();
+                if (fromClipboard) showNotification('已从剪贴板导入图片', 'info');
             };
             loaded.onerror = () => showNotification('无法读取该图片文件', 'error');
             loaded.src = ev.target.result;
         };
         reader.readAsDataURL(file);
+    }
+
+    const onPaste = (e) => {
+        if (isAvatarBanned) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    loadImageFile(file, true);
+                    return;
+                }
+            }
+        }
     };
+    document.addEventListener('paste', onPaste);
+
+    const doClose = () => {
+        clearTimeout(estimateTimer);
+        document.removeEventListener('paste', onPaste);
+        closeAuthModal(modal);
+    };
+    closeBtn.onclick = doClose;
+    if (cancelBtn) cancelBtn.onclick = doClose;
+
+    if (pickBtn) {
+        pickBtn.onclick = () => {
+            if (isAvatarBanned) return;
+            fileInput.click();
+        };
+    }
+
+    if (pasteBtn) {
+        pasteBtn.onclick = async () => {
+            if (isAvatarBanned) return;
+            if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+                showNotification('当前浏览器不支持按钮读取剪贴板，请直接按 Ctrl+V 粘贴', 'warning');
+                return;
+            }
+            try {
+                const clipItems = await navigator.clipboard.read();
+                const preferred = ['image/webp', 'image/png', 'image/jpeg'];
+                for (const ci of clipItems) {
+                    const matchedType = preferred.find(t => ci.types.includes(t)) || ci.types.find(t => t.startsWith('image/'));
+                    if (matchedType) {
+                        const blob = await ci.getType(matchedType);
+                        const ext = matchedType.split('/')[1] || 'png';
+                        const file = new File([blob], `clipboard.${ext}`, { type: matchedType });
+                        loadImageFile(file, true);
+                        return;
+                    }
+                }
+                showNotification('剪贴板中未检测到图片', 'warning');
+            } catch (err) {
+                if (err && err.name === 'NotAllowedError') {
+                    showNotification('未授予剪贴板读取权限，也可直接按 Ctrl+V 粘贴', 'warning');
+                } else {
+                    showNotification('读取剪贴板失败，请尝试直接按 Ctrl+V 粘贴', 'warning');
+                }
+            }
+        };
+    }
+
+    frameWrap.addEventListener('click', () => {
+        if (!img && !isAvatarBanned) {
+            fileInput.click();
+        }
+    });
+
+    fileInput.onchange = () => {
+        const file = fileInput.files && fileInput.files[0];
+        loadImageFile(file);
+    };
+
+    // Drag & drop support for desktop
+    ['dragenter', 'dragover'].forEach(evt => {
+        stageWrap.addEventListener(evt, (e) => {
+            e.preventDefault();
+            if (!isAvatarBanned) frameWrap.classList.add('is-dragover');
+        });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+        stageWrap.addEventListener(evt, (e) => {
+            e.preventDefault();
+            frameWrap.classList.remove('is-dragover');
+        });
+    });
+    stageWrap.addEventListener('drop', (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        loadImageFile(file);
+    });
 
     zoomInput.oninput = () => {
         zoom = parseFloat(zoomInput.value) || 1;
         drawCrop();
     };
+    if (zoomOutBtn) zoomOutBtn.onclick = () => { if (img) setZoom(zoom - 0.15); };
+    if (zoomInBtn) zoomInBtn.onclick = () => { if (img) setZoom(zoom + 0.15); };
+    if (rotateBtn) {
+        rotateBtn.onclick = () => {
+            if (!img) return;
+            rotation = (rotation + 90) % 360;
+            baseScale = computeBaseScale();
+            offsetX = 0;
+            offsetY = 0;
+            drawCrop();
+        };
+    }
+    if (centerBtn) {
+        centerBtn.onclick = () => {
+            if (!img) return;
+            zoom = 1;
+            offsetX = 0;
+            offsetY = 0;
+            zoomInput.value = '1';
+            drawCrop();
+        };
+    }
 
-    const startDrag = (clientX, clientY) => {
+    // Mouse wheel zoom
+    frameWrap.addEventListener('wheel', (e) => {
         if (!img) return;
-        dragging = true;
-        dragStartX = clientX;
-        dragStartY = clientY;
-        dragOriginX = offsetX;
-        dragOriginY = offsetY;
-    };
-    const moveDrag = (clientX, clientY) => {
-        if (!dragging || !img) return;
-        const rect = canvas.getBoundingClientRect();
-        const ratio = CANVAS_SIZE / (rect.width || CANVAS_SIZE);
-        offsetX = dragOriginX + (clientX - dragStartX) * ratio;
-        offsetY = dragOriginY + (clientY - dragStartY) * ratio;
-        drawCrop();
-    };
-    const endDrag = () => { dragging = false; };
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        setZoom(zoom + delta);
+    }, { passive: false });
 
-    canvas.addEventListener('pointerdown', (e) => {
+    // Pointer drag & two-finger pinch zoom
+    function getPinchDistance() {
+        const pts = Array.from(activePointers.values());
+        if (pts.length < 2) return 0;
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        return Math.hypot(dx, dy);
+    }
+
+    frameWrap.addEventListener('pointerdown', (e) => {
         if (!img) return;
-        canvas.setPointerCapture(e.pointerId);
-        startDrag(e.clientX, e.clientY);
+        frameWrap.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+            dragging = true;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            dragOriginX = offsetX;
+            dragOriginY = offsetY;
+            cropOverlay.classList.add('is-dragging');
+        } else if (activePointers.size === 2) {
+            dragging = false;
+            pinchStartDist = getPinchDistance();
+            pinchStartZoom = zoom;
+        }
     });
-    canvas.addEventListener('pointermove', (e) => moveDrag(e.clientX, e.clientY));
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
+    frameWrap.addEventListener('pointermove', (e) => {
+        if (!img || !activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2 && pinchStartDist > 0) {
+            const dist = getPinchDistance();
+            if (dist > 0) setZoom(pinchStartZoom * (dist / pinchStartDist));
+            return;
+        }
+        if (dragging && activePointers.size === 1) {
+            const rect = canvas.getBoundingClientRect();
+            const ratio = CANVAS_SIZE / (rect.width || CANVAS_SIZE);
+            offsetX = dragOriginX + (e.clientX - dragStartX) * ratio;
+            offsetY = dragOriginY + (e.clientY - dragStartY) * ratio;
+            drawCrop();
+        }
+    });
+    const endPointer = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) pinchStartDist = 0;
+        if (activePointers.size === 1) {
+            const remaining = Array.from(activePointers.values())[0];
+            dragging = true;
+            dragStartX = remaining.x;
+            dragStartY = remaining.y;
+            dragOriginX = offsetX;
+            dragOriginY = offsetY;
+        } else if (activePointers.size === 0) {
+            dragging = false;
+            cropOverlay.classList.remove('is-dragging');
+        }
+    };
+    frameWrap.addEventListener('pointerup', endPointer);
+    frameWrap.addEventListener('pointercancel', endPointer);
 
     saveBtn.onclick = async () => {
         if (!img || isAvatarBanned) return;
         saveBtn.disabled = true;
-        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 正在压缩与审核...';
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 压缩与审核中...';
         try {
             let blob = await canvasToWebpBlob(0.82);
             if (!blob || blob.type !== 'image/webp') {
@@ -1073,7 +1334,7 @@ function showChangeAvatarModal() {
             updateAuthUI();
             if (typeof refreshGuestbook === 'function') refreshGuestbook();
             showNotification('头像更新成功', 'success');
-            closeAuthModal(modal);
+            doClose();
         } catch (err) {
             showNotification(err.message || '头像更新失败', 'error');
             saveBtn.disabled = false;
@@ -1098,11 +1359,11 @@ function showChangeAvatarModal() {
                 updateAuthUI();
                 if (typeof refreshGuestbook === 'function') refreshGuestbook();
                 showNotification('已恢复默认文字头像', 'success');
-                closeAuthModal(modal);
+                doClose();
             } catch (err) {
                 showNotification(err.message || '操作失败', 'error');
                 resetBtn.disabled = false;
-                resetBtn.innerHTML = '<i class="fas fa-undo"></i> 恢复默认';
+                resetBtn.innerHTML = '<i class="fas fa-undo"></i> <span>恢复默认</span>';
             }
         };
     }
