@@ -33,7 +33,7 @@ export default {
                 }
                 continue;
             }
-            const { guestbookId, adminTriggered } = payload;
+            const { guestbookId, adminTriggered, todoRecheck } = payload;
             if (!guestbookId) {
                 msg.retry();
                 continue;
@@ -47,9 +47,17 @@ export default {
                     msg.ack();
                     continue;
                 }
+                if (todoRecheck && entry.status !== 'unresolved') {
+                    msg.ack();
+                    continue;
+                }
 
-                const aiResult = await processWithAIAgent(entry, env);
-                console.log('[AI]', `gb=${guestbookId} action=${aiResult?.action || 'none'} success=${aiResult?.success !== false} count=${Array.isArray(aiResult?.searchResults) ? aiResult.searchResults.length : 0}${aiResult?.constraint ? ` constraint=${aiResult.constraint}` : ''}`);
+                const aiResult = await processWithAIAgent(entry, env, { isRecheck: Boolean(todoRecheck) });
+                console.log('[AI]', `gb=${guestbookId} action=${aiResult?.action || 'none'} success=${aiResult?.success !== false} recheck=${Boolean(todoRecheck)} count=${Array.isArray(aiResult?.searchResults) ? aiResult.searchResults.length : 0}${aiResult?.constraint ? ` constraint=${aiResult.constraint}` : ''}`);
+                if (todoRecheck) {
+                    msg.ack();
+                    continue;
+                }
                 if (aiResult && aiResult.success === false && aiResult.message !== '无法封禁管理员') {
                     console.warn(`AI 审核未完成 (gb=${guestbookId}, attempt=${attempts}): ${aiResult.message || aiResult.action}`);
                     if (attempts <= AI_QUEUE_MAX_RETRIES) {

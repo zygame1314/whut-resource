@@ -1,4 +1,5 @@
 import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, runWorkersAIChatFallback, AI_API_URL, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
+import { createOrMergeTodoSmart, parseTodoAliases, autoResolveCompletedTodos } from '../todo-ai.js';
 const TOOLS = [
     {
         type: 'function',
@@ -234,7 +235,8 @@ async function getUser(request, env) {
     if (!payload) return null;
     return await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(payload.id).first();
 }
-export async function processWithAIAgent(guestbookEntry, env) {
+export async function processWithAIAgent(guestbookEntry, env, options = {}) {
+    const isRecheck = Boolean(options && options.isRecheck);
     if (!env.AI_API_KEY && !env?.AI) {
         throw new Error('未配置 AI_API_KEY 或 Workers AI');
     }
@@ -243,7 +245,7 @@ export async function processWithAIAgent(guestbookEntry, env) {
         用户昵称：${guestbookEntry.nickname || '匿名用户'}
         留言内容：${guestbookEntry.content}
         提交时间：${guestbookEntry.created_at}`;
-    if (roleTag === '【普通用户】' && env?.AI) {
+    if (!isRecheck && roleTag === '【普通用户】' && env?.AI) {
         try {
             const clef = await runClefDecision(env, {
                 state: {
@@ -308,10 +310,13 @@ export async function processWithAIAgent(guestbookEntry, env) {
     let basePrompt = SYSTEM_PROMPT + `\n${describeCurrentTime(now)}`;
     try {
         const existingTodos = await env.DB.prepare(
-            "SELECT category FROM todos WHERE status = 'pending' ORDER BY created_at DESC LIMIT 10"
+            "SELECT category, aliases FROM todos WHERE status = 'pending' ORDER BY COALESCE(last_requested_at, created_at) DESC LIMIT 200"
         ).all();
         if (existingTodos.results && existingTodos.results.length > 0) {
-            const categories = existingTodos.results.map(t => t.category).join('、');
+            const categories = existingTodos.results.map(t => {
+                const aliases = parseTodoAliases(t.aliases);
+                return aliases.length > 0 ? `${t.category}(同:${aliases.slice(0, 3).join('/')})` : t.category;
+            }).join('、');
             basePrompt += `\n\n【已有待办分类】${categories}\n使用 keep_pending 时，category 必须优先精确匹配已有分类名（字符完全一致）。若确实无匹配，则使用最通用的标准课程名（如"高等数学"而非"高数"，"大学物理"而非"大物"，"线性代数"而非"线代"），避免同一课程因缩写不同而创建多个待办。`;
         }
     } catch (e) {
@@ -373,7 +378,8 @@ export async function processWithAIAgent(guestbookEntry, env) {
                 functionName,
                 functionArgs,
                 guestbookEntry,
-                env
+                env,
+                { isRecheck }
             );
             if (functionName === 'search_resources' && toolResult.searchResults) {
                 const queryStr = Array.isArray(functionArgs.queries) ? functionArgs.queries.join('、') : (functionArgs.queries || functionArgs.query || '');
@@ -389,12 +395,10 @@ export async function processWithAIAgent(guestbookEntry, env) {
                         constraintResolved: toolResult.constraintResolved,
                         constraintPartial: toolResult.constraintPartial,
                         scopedPath: toolResult.scopedPath,
-                        scopedByName: toolResult.scopedByName
+                        scopedByName: toolResult.scopedByName,
+                        isRecheck
                     }
                 );
-            }
-            if (functionName === 'keep_pending' && functionArgs.category) {
-                await createOrMergeTodo(guestbookEntry, functionArgs.category, functionArgs.note, env);
             }
             return toolResult;
         }
@@ -410,32 +414,7 @@ export async function processWithAIAgent(guestbookEntry, env) {
     };
 }
 export async function createOrMergeTodo(guestbookEntry, category, note, env) {
-    if (!category || !env || !env.DB) return;
-    try {
-        const trimmedCategory = category.trim().substring(0, 100);
-        const existing = await env.DB.prepare(
-            'SELECT id FROM todos WHERE category = ? AND status = ?'
-        ).bind(trimmedCategory, 'pending').first();
-        let todoId;
-        if (existing) {
-            todoId = existing.id;
-        } else {
-            const insertResult = await env.DB.prepare(
-                'INSERT INTO todos (category, description, status) VALUES (?, ?, ?)'
-            ).bind(trimmedCategory, note ? note.trim().substring(0, 500) : null, 'pending').run();
-            todoId = insertResult.meta.last_row_id;
-        }
-        const alreadyLinked = await env.DB.prepare(
-            'SELECT 1 FROM todo_guestbook WHERE todo_id = ? AND guestbook_id = ?'
-        ).bind(todoId, guestbookEntry.id).first();
-        if (!alreadyLinked) {
-            await env.DB.prepare(
-                'INSERT INTO todo_guestbook (todo_id, guestbook_id) VALUES (?, ?)'
-            ).bind(todoId, guestbookEntry.id).run();
-        }
-    } catch (e) {
-        console.error('创建/合并待办失败:', e);
-    }
+    return await createOrMergeTodoSmart(guestbookEntry, category, note, env);
 }
 function stripMarkdown(text) {
     if (!text) return text;
@@ -453,7 +432,7 @@ function stripMarkdown(text) {
     s = s.replace(/(\r\n|\n){3,}/g, '\n\n');
     return s.trim();
 }
-async function executeToolCall(functionName, args, guestbookEntry, env) {
+async function executeToolCall(functionName, args, guestbookEntry, env, { isRecheck = false } = {}) {
     for (const key in args) {
         if (typeof args[key] === 'string') {
             args[key] = stripMarkdown(args[key]);
@@ -461,17 +440,40 @@ async function executeToolCall(functionName, args, guestbookEntry, env) {
     }
     switch (functionName) {
         case 'reject_message':
+            if (isRecheck) {
+                return {
+                    success: true,
+                    action: 'keep_pending',
+                    message: '复检跳过驳回，保持待处理状态'
+                };
+            }
             return await handleReject(guestbookEntry, args.reason, env);
         case 'delete_message':
+            if (isRecheck) {
+                return {
+                    success: true,
+                    action: 'keep_pending',
+                    message: '复检跳过删除，保持待处理状态'
+                };
+            }
             return await handleDelete(guestbookEntry, args.reason, env);
         case 'ban_user':
+            if (isRecheck) {
+                return {
+                    success: true,
+                    action: 'keep_pending',
+                    message: '复检跳过封禁，保持待处理状态'
+                };
+            }
             return await handleBanUser(guestbookEntry, args.reason, env);
         case 'search_resources':
             return await handleSearch(args.queries, env, args.constraints, guestbookEntry.content);
         case 'mark_resolved':
             return await handleResolve(guestbookEntry, args.reply, null, null, env, args.note);
         case 'keep_pending':
-            await createOrMergeTodo(guestbookEntry, args.category, args.note, env);
+            if (!isRecheck) {
+                await createOrMergeTodo(guestbookEntry, args.category, args.note, env);
+            }
             return {
                 success: true,
                 action: 'keep_pending',
@@ -507,6 +509,11 @@ async function handleReject(entry, reason, env) {
         });
     }
     await broadcastGuestbookUpdate(env, entry.id, 'reject', { status: 'rejected', is_hidden: 1, reject_reason: reason, ai_handled: 1, user_id: entry.user_id });
+    try {
+        await autoResolveCompletedTodos(env, [entry.id]);
+    } catch (e) {
+        console.warn('自动完结待办失败:', e?.message || e);
+    }
     return {
         success: true,
         action: 'reject',
@@ -712,9 +719,9 @@ async function handleSearch(queries, env, constraints = [], userContent = '') {
     }
 }
 async function handleSearchResults(guestbookEntry, searchResults, env, query = '', searchMeta = {}) {
-    const { queryList = [], perQueryHits = {}, constraint = '', constraintResolved = true, constraintPartial = false, scopedPath = '', scopedByName = false } = searchMeta;
+    const { queryList = [], perQueryHits = {}, constraint = '', constraintResolved = true, constraintPartial = false, scopedPath = '', scopedByName = false, isRecheck = false } = searchMeta;
     if (!searchResults || searchResults.length === 0) {
-        if (env && env.DB) {
+        if (!isRecheck && env && env.DB) {
             if (queryList.length > 0) {
                 for (const q of queryList) {
                     const category = q.trim().substring(0, 100) || '未分类';
@@ -748,7 +755,7 @@ async function handleSearchResults(guestbookEntry, searchResults, env, query = '
         return `${i + 1}. [${typeTag}] ${f.name} (路径: ${path}, ${scoreTag})${mq}`;
     }).join('\n');
     if (filteredResults.length === 0) {
-        if (env && env.DB) {
+        if (!isRecheck && env && env.DB) {
             if (queryList.length > 0) {
                 for (const q of queryList) {
                     const category = q.trim().substring(0, 100) || '未分类';
@@ -770,10 +777,13 @@ async function handleSearchResults(guestbookEntry, searchResults, env, query = '
     let todoCategoriesStr = '';
     try {
         const existingTodos = await env.DB.prepare(
-            "SELECT category FROM todos WHERE status = 'pending' ORDER BY created_at DESC LIMIT 10"
+            "SELECT category, aliases FROM todos WHERE status = 'pending' ORDER BY COALESCE(last_requested_at, created_at) DESC LIMIT 200"
         ).all();
         if (existingTodos.results && existingTodos.results.length > 0) {
-            todoCategoriesStr = existingTodos.results.map(t => t.category).join('、');
+            todoCategoriesStr = existingTodos.results.map(t => {
+                const aliases = parseTodoAliases(t.aliases);
+                return aliases.length > 0 ? `${t.category}(同:${aliases.slice(0, 3).join('/')})` : t.category;
+            }).join('、');
         }
     } catch (e) { console.error('查询已有待办分类失败:', e); }
 
@@ -939,7 +949,7 @@ ${hitSummary}${constraintBlock}
         }
         if (functionName === 'keep_pending') {
             if (typeof functionArgs.note === 'string') functionArgs.note = stripMarkdown(functionArgs.note);
-            if (functionArgs.category) {
+            if (!isRecheck && functionArgs.category) {
                 await createOrMergeTodo(guestbookEntry, functionArgs.category, functionArgs.note, env);
             }
             return {
@@ -993,6 +1003,13 @@ async function handleResolve(entry, reply, searchResults = null, resourcePaths =
         });
     }
     await broadcastGuestbookUpdate(env, entry.id, 'resolve', { status: 'resolved', is_hidden: 0, resolve_note: resolveValue || null, ai_handled: 1 });
+    if (todosArr.length === 0) {
+        try {
+            await autoResolveCompletedTodos(env, [entry.id]);
+        } catch (e) {
+            console.warn('自动完结待办失败:', e?.message || e);
+        }
+    }
     const result = {
         success: true,
         action: 'resolve',

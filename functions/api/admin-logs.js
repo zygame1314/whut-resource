@@ -55,6 +55,7 @@ const ACTION_LABELS = {
     ai_resolve: 'AI自动解决',
     resolve_todo: '解决待办',
     unresolve_todo: '重新打开待办',
+    archive_todo: '归档待办',
     delete_todo: '删除待办',
     merge_todo: '合并待办',
     oauth_client_create: '创建OAuth客户端',

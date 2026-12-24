@@ -8998,6 +8998,146 @@ textarea.form-input {
     border-color: #dc2626;
 }
 
+.todo-hot-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #ff6b6b 0%, #f59e0b 100%);
+    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+}
+
+.todo-aliases-line {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin: -0.25rem 0 0.45rem;
+}
+
+.todo-sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--background);
+}
+
+.todo-sort-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    padding: 0.32rem 0.6rem;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.todo-sort-btn.active {
+    background: var(--primary-color);
+    color: #fff;
+    font-weight: 600;
+}
+
+.todo-organize-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    border-radius: 8px;
+    padding: 0.36rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #fff;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.todo-organize-btn:hover:not(:disabled) {
+    opacity: 0.92;
+    transform: translateY(-1px);
+}
+
+.todo-organize-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.todo-dup-panel {
+    margin-bottom: 0.85rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid rgba(102, 126, 234, 0.35);
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.06) 0%, rgba(118, 75, 162, 0.08) 100%);
+}
+
+[data-theme="dark"] .todo-dup-panel {
+    border-color: rgba(139, 156, 245, 0.35);
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.12) 0%, rgba(118, 75, 162, 0.14) 100%);
+}
+
+.todo-dup-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #5b6cd8;
+    margin-bottom: 0.55rem;
+}
+
+[data-theme="dark"] .todo-dup-header {
+    color: #a3b1ff;
+}
+
+.todo-dup-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.45rem 0;
+    border-top: 1px dashed rgba(102, 126, 234, 0.25);
+}
+
+.todo-dup-items {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+}
+
+.todo-dup-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg, var(--background));
+    cursor: pointer;
+}
+
+.todo-dup-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.status-badge.archived {
+    background: rgba(108, 117, 125, 0.18);
+    color: var(--text-secondary);
+    border: 1px solid rgba(108, 117, 125, 0.3);
+}
+
 .request-actions .primary-btn,
 .request-actions .secondary-btn,
 .request-actions .approve-btn,

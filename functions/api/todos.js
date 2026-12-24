@@ -1,4 +1,13 @@
 import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction, createNotification } from '../utils.js';
+import {
+    createOrMergeTodoSmart,
+    parseTodoAliases,
+    normalizeTodoKey,
+    mergeTodos,
+    findDuplicateTodoGroups,
+    autoArchiveStaleTodos,
+    queuePendingTodosRecheck
+} from '../todo-ai.js';
 
 export async function onRequest(context) {
     const { request, env } = context;
@@ -54,18 +63,35 @@ async function handleGet(request, env) {
     const url = new URL(request.url);
     const action = url.searchParams.get('action');
     if (action === 'pending_exists') {
-        const result = await env.DB.prepare(
-            "SELECT 1 as has_pending FROM todos WHERE status = 'pending' LIMIT 1"
-        ).first();
+        const row = await env.DB.prepare(`
+            SELECT
+                COUNT(*) AS pending_count,
+                SUM(CASE WHEN COALESCE(cnt, 0) >= 2 THEN 1 ELSE 0 END) AS hot_count
+            FROM todos t
+            LEFT JOIN (SELECT todo_id, COUNT(*) AS cnt FROM todo_guestbook GROUP BY todo_id) tg ON t.id = tg.todo_id
+            WHERE t.status = 'pending'
+        `).first();
+        const pendingCount = row?.pending_count || 0;
         return new Response(JSON.stringify({
             success: true,
-            has_pending: !!result
+            has_pending: pendingCount > 0,
+            pending_count: pendingCount,
+            hot_count: row?.hot_count || 0
+        }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+    }
+    if (action === 'suggest_duplicates') {
+        const groups = await findDuplicateTodoGroups(env);
+        return new Response(JSON.stringify({
+            success: true,
+            groups
         }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
     const status = url.searchParams.get('status') || 'pending';
-    const validStatuses = ['pending', 'resolved', 'all'];
+    const validStatuses = ['pending', 'resolved', 'archived', 'all'];
     const statusFilter = validStatuses.includes(status) ? status : 'pending';
+    const sort = url.searchParams.get('sort') === 'time' ? 'time' : 'hot';
     const limit = Math.min(parseInt(url.searchParams.get('limit') || '20'), 50);
+    const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0') || 0);
     const cursorStr = url.searchParams.get('cursor') || null;
 
     let cursorObj = null;
@@ -73,25 +99,46 @@ async function handleGet(request, env) {
         try { cursorObj = JSON.parse(atob(cursorStr)); } catch (e) { cursorObj = null; }
     }
 
-    let whereClause = '';
+    const whereParts = [];
     const params = [];
 
     if (statusFilter !== 'all') {
-        whereClause = 'WHERE status = ?';
+        whereParts.push('t.status = ?');
         params.push(statusFilter);
     }
 
-    if (cursorObj && cursorObj.c && cursorObj.i) {
-        if (whereClause) {
-            whereClause += ' AND (created_at < ? OR (created_at = ? AND id < ?))';
-        } else {
-            whereClause = 'WHERE (created_at < ? OR (created_at = ? AND id < ?))';
+    let query;
+    let useOffset = false;
+    if (sort === 'hot' && statusFilter !== 'resolved') {
+        useOffset = true;
+        const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+        query = `
+            SELECT t.*, COALESCE(tg.cnt, 0) AS guestbook_count,
+                   COALESCE(t.last_requested_at, t.created_at) AS active_at
+            FROM todos t
+            LEFT JOIN (SELECT todo_id, COUNT(*) AS cnt FROM todo_guestbook GROUP BY todo_id) tg ON t.id = tg.todo_id
+            ${whereClause}
+            ORDER BY guestbook_count DESC, active_at DESC, t.id DESC
+            LIMIT ? OFFSET ?
+        `;
+        params.push(limit + 1, offset);
+    } else {
+        if (cursorObj && cursorObj.c && cursorObj.i) {
+            whereParts.push('(t.created_at < ? OR (t.created_at = ? AND t.id < ?))');
+            params.push(cursorObj.c, cursorObj.c, cursorObj.i);
         }
-        params.push(cursorObj.c, cursorObj.c, cursorObj.i);
+        const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+        query = `
+            SELECT t.*, COALESCE(tg.cnt, 0) AS guestbook_count,
+                   COALESCE(t.last_requested_at, t.created_at) AS active_at
+            FROM todos t
+            LEFT JOIN (SELECT todo_id, COUNT(*) AS cnt FROM todo_guestbook GROUP BY todo_id) tg ON t.id = tg.todo_id
+            ${whereClause}
+            ORDER BY t.created_at DESC, t.id DESC
+            LIMIT ?
+        `;
+        params.push(limit + 1);
     }
-
-    const query = `SELECT * FROM todos ${whereClause} ORDER BY created_at DESC, id DESC LIMIT ?`;
-    params.push(limit + 1);
 
     const result = await env.DB.prepare(query).bind(...params).all();
     const rows = result.results || [];
@@ -100,22 +147,19 @@ async function handleGet(request, env) {
 
     let nextCursor = null;
     if (hasMore && pageItems.length > 0) {
-        const lastItem = pageItems[pageItems.length - 1];
-        const cd = { c: lastItem.created_at, i: lastItem.id };
-        nextCursor = btoa(JSON.stringify(cd));
+        if (useOffset) {
+            nextCursor = String(offset + pageItems.length);
+        } else {
+            const lastItem = pageItems[pageItems.length - 1];
+            const cd = { c: lastItem.created_at, i: lastItem.id };
+            nextCursor = btoa(JSON.stringify(cd));
+        }
     }
 
     let todosWithMessages = [];
     if (pageItems.length > 0) {
         const todoIds = pageItems.map(t => t.id);
         const ph = todoIds.map(() => '?').join(',');
-        const countResult = await env.DB.prepare(
-            `SELECT todo_id, COUNT(*) as cnt FROM todo_guestbook WHERE todo_id IN (${ph}) GROUP BY todo_id`
-        ).bind(...todoIds).all();
-        const countMap = {};
-        for (const c of (countResult.results || [])) {
-            countMap[c.todo_id] = c.cnt;
-        }
         const allMessages = await env.DB.prepare(
             `SELECT tg.todo_id, g.id, g.content, g.status as guestbook_status, g.created_at, u.nickname, u.role FROM todo_guestbook tg JOIN guestbook g ON tg.guestbook_id = g.id LEFT JOIN users u ON g.user_id = u.id WHERE tg.todo_id IN (${ph}) ORDER BY g.created_at ASC`
         ).bind(...todoIds).all();
@@ -126,16 +170,31 @@ async function handleGet(request, env) {
         }
         todosWithMessages = pageItems.map(t => ({
             ...t,
-            guestbook_count: countMap[t.id] || 0,
+            aliases: parseTodoAliases(t.aliases),
+            guestbook_count: t.guestbook_count ?? (msgMap[t.id] || []).length,
             messages: msgMap[t.id] || []
         }));
     }
+
+    const statsRow = await env.DB.prepare(`
+        SELECT
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+            SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END) AS archived_count,
+            SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count
+        FROM todos
+    `).first();
 
     return new Response(JSON.stringify({
         success: true,
         todos: todosWithMessages,
         nextCursor,
-        hasMore
+        hasMore,
+        sort,
+        stats: {
+            pending_count: statsRow?.pending_count || 0,
+            archived_count: statsRow?.archived_count || 0,
+            resolved_count: statsRow?.resolved_count || 0
+        }
     }), {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' })
     });
@@ -156,6 +215,20 @@ async function handlePost(request, env) {
         });
     }
     const body = await request.json();
+    if (body.action === 'ai_organize') {
+        const cleanup = await autoArchiveStaleTodos(env, 30);
+        const recheck = await queuePendingTodosRecheck(env, { limit: 40 });
+        const duplicateGroups = await findDuplicateTodoGroups(env);
+        return new Response(JSON.stringify({
+            success: true,
+            orphans_removed: cleanup.orphansRemoved,
+            archived_count: cleanup.archivedCount,
+            checked_todos: recheck.checkedTodos,
+            matched_todos: recheck.matchedTodos || 0,
+            queued_messages: recheck.queuedMessages,
+            duplicate_groups: duplicateGroups
+        }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+    }
     const { category, description, guestbook_ids } = body;
     if (!category || !category.trim()) {
         return new Response(JSON.stringify({ error: '分类不能为空' }), {
@@ -166,17 +239,12 @@ async function handlePost(request, env) {
     const trimmedCategory = category.trim().substring(0, 100);
     const trimmedDescription = (description || '').trim().substring(0, 500);
 
-    const existing = await env.DB.prepare(
-        'SELECT id, status FROM todos WHERE category = ? AND status = ?'
-    ).bind(trimmedCategory, 'pending').first();
-
-    let todoId;
-    if (existing) {
-        todoId = existing.id;
-    } else {
+    const created = await createOrMergeTodoSmart(null, trimmedCategory, trimmedDescription, env, { useClef: true });
+    let todoId = created?.todoId;
+    if (!todoId) {
         const insertResult = await env.DB.prepare(
-            'INSERT INTO todos (category, description, status) VALUES (?, ?, ?)'
-        ).bind(trimmedCategory, trimmedDescription || null, 'pending').run();
+            'INSERT INTO todos (category, description, normalized_key, status, last_requested_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)'
+        ).bind(trimmedCategory, trimmedDescription || null, normalizeTodoKey(trimmedCategory) || null, 'pending').run();
         todoId = insertResult.meta.last_row_id;
     }
 
@@ -282,9 +350,33 @@ async function handlePut(request, env) {
         }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
 
+    if (action === 'archive') {
+        await env.DB.prepare(
+            "UPDATE todos SET status = 'archived' WHERE id = ?"
+        ).bind(id).run();
+        await logAdminAction(env, user.id, 'archive_todo', 'todo', id, `归档待办「${todo.category}」`, null);
+        return new Response(JSON.stringify({ success: true }), {
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+        });
+    }
+
+    if (action === 'merge') {
+        const sourceIds = Array.isArray(body.source_ids) ? body.source_ids : [];
+        if (sourceIds.length === 0) {
+            return new Response(JSON.stringify({ error: '缺少待合并的源待办ID' }), {
+                status: 400,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        const merged = await mergeTodos(env, id, sourceIds, user.id);
+        return new Response(JSON.stringify({ success: true, ...merged }), {
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+        });
+    }
+
     if (action === 'unresolve') {
         await env.DB.prepare(
-            "UPDATE todos SET status = 'pending', resolved_at = NULL, resolved_by = NULL WHERE id = ?"
+            "UPDATE todos SET status = 'pending', resolved_at = NULL, resolved_by = NULL, last_requested_at = CURRENT_TIMESTAMP WHERE id = ?"
         ).bind(id).run();
         await logAdminAction(env, user.id, 'unresolve_todo', 'todo', id, `重新打开待办「${todo.category}」`, null);
         return new Response(JSON.stringify({ success: true }), {
@@ -350,7 +442,7 @@ async function handlePut(request, env) {
                     headers: addCorsHeaders({ 'Content-Type': 'application/json' })
                 });
             }
-            await env.DB.prepare('UPDATE todos SET category = ? WHERE id = ?').bind(trimmedCat, id).run();
+            await env.DB.prepare('UPDATE todos SET category = ?, normalized_key = ? WHERE id = ?').bind(trimmedCat, normalizeTodoKey(trimmedCat) || null, id).run();
         }
         if (newDescription !== undefined) {
             const trimmedDesc = (newDescription || '').trim().substring(0, 500);

@@ -255,6 +255,14 @@ export async function runFileTask(env, task) {
       return;
     case 'vector_index':
       await runVectorIndex(env, task.fileIds);
+      if (task.matchTodos !== false && Array.isArray(task.fileIds) && task.fileIds.length > 0) {
+        try {
+          const { enqueueTodoRecheckForFiles } = await import('./todo-ai.js');
+          await enqueueTodoRecheckForFiles(env, task.fileIds);
+        } catch (e) {
+          console.warn('触发待办自动复检失败:', e?.message || e);
+        }
+      }
       return;
     case 'vector_unindex':
       await runVectorUnindex(env, task.fileIds);

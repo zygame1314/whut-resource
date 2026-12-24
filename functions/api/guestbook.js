@@ -1,5 +1,6 @@
 import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, checkRateLimit, getUserRateLimitKey } from '../utils.js';
 import { processWithAIAgent, processReplyWithAI, createOrMergeTodo } from './guestbook-ai.js';
+import { autoResolveCompletedTodos, autoArchiveStaleTodos } from '../todo-ai.js';
 const REPLIES_PER_PARENT = 5;
 export async function onRequest(context) {
     const { request, env } = context;
@@ -506,6 +507,7 @@ async function cleanupOldGuestbook(env) {
             await env.DB.prepare(`DELETE FROM todos WHERE id IN (${oPh})`).bind(...orphanIds).run();
         }
     }
+    await autoArchiveStaleTodos(env, 30);
 }
 async function handlePut(request, env, context) {
     const user = await getUser(request, env);
@@ -744,6 +746,13 @@ async function handlePut(request, env, context) {
             });
         }
         bcast(parseInt(id), action, { status: action === 'resolve' ? 'resolved' : 'unresolved', is_hidden: action === 'resolve' ? 0 : undefined, resolve_note: action === 'resolve' ? (resolveNote || null) : null, ai_handled: 0 });
+        if (action === 'resolve' && pendingCategories.length === 0) {
+            try {
+                await autoResolveCompletedTodos(env, [parseInt(id)]);
+            } catch (e) {
+                console.warn('自动完结待办失败:', e?.message || e);
+            }
+        }
     } else if (action === 'keep_pending') {
         if (!isAdmin(user)) {
             return new Response(JSON.stringify({ error: '需要管理员权限' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
@@ -800,6 +809,11 @@ async function handlePut(request, env, context) {
             });
         }
         bcast(parseInt(id), 'reject', { status: 'rejected', is_hidden: 1, reject_reason: rejectReason.trim(), ai_handled: 0 });
+        try {
+            await autoResolveCompletedTodos(env, [parseInt(id)]);
+        } catch (e) {
+            console.warn('自动完结待办失败:', e?.message || e);
+        }
     } else if (action === 'unreject') {
         if (!isAdmin(user)) {
             return new Response(JSON.stringify({ error: '需要管理员权限' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });

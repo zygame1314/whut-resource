@@ -521,7 +521,10 @@ CREATE TABLE IF NOT EXISTS todos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     category TEXT NOT NULL,
     description TEXT,
+    normalized_key TEXT DEFAULT NULL,
+    aliases TEXT DEFAULT NULL,
     status TEXT DEFAULT 'pending',
+    last_requested_at DATETIME DEFAULT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     resolved_at DATETIME,
     resolved_by INTEGER,
@@ -530,6 +533,7 @@ CREATE TABLE IF NOT EXISTS todos (
 CREATE INDEX IF NOT EXISTS idx_todos_status ON todos(status, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_todos_created ON todos(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_todos_category ON todos(category, status);
+CREATE INDEX IF NOT EXISTS idx_todos_normalized_key ON todos(normalized_key, status);
 CREATE INDEX IF NOT EXISTS idx_todos_resolved_by ON todos(resolved_by);
 
 CREATE TABLE IF NOT EXISTS todo_guestbook (
