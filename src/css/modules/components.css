@@ -8416,6 +8416,7 @@
 }
 
 .announcement-text {
+    position: relative;
     color: var(--text-secondary);
     font-size: 0.95rem;
     line-height: 1.5;
@@ -8424,6 +8425,34 @@
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--primary-color) transparent;
+}
+
+#preview-area {
+    position: relative;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-height: 200px;
+    max-height: 300px;
+    height: auto;
+    background: var(--background);
+    contain: layout paint;
+}
+
+#announcement-view-body {
+    position: relative;
+    overflow-x: hidden;
+}
+
+.markdown-body .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
 }
 
 .announcement-text::-webkit-scrollbar {

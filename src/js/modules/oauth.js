@@ -92,7 +92,7 @@ function showConsentPage(clientInfo, user, scopeStr) {
     const scopes = scopeStr ? scopeStr.split(' ') : ['openid', 'profile', 'email'];
     const scopeDescriptions = {
         'openid': { icon: 'fas fa-id-badge', text: '确认你的身份标识' },
-        'profile': { icon: 'fas fa-user', text: '读取你的昵称和角色信息' },
+        'profile': { icon: 'fas fa-user', text: '读取你的昵称、头像和角色信息' },
         'email': { icon: 'fas fa-envelope', text: '读取你的邮箱和学号信息' }
     };
     const scopeList = scopes

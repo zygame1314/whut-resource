@@ -77,7 +77,8 @@ export async function onRequestPost(context) {
                 user: {
                     id: user.id,
                     nickname: user.nickname,
-                    email: user.email
+                    email: user.email,
+                    avatar_key: user.avatar_key || null
                 },
                 scope: validatedScopes.join(' ')
             }), { status: 200, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
