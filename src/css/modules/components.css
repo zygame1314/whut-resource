@@ -4876,6 +4876,12 @@
     animation: pulse 2s ease-in-out infinite;
 }
 
+.status-badge.ai-handled-badge {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    box-shadow: 0 2px 10px rgba(102, 126, 234, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
 .status-badge i {
     line-height: 1;
     vertical-align: middle;
@@ -4970,6 +4976,18 @@
     background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.06) 0%, rgba(var(--primary-rgb), 0.1) 100%);
     border-left-color: var(--primary-color);
     color: var(--primary-color);
+}
+
+.resolve-note-text.is-ai {
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.12) 100%);
+    border-left-color: #667eea;
+    color: #5b6cd8;
+}
+
+[data-theme="dark"] .resolve-note-text.is-ai {
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.14) 0%, rgba(118, 75, 162, 0.18) 100%);
+    border-left-color: #8b9cf5;
+    color: #a3b1ff;
 }
 
 .resolve-note-text-header {

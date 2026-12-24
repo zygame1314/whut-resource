@@ -112,6 +112,7 @@ CREATE TABLE guestbook (
     status TEXT DEFAULT 'unresolved',
     reject_reason TEXT DEFAULT NULL,
     resolve_note TEXT DEFAULT NULL,
+    ai_handled BOOLEAN DEFAULT FALSE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES guestbook(id) ON DELETE CASCADE

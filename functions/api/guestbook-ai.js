@@ -489,7 +489,7 @@ async function executeToolCall(functionName, args, guestbookEntry, env) {
 }
 async function handleReject(entry, reason, env) {
     await env.DB.prepare(
-        'UPDATE guestbook SET status = ?, reject_reason = ?, is_hidden = 1 WHERE id = ?'
+        'UPDATE guestbook SET status = ?, reject_reason = ?, ai_handled = 1, is_hidden = 1 WHERE id = ?'
     ).bind('rejected', reason, entry.id).run();
     await logAdminAction(env, null, 'ai_reject', 'guestbook', entry.id, reason, JSON.stringify({
         snapshot_content: entry.content,
@@ -506,7 +506,7 @@ async function handleReject(entry, reason, env) {
             payload: { guestbookId: entry.id, rejectReason: reason }
         });
     }
-    await broadcastGuestbookUpdate(env, entry.id, 'reject', { status: 'rejected', is_hidden: 1, reject_reason: reason, user_id: entry.user_id });
+    await broadcastGuestbookUpdate(env, entry.id, 'reject', { status: 'rejected', is_hidden: 1, reject_reason: reason, ai_handled: 1, user_id: entry.user_id });
     return {
         success: true,
         action: 'reject',
@@ -970,7 +970,7 @@ async function handleResolve(entry, reply, searchResults = null, resourcePaths =
         resolveValue = JSON.stringify(noteObj);
     }
     await env.DB.prepare(
-        'UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ? WHERE id = ?'
+        'UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ?, ai_handled = 1 WHERE id = ?'
     ).bind('resolved', resolveValue, entry.id).run();
     const auditReason = reply || `AI自动解决: ${note || '无备注'}`;
     const logDetails = {
@@ -992,7 +992,7 @@ async function handleResolve(entry, reply, searchResults = null, resourcePaths =
             payload: { guestbookId: entry.id, resourcePaths: cleanPaths, note: note, pendingCategories: todosArr }
         });
     }
-    await broadcastGuestbookUpdate(env, entry.id, 'resolve', { status: 'resolved', is_hidden: 0, resolve_note: resolveValue || null });
+    await broadcastGuestbookUpdate(env, entry.id, 'resolve', { status: 'resolved', is_hidden: 0, resolve_note: resolveValue || null, ai_handled: 1 });
     const result = {
         success: true,
         action: 'resolve',

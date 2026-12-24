@@ -579,9 +579,9 @@ async function handlePut(request, env, context) {
             }
             await env.DB.prepare('UPDATE guestbook SET content = ?, status = ?, reject_reason = NULL, is_hidden = 0 WHERE id = ?').bind(content.trim(), 'unresolved', id).run();
         } else {
-            await env.DB.prepare('UPDATE guestbook SET content = ?, status = ?, reject_reason = NULL, is_hidden = 1 WHERE id = ?').bind(content.trim(), 'unresolved', id).run();
+            await env.DB.prepare('UPDATE guestbook SET content = ?, status = ?, reject_reason = NULL, ai_handled = 0, is_hidden = 1 WHERE id = ?').bind(content.trim(), 'unresolved', id).run();
         }
-        bcast(parseInt(id), 'edit', { content: content.trim(), status: 'unresolved', reject_reason: null });
+        bcast(parseInt(id), 'edit', isAdmin(user) ? { content: content.trim() } : { content: content.trim(), status: 'unresolved', reject_reason: null, ai_handled: 0 });
         if (context && context.waitUntil && !guestbookEntry.parent_id) {
             context.waitUntil((async () => {
                 try {
@@ -720,9 +720,9 @@ async function handlePut(request, env, context) {
             pendingCategories = [...new Set(body.pending_categories.map(c => String(c).trim()).filter(c => c).map(c => c.substring(0, 100)))];
         }
         if (isHidden !== null) {
-            await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ?, is_hidden = ? WHERE id = ?').bind(status, resolveNote, isHidden, id).run();
+            await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ?, ai_handled = 0, is_hidden = ? WHERE id = ?').bind(status, resolveNote, isHidden, id).run();
         } else {
-            await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ? WHERE id = ?').bind(status, resolveNote, id).run();
+            await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, resolve_note = ?, ai_handled = 0 WHERE id = ?').bind(status, resolveNote, id).run();
         }
         if (action === 'resolve' && pendingCategories.length > 0) {
             for (const cat of pendingCategories) {
@@ -743,7 +743,7 @@ async function handlePut(request, env, context) {
                 payload: { guestbookId: parseInt(id), resourcePaths: notifyPaths, note: notifyNote, pendingCategories }
             });
         }
-        bcast(parseInt(id), action, { status: action === 'resolve' ? 'resolved' : 'unresolved', is_hidden: action === 'resolve' ? 0 : undefined, resolve_note: action === 'resolve' ? (resolveNote || null) : null });
+        bcast(parseInt(id), action, { status: action === 'resolve' ? 'resolved' : 'unresolved', is_hidden: action === 'resolve' ? 0 : undefined, resolve_note: action === 'resolve' ? (resolveNote || null) : null, ai_handled: 0 });
     } else if (action === 'keep_pending') {
         if (!isAdmin(user)) {
             return new Response(JSON.stringify({ error: '需要管理员权限' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
@@ -787,7 +787,7 @@ async function handlePut(request, env, context) {
         if (rejectReason.length > 200) {
             return new Response(JSON.stringify({ error: '驳回原因过长（最多200字符）' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
-        await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = ?, is_hidden = 1 WHERE id = ?').bind('rejected', rejectReason.trim(), id).run();
+        await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = ?, ai_handled = 0, is_hidden = 1 WHERE id = ?').bind('rejected', rejectReason.trim(), id).run();
         await logAdminAction(env, user.id, 'reject', 'guestbook', id, `驳回留言: ${rejectReason.trim()}`, JSON.stringify({ snapshot_content: gbEntryReject.content, nickname: gbEntryReject.nickname, user_id: gbEntryReject.user_id }));
         if (gbEntryReject.user_id && gbEntryReject.user_id !== user.id) {
             notify({
@@ -799,7 +799,7 @@ async function handlePut(request, env, context) {
                 payload: { guestbookId: parseInt(id), rejectReason: rejectReason.trim() }
             });
         }
-        bcast(parseInt(id), 'reject', { status: 'rejected', is_hidden: 1, reject_reason: rejectReason.trim() });
+        bcast(parseInt(id), 'reject', { status: 'rejected', is_hidden: 1, reject_reason: rejectReason.trim(), ai_handled: 0 });
     } else if (action === 'unreject') {
         if (!isAdmin(user)) {
             return new Response(JSON.stringify({ error: '需要管理员权限' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
@@ -814,9 +814,9 @@ async function handlePut(request, env, context) {
                 return new Response(JSON.stringify({ error: '普通管理员不能操作超级管理员的留言' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
             }
         }
-        await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, is_hidden = 0 WHERE id = ?').bind('unresolved', id).run();
+        await env.DB.prepare('UPDATE guestbook SET status = ?, reject_reason = NULL, ai_handled = 0, is_hidden = 0 WHERE id = ?').bind('unresolved', id).run();
         await logAdminAction(env, user.id, 'unreject', 'guestbook', id, '取消驳回留言', JSON.stringify({ snapshot_content: gbEntryUnreject.content, nickname: gbEntryUnreject.nickname, user_id: gbEntryUnreject.user_id }));
-        bcast(parseInt(id), 'unreject', { status: 'unresolved', is_hidden: 0, reject_reason: null });
+        bcast(parseInt(id), 'unreject', { status: 'unresolved', is_hidden: 0, reject_reason: null, ai_handled: 0 });
     } else if (action === 'ban_user') {
         if (!isAdmin(user)) {
             return new Response(JSON.stringify({ error: '需要管理员权限' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });

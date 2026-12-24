@@ -70,7 +70,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 removeFromGuestbookCache(d.guestbookId);
                 return;
             }
-            updateGuestbookCache(d.guestbookId, { status: 'rejected', is_hidden: 1, reject_reason: d.reject_reason || null });
+            const rejectUpdates = { status: 'rejected', is_hidden: 1, reject_reason: d.reject_reason || null };
+            if ('ai_handled' in d) rejectUpdates.ai_handled = d.ai_handled;
+            updateGuestbookCache(d.guestbookId, rejectUpdates);
         } else {
             const selfId = window.currentUser ? window.currentUser.id : null;
             const isOwn = selfId != null && d.user_id === selfId;
@@ -88,6 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (d.is_pinned != null) updates.is_pinned = d.is_pinned;
             if ('resolve_note' in d) updates.resolve_note = d.resolve_note;
             if ('reject_reason' in d) updates.reject_reason = d.reject_reason;
+            if ('ai_handled' in d) updates.ai_handled = d.ai_handled;
             if ('content' in d) updates.content = d.content;
             if (Object.keys(updates).length > 0) updateGuestbookCache(d.guestbookId, updates);
         }

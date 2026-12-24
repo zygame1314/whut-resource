@@ -239,9 +239,10 @@ function renderGuestbookItem(msg) {
         let statusBadge = '';
         let rejectReasonHtml = '';
         let resolveNoteHtml = '';
+        const isAiHandled = Boolean(msg.ai_handled) && (msg.status === 'resolved' || msg.status === 'rejected');
         if (msg.status === 'resolved') {
             if (msg.resolve_note) {
-                const rn = renderResolveNote(msg.resolve_note);
+                const rn = renderResolveNote(msg.resolve_note, isAiHandled);
                 resolveNoteHtml = rn.html;
                 if (rn.partial) {
                     statusBadge = '<span class="status-badge partial"><i class="fas fa-circle-half-stroke"></i> 部分解决</span>';
@@ -254,7 +255,9 @@ function renderGuestbookItem(msg) {
         } else if (msg.status === 'rejected') {
             statusBadge = '<span class="status-badge rejected"><i class="fas fa-times"></i> 已驳回</span>';
             if (msg.reject_reason) {
-                rejectReasonHtml = `<div class="reject-reason"><div class="reject-reason-header"><i class="fas fa-comment-slash"></i><span>驳回原因</span></div><div class="reject-reason-text">${escapeHtml(msg.reject_reason)}</div></div>`;
+                const rejectHeaderIcon = isAiHandled ? 'fa-robot' : 'fa-comment-slash';
+                const rejectHeaderTitle = isAiHandled ? 'AI 驳回原因' : '驳回原因';
+                rejectReasonHtml = `<div class="reject-reason${isAiHandled ? ' is-ai' : ''}"><div class="reject-reason-header"><i class="fas ${rejectHeaderIcon}"></i><span>${rejectHeaderTitle}</span></div><div class="reject-reason-text">${escapeHtml(msg.reject_reason)}</div></div>`;
             }
         } else {
             statusBadge = '<span class="status-badge unresolved">未解决</span>';
@@ -262,6 +265,9 @@ function renderGuestbookItem(msg) {
         if (msg.is_hidden && msg.status !== 'rejected') {
             statusBadge = '<span class="status-badge auditing"><i class="fas fa-hourglass-half"></i> 审核中</span>';
         }
+        const aiBadge = isAiHandled && !(msg.is_hidden && msg.status !== 'rejected')
+            ? '<span class="status-badge ai-handled-badge" title="由 AI 自动处理"><i class="fas fa-robot"></i> AI</span>'
+            : '';
         let pinnedBadge = '';
         if (msg.is_pinned) {
             pinnedBadge = '<span class="pinned-badge"><i class="fas fa-thumbtack"></i> 置顶</span>';
@@ -296,6 +302,7 @@ function renderGuestbookItem(msg) {
                             <div class="user-badges">
                                 ${pinnedBadge}
                                 ${statusBadge}
+                                ${aiBadge}
                             </div>
                         </div>
                         ${adminControls}${authorControls}
@@ -325,8 +332,11 @@ function renderGuestbookItem(msg) {
             </div>
         `;
 }
-function renderResolveNote(note) {
+function renderResolveNote(note, isAiHandled = false) {
     if (!note) return { html: '', partial: false };
+    const noteHeaderIcon = isAiHandled ? 'fa-robot' : 'fa-info-circle';
+    const noteHeaderLabel = isAiHandled ? 'AI 备注' : '管理员备注';
+    const aiClass = isAiHandled ? ' is-ai' : '';
     let paths = [];
     let remark = null;
     let partial = false;
@@ -355,7 +365,7 @@ function renderResolveNote(note) {
             html += `<div class="resolve-note resolve-note-paths"><div class="resolve-note-paths-header"><i class="fas fa-folder-open"></i><span>资源位置</span></div><div class="resolve-note-paths-list">${items}</div></div>`;
         }
         if (remark) {
-            html += `<div class="resolve-note resolve-note-text"><div class="resolve-note-text-header"><i class="fas fa-info-circle"></i><span>管理员备注</span></div><div class="resolve-note-text-body">${escapeHtml(remark)}</div></div>`;
+            html += `<div class="resolve-note resolve-note-text${aiClass}"><div class="resolve-note-text-header"><i class="fas ${noteHeaderIcon}"></i><span>${noteHeaderLabel}</span></div><div class="resolve-note-text-body">${escapeHtml(remark)}</div></div>`;
         }
         return { html, partial };
     }
@@ -365,7 +375,7 @@ function renderResolveNote(note) {
         const escapedPath = note.trim().replace(/'/g, "\\'").replace(/"/g, '\\"');
         return { html: `<div class="resolve-note"><i class="fas fa-folder-open"></i> 资源位置：<a href="javascript:void(0)" class="resolve-note-link" onclick="navigateToPath('${escapedPath}')" title="点击跳转到该目录">${safeNote}</a></div>`, partial: false };
     } else {
-        return { html: `<div class="resolve-note resolve-note-text"><i class="fas fa-info-circle"></i> 管理员备注：${safeNote}</div>`, partial: false };
+        return { html: `<div class="resolve-note resolve-note-text${aiClass}"><i class="fas ${noteHeaderIcon}"></i> ${noteHeaderLabel}：${safeNote}</div>`, partial: false };
     }
 }
 function renderGuestbookPagination(hasMore, hasPrev) {

@@ -257,7 +257,7 @@ async function handlePut(request, env) {
             if (!gb) continue;
             if (gb.status !== 'resolved') {
                 await env.DB.prepare(
-                    "UPDATE guestbook SET status = 'resolved', reject_reason = NULL, is_hidden = 0 WHERE id = ?"
+                    "UPDATE guestbook SET status = 'resolved', reject_reason = NULL, ai_handled = 0, is_hidden = 0 WHERE id = ?"
                 ).bind(row.guestbook_id).run();
                 resolvedIds.push(row.guestbook_id);
                 if (gb.user_id && gb.user_id !== user.id) {

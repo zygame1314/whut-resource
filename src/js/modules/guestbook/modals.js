@@ -349,12 +349,14 @@ window.editGuestbook = async function (id, encodedContent = '') {
         if (response.ok) {
             showNotification('编辑成功', 'success');
             const isAdmin = isGuestbookAdmin(window.currentUser);
-            updateGuestbookCache(id, {
+            const updates = {
                 content: newContent,
                 status: 'unresolved',
                 reject_reason: null,
                 is_hidden: isAdmin ? 0 : 1
-            });
+            };
+            if (!isAdmin) updates.ai_handled = 0;
+            updateGuestbookCache(id, updates);
         } else {
             const data = await response.json();
             showNotification(data.error || '编辑失败', 'error');

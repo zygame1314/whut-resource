@@ -116,6 +116,7 @@ async function handleGuestbookSubmit(e) {
                 status: 'unresolved',
                 reject_reason: null,
                 resolve_note: null,
+                ai_handled: 0,
                 created_at: new Date().toISOString(),
                 role: window.currentUser.role,
                 isAdmin: isAdmin,
@@ -200,7 +201,7 @@ async function handleGuestbookAction(id, action, btnElement) {
                     showNotification(action === 'ban_user' ? '用户已封禁' : '用户已解封', 'success');
                 }
             } else if (action === 'reject') {
-                updateGuestbookCache(id, { status: 'rejected', is_hidden: 1 });
+                updateGuestbookCache(id, { status: 'rejected', ai_handled: 0, is_hidden: 1 });
                 showNotification('留言已驳回', 'success');
             } else {
                 let updates = {};
@@ -209,9 +210,9 @@ async function handleGuestbookAction(id, action, btnElement) {
                     case 'unhide': updates = { is_hidden: 0 }; break;
                     case 'pin': updates = { is_pinned: 1 }; break;
                     case 'unpin': updates = { is_pinned: 0 }; break;
-                    case 'resolve': updates = { status: 'resolved', reject_reason: null }; break;
-                    case 'unresolve': updates = { status: 'unresolved', reject_reason: null }; break;
-                    case 'unreject': updates = { status: 'unresolved', reject_reason: null, is_hidden: 0 }; break;
+                    case 'resolve': updates = { status: 'resolved', reject_reason: null, ai_handled: 0 }; break;
+                    case 'unresolve': updates = { status: 'unresolved', reject_reason: null, ai_handled: 0 }; break;
+                    case 'unreject': updates = { status: 'unresolved', reject_reason: null, ai_handled: 0, is_hidden: 0 }; break;
                 }
                 if (Object.keys(updates).length > 0) {
                     updateGuestbookCache(id, updates);
@@ -277,6 +278,7 @@ async function handleReplySubmit(parentId, content) {
                 status: 'unresolved',
                 reject_reason: null,
                 resolve_note: null,
+                ai_handled: 0,
                 created_at: new Date().toISOString(),
                 role: window.currentUser.role,
                 isAdmin: isAdmin,

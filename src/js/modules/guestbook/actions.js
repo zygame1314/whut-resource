@@ -94,7 +94,7 @@ window.rejectGuestbook = async function (id) {
         });
         if (response.ok) {
             showNotification('留言已驳回', 'success');
-            updateGuestbookCache(id, { status: 'rejected', reject_reason: rejectReason, is_hidden: 1 });
+            updateGuestbookCache(id, { status: 'rejected', reject_reason: rejectReason, ai_handled: 0, is_hidden: 1 });
         } else {
             const data = await response.json();
             showNotification(data.error || '驳回失败', 'error');
@@ -133,7 +133,7 @@ window.resolveGuestbook = async function (id) {
         });
         if (response.ok) {
             showNotification('留言已标记为已解决', 'success');
-            updateGuestbookCache(id, { status: 'resolved', reject_reason: null, resolve_note: resolvePath || null, is_hidden: 0 });
+            updateGuestbookCache(id, { status: 'resolved', reject_reason: null, resolve_note: resolvePath || null, ai_handled: 0, is_hidden: 0 });
         } else {
             const data = await response.json();
             showNotification(data.error || '操作失败', 'error');
