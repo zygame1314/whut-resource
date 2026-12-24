@@ -609,6 +609,9 @@ function renderRecentUploadsLoaderMarkup(statusText = '正在同步最近上传'
     return `
         <li class="loading-item">
             <div class="recent-prism-loader" data-loader-state="${state}">
+                <div class="list-loader-backdrop" aria-hidden="true">
+                    <div class="list-loader-grid"></div>
+                </div>
                 <div class="recent-loader-stage" aria-hidden="true">
                     <div class="recent-radar-ripple r-1"></div>
                     <div class="recent-radar-ripple r-2"></div>

@@ -1026,6 +1026,8 @@
 .recent-prism-loader {
     --recent-accent: var(--primary-color);
     --recent-accent-rgb: var(--primary-rgb);
+    --list-accent: var(--recent-accent);
+    --list-accent-rgb: var(--recent-accent-rgb);
     position: relative;
     width: 100%;
     padding: 1.15rem 0.75rem 0.95rem;
@@ -1034,13 +1036,18 @@
     align-items: center;
     gap: 0.65rem;
     overflow: hidden;
-    background: radial-gradient(ellipse 38% 48% at 50% 50%, rgba(var(--recent-accent-rgb), 0.1) 0%, rgba(var(--recent-accent-rgb), 0.045) 45%, rgba(var(--recent-accent-rgb), 0.012) 76%, transparent 100%);
+    background: transparent;
 }
 
-@media (max-width: 768px) {
-    .recent-prism-loader {
-        background: radial-gradient(ellipse 78% 48% at 50% 50%, rgba(var(--recent-accent-rgb), 0.1) 0%, rgba(var(--recent-accent-rgb), 0.045) 45%, rgba(var(--recent-accent-rgb), 0.012) 76%, transparent 100%);
-    }
+.recent-prism-loader .list-loader-grid {
+    mask-image: radial-gradient(ellipse 62% 50% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, transparent 98%);
+    -webkit-mask-image: radial-gradient(ellipse 62% 50% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, transparent 98%);
+}
+
+.recent-prism-loader .recent-loader-stage,
+.recent-prism-loader .recent-loader-meta {
+    position: relative;
+    z-index: 1;
 }
 
 .recent-prism-loader[data-loader-state="locked"] {
