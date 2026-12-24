@@ -120,7 +120,7 @@ async function showResolvePrompt() {
                             <input type="text" id="resolve-path-search" class="path-search-input" placeholder="搜索目录...">
                         </div>
                         <div id="resolve-path-tree-container" class="path-tree-container">
-                            <div class="path-tree-loading">加载中...</div>
+                            ${renderPrismLoaderMarkup({ icon: 'fas fa-folder-tree', text: '正在加载目录树', size: 'inline' })}
                         </div>
                     </div>
                 </div>

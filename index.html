@@ -806,8 +806,10 @@
                             </div>
                         </div>
                         <div class="gb-loader-ghost" aria-hidden="true">
-                            <div class="gb-ghost-card g-1"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
-                            <div class="gb-ghost-card g-2"><span class="gb-g-av"></span><span class="gb-g-lines"><i></i><i></i></span></div>
+                            <div class="gb-ghost-card g-1"><span class="gb-g-av"></span><span
+                                    class="gb-g-lines"><i></i><i></i></span></div>
+                            <div class="gb-ghost-card g-2"><span class="gb-g-av"></span><span
+                                    class="gb-g-lines"><i></i><i></i></span></div>
                         </div>
                         <div class="gb-loader-status">
                             <span class="gb-loader-dot"></span>
@@ -845,7 +847,8 @@
             <div class="footer-section">
                 <h3>联系站长</h3>
                 <div class="social-links">
-                    <a href="https://home.haolishare.com" class="social-link" title="访问毫厘主页"><i class="fas fa-home"></i></a>
+                    <a href="https://home.haolishare.com" class="social-link" title="访问毫厘主页"><i
+                            class="fas fa-home"></i></a>
                     <a href="mailto:Proudly_embers@qq.com" class="social-link" title="发送邮件给毫厘"><i
                             class="fas fa-envelope"></i></a>
                 </div>
@@ -1074,7 +1077,7 @@
             tutorialJs: 'tutorial.js'
         };
         (function () {
-            window.releaseRequests = function () {};
+            window.releaseRequests = function () { };
             const originalFetch = window.fetch;
             window.fetch = function (url, options) {
                 return originalFetch.call(this, url, options).then(function (res) {
@@ -1083,7 +1086,7 @@
                             if (data && data.maintenance === true) {
                                 showMaintenanceOverlay(data.message);
                             }
-                        }).catch(function () {});
+                        }).catch(function () { });
                     }
                     return res;
                 });

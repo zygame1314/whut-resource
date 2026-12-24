@@ -110,7 +110,7 @@ window.showTodosModal = async function () {
             </div>
             <div id="todos-dup-container" style="display:none;"></div>
             <div id="todos-content" class="admin-scrollable-container">
-                <div class="loading-spinner"></div>
+                ${renderPrismLoaderMarkup({ icon: 'fas fa-list-check', text: '正在同步待办清单', ghostRows: 2 })}
             </div>
             <div id="todos-pagination" class="pagination-controls" style="margin-top:0.8rem;"></div>
         </div>
@@ -629,7 +629,7 @@ async function loadTodosIntoModal(modal, reset = false, silent = false) {
         todosHasMore = false;
         todosCurrentStatus = status;
         if (!silent) {
-            container.innerHTML = '<div class="loading-spinner"></div>';
+            container.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-list-check', text: '正在同步待办清单', ghostRows: 2 });
             paginationEl.innerHTML = '';
         }
     } else {

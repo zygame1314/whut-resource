@@ -9,14 +9,9 @@ window.aiProcessGuestbook = async function (id) {
     loadingOverlay.className = 'confirmation-modal-overlay ai-loading-overlay';
     loadingOverlay.innerHTML = `
         <div class="ai-loading-modal">
-            <div class="ai-loading-spinner">
-                <i class="fas fa-robot fa-spin"></i>
-            </div>
+            ${renderPrismLoaderMarkup({ icon: 'fas fa-robot', text: '正在进行内容审核与资源匹配', size: 'sm', accent: 'ai' })}
             <h3>AI 正在分析留言</h3>
-            <p class="ai-loading-hint">正在进行内容审核与资源匹配...</p>
-            <div class="ai-loading-dots">
-                <span></span><span></span><span></span>
-            </div>
+            <p class="ai-loading-hint">请稍候，分析完成后将自动呈现结果</p>
         </div>
     `;
     document.body.appendChild(loadingOverlay);

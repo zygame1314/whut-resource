@@ -19,7 +19,7 @@ async function showMaintenanceModal() {
             </button>
             <h2 class="auth-title"><i class="fas fa-hard-hat"></i> 维护模式管理</h2>
             <div id="maintenance-loading" class="maintenance-modal-loading">
-                <div class="loading-spinner"></div>
+                ${renderPrismLoaderMarkup({ icon: 'fas fa-hard-hat', text: '正在读取维护状态', size: 'sm', accent: 'warning' })}
             </div>
             <div id="maintenance-content" class="maintenance-modal-content">
                 <div class="form-group">
@@ -171,7 +171,7 @@ async function showAdminLogsModal() {
                 <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
             </div>
             <div id="logs-container" class="admin-scrollable-container">
-                <div class="loading-spinner"></div>
+                ${renderPrismLoaderMarkup({ icon: 'fas fa-clipboard-list', text: '正在加载操作日志', ghostRows: 2 })}
             </div>
             <div id="logs-pagination" class="pagination-controls logs-pagination"></div>
         </div>
@@ -486,7 +486,7 @@ async function showAdminLogsModal() {
     };
     const loadLogs = async () => {
         const container = modal.querySelector('#logs-container');
-        container.innerHTML = '<div class="loading-spinner"></div>';
+        container.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-clipboard-list', text: '正在加载操作日志', ghostRows: 2 });
         try {
             let url = `${API_BASE}/api/admin-logs?limit=${LOGS_PER_PAGE}`;
             if (currentFilter) url += `&filter=${encodeURIComponent(currentFilter)}`;
@@ -558,7 +558,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
             <div class="admin-section">
                 <div class="admin-section-title"><i class="fas fa-users-cog"></i> 管理员列表</div>
                 <div id="admin-list-container" class="admin-list-container">
-                    <div class="loading-spinner"></div>
+                    ${renderPrismLoaderMarkup({ icon: 'fas fa-users-cog', text: '正在加载管理员列表', size: 'sm', ghostRows: 2 })}
                 </div>
                 <div id="admin-list-more" class="load-more-container"></div>
             </div>
@@ -604,7 +604,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
                 adminCache = [];
                 adminCursor = null;
                 hasMoreAdmins = true;
-                adminListContainer.innerHTML = '<div class="loading-spinner"></div>';
+                adminListContainer.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-users-cog', text: '正在加载管理员列表', size: 'sm', ghostRows: 2 });
                 adminListMore.innerHTML = '';
             } else if (!hasMoreAdmins) {
                 return;
@@ -900,7 +900,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
                 searchCursor = null;
                 searchHasMore = false;
                 searchResults.style.display = 'block';
-                searchResults.innerHTML = '<div class="loading-spinner"></div>';
+                searchResults.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-search', text: '正在搜索用户', size: 'sm', accent: 'search' });
                 searchResultsMore.style.display = 'none';
                 searchResultsMore.innerHTML = '';
             }
@@ -940,7 +940,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
     function loadBannedTab() {
         tabContent.innerHTML = `
             <div class="admin-section">
-                <div id="banned-users-container" class="admin-scrollable-container"><div class="loading-spinner"></div></div>
+                <div id="banned-users-container" class="admin-scrollable-container">${renderPrismLoaderMarkup({ icon: 'fas fa-user-slash', text: '正在加载封禁列表', accent: 'danger', ghostRows: 2 })}</div>
                 <div id="banned-users-more" class="load-more-container"></div>
             </div>
         `;
@@ -1024,7 +1024,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
         const loadBannedUsers = async (append = false) => {
             if (isLoadingBanned) return;
             if (!append) {
-                container.innerHTML = '<div class="loading-spinner"></div>';
+                container.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-user-slash', text: '正在加载封禁列表', accent: 'danger', ghostRows: 2 });
                 bannedMore.innerHTML = '';
                 bannedCursor = null;
                 bannedHasMore = false;
@@ -1320,7 +1320,7 @@ async function showAdminRequestsModal(mode = 'all') {
     const loadRequests = async (append = false) => {
         const listContainer = modal.querySelector('#requests-list');
         if (!append) {
-            listContainer.innerHTML = '<div class="loading-spinner"></div>';
+            listContainer.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-inbox', text: '正在加载申请记录', ghostRows: 2 });
             selectedRequestIds.clear();
             currentCursor = null;
             currentHasMore = false;
@@ -1593,7 +1593,7 @@ async function showOauthClientsModal() {
                                     <span id="oauth-detail-status"></span>
                                 </div>
                                 <div id="oauth-detail-body" class="oauth-detail-loading">
-                                    <div class="loading-spinner"></div>
+                                    ${renderPrismLoaderMarkup({ icon: 'fas fa-plug', text: '正在加载客户端详情', size: 'sm' })}
                                 </div>
                             </div>
                         `;
@@ -1738,7 +1738,7 @@ async function showOauthClientsModal() {
     async function loadClients() {
         currentCursor = null;
         loadMoreBtn.style.display = 'none';
-        listEl.innerHTML = '<div class="oauth-loading-state"><div class="loading-spinner"></div><p>加载中...</p></div>';
+        listEl.innerHTML = `<div class="oauth-loading-state">${renderPrismLoaderMarkup({ icon: 'fas fa-cubes', text: '正在加载 OAuth 客户端', size: 'sm', ghostRows: 2 })}</div>`;
         try {
             const res = await fetch(`${API_ENDPOINTS.oauthAdmin}?action=list`, {
                 headers: { 'Authorization': `Bearer ${token}` }
@@ -1914,7 +1914,7 @@ async function showAdminRiskModal() {
             <div id="risk-rule-hint" class="risk-rule-hint"></div>
 
             <div id="risk-content" class="risk-content-area">
-                <div class="risk-loading-state"><div class="loading-spinner"></div><span>正在分析下载日志...</span></div>
+                <div class="risk-loading-state">${renderPrismLoaderMarkup({ icon: 'fas fa-shield-halved', text: '正在分析下载日志', accent: 'warning', ghostRows: 2 })}</div>
             </div>
         </div>
     `;
@@ -2168,7 +2168,7 @@ async function showAdminRiskModal() {
         if (!st) return;
 
         if (!st.loaded && st.loading) {
-            container.innerHTML = '<div class="risk-loading-state"><div class="loading-spinner"></div><span>正在分析下载日志...</span></div>';
+            container.innerHTML = `<div class="risk-loading-state">${renderPrismLoaderMarkup({ icon: 'fas fa-shield-halved', text: '正在分析下载日志', accent: 'warning', ghostRows: 2 })}</div>`;
             return;
         }
         if (st.error && st.items.length === 0) {

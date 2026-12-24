@@ -18,7 +18,7 @@ async function syncFiles() {
     const confirmed = await showConfirmation({
         title: 'R2文件同步',
         message: '此操作将全量遍历 R2 存储桶并与数据库比对。<br><br><span style="color: #ff4444; font-weight: bold;">⚠️ 警告：全量同步会消耗大量数据库写入额度！</span><br><br>请勿频繁使用，仅在数据出现严重不一致（如文件丢失、无法删除）时执行。<br><br>任务将在后台异步执行，可关闭页面，稍后回来查看结果。<br><br>确定要开始吗？',
-        confirmText: '明白，开始同步'
+        confirmText: '开始'
     });
     if (!confirmed) return;
     const btn = document.getElementById('sync-btn');

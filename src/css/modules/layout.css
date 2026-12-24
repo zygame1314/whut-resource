@@ -78,15 +78,17 @@
     gap: 1rem;
 }
 
-#auth-section {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-}
+@media (min-width: 1201px) {
+    #auth-section {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+    }
 
-#auth-section .dropdown-container {
-    display: inline-flex;
-    align-items: center;
+    #auth-section .dropdown-container {
+        display: inline-flex;
+        align-items: center;
+    }
 }
 
 #mobile-menu-toggle {
@@ -372,8 +374,14 @@
     .nav-actions #auth-section {
         display: flex;
         flex-direction: column;
+        align-items: stretch;
         flex-wrap: wrap;
         gap: 0.5rem;
+        width: 100%;
+    }
+
+    .nav-actions #auth-section .dropdown-container {
+        display: block;
         width: 100%;
     }
 

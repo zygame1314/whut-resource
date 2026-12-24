@@ -71,8 +71,7 @@ class KnowledgeGraph {
                 </div>
                 <div class="graph-canvas-area" id="graph-canvas">
                     <div class="graph-loading" id="graph-loading">
-                        <div class="loading-spinner"></div>
-                        <span class="graph-loading-text">正在构建知识图谱...</span>
+                        ${renderPrismLoaderMarkup({ icon: 'fas fa-project-diagram', text: '正在构建知识图谱', accent: 'search', ghostRows: 2 })}
                     </div>
                     <div class="graph-tooltip" id="graph-tooltip">
                         <div class="graph-tooltip-title">

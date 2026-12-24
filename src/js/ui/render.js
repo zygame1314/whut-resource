@@ -950,7 +950,7 @@ function toggleBoostPanel(li, item, boostBtn) {
             <span class="boost-panel-count"></span>
             <button class="boost-panel-close" title="关闭评论"><i class="fas fa-times"></i></button>
         </div>
-        <div class="boost-list"><div class="boost-load-more"><i class="fas fa-chevron-up"></i> 加载更早的评论</div><div class="boost-loading">加载中...</div></div>
+        <div class="boost-list"><div class="boost-load-more"><i class="fas fa-chevron-up"></i> 加载更早的评论</div><div class="boost-loading">${renderPrismLoaderMarkup({ text: '正在加载评论', size: 'inline' })}</div></div>
         <div class="boost-input-area">
             <input type="text" class="boost-input" placeholder="说点什么..." maxlength="200" />
             <span class="boost-char-count">0/200</span>

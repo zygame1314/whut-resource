@@ -759,7 +759,7 @@ function showPasskeyManageModal() {
             <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
             <h2 class="auth-title"><i class="fas fa-fingerprint"></i> 通行密钥管理</h2>
             <div id="passkey-list-container" style="min-height:100px;">
-                <div style="text-align:center;padding:2rem;"><div class="loading-spinner"></div></div>
+                ${renderPrismLoaderMarkup({ icon: 'fas fa-fingerprint', text: '正在读取通行密钥', size: 'sm' })}
             </div>
             <div style="margin-top:1rem; border-top: 1px dashed var(--border-color); padding-top: 1rem;">
                 <button type="button" id="add-passkey-btn" class="primary-btn full-width"><i class="fas fa-plus"></i> 添加新通行密钥</button>

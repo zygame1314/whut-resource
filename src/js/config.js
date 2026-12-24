@@ -305,3 +305,63 @@ if ('serviceWorker' in navigator) {
             .catch(err => console.log('Service Worker 注册失败:', err));
     });
 }
+(function () {
+    function escapePrismText(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+    window.renderPrismLoaderMarkup = function (options) {
+        const opts = options || {};
+        const icon = opts.icon || 'fas fa-layer-group';
+        const text = opts.text || '正在加载';
+        const size = opts.size === 'sm' || opts.size === 'inline' ? opts.size : 'md';
+        const allowedAccents = ['primary', 'search', 'ai', 'warning', 'danger', 'success'];
+        const accent = allowedAccents.includes(opts.accent) ? opts.accent : 'primary';
+        const ghostRows = Math.max(0, Math.min(3, Number(opts.ghostRows) || 0));
+        const showBrackets = opts.showBrackets !== false && size !== 'inline';
+        const showOrbit = opts.showOrbit !== false && size !== 'inline';
+        const extraClass = opts.className ? ' ' + String(opts.className).trim() : '';
+        const safeText = escapePrismText(text);
+        const safeIcon = escapePrismText(icon);
+
+        if (size === 'inline') {
+            return `<div class="prism-loader prism-loader--inline${extraClass}" data-size="inline" data-accent="${accent}" role="status" aria-live="polite">` +
+                `<span class="prism-loader-inline-core" aria-hidden="true"><span class="prism-loader-inline-ring"></span><span class="prism-loader-inline-dot"></span></span>` +
+                `<span class="prism-loader-label"><span class="prism-loader-text">${safeText}</span><span class="creative-loader-dots" aria-hidden="true"></span></span>` +
+                `</div>`;
+        }
+
+        const ghostWidths = ['58%', '44%', '52%'];
+        let ghostHtml = '';
+        if (ghostRows > 0) {
+            let items = '';
+            for (let i = 0; i < ghostRows; i++) {
+                const delay = i > 0 ? ` style="animation-delay:${(i * 0.25).toFixed(2)}s"` : '';
+                items += `<div class="prism-ghost-row"><span class="prism-ghost-ico"></span><span class="prism-ghost-bar" style="width:${ghostWidths[i % ghostWidths.length]}${i > 0 ? `;animation-delay:${(i * 0.25).toFixed(2)}s` : ''}"></span><span class="prism-ghost-pill"${delay}></span></div>`;
+            }
+            ghostHtml = `<div class="prism-loader-ghost" aria-hidden="true">${items}</div>`;
+        }
+
+        return `<div class="prism-loader prism-loader--${size}${extraClass}" data-size="${size}" data-accent="${accent}" role="status" aria-live="polite">` +
+            `<div class="prism-loader-backdrop" aria-hidden="true"><div class="prism-loader-grid"></div><div class="prism-loader-aura"></div></div>` +
+            `<div class="prism-loader-stage" aria-hidden="true">` +
+                (showOrbit ? `<div class="prism-loader-orbit"></div>` : '') +
+                (showBrackets ? `<div class="prism-loader-brackets"><span class="pb-tl"></span><span class="pb-tr"></span><span class="pb-bl"></span><span class="pb-br"></span></div>` : '') +
+                `<div class="prism-loader-card">` +
+                    `<div class="prism-loader-emblem"><i class="${safeIcon}"></i></div>` +
+                    `<div class="prism-loader-card-bars"><span></span><span></span></div>` +
+                    `<div class="prism-loader-scan"></div>` +
+                `</div>` +
+            `</div>` +
+            ghostHtml +
+            `<div class="prism-loader-status">` +
+                `<span class="prism-loader-dot"></span>` +
+                `<span class="prism-loader-label"><span class="prism-loader-text">${safeText}</span><span class="creative-loader-dots" aria-hidden="true"></span></span>` +
+            `</div>` +
+            `</div>`;
+    };
+})();
