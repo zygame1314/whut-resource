@@ -327,6 +327,33 @@ function syncDupGroupDom(groupEl, state) {
     }
 }
 
+function buildDupGroupHtml(g, key) {
+    const state = ensureDupGroupState(key);
+    const count = state.selectedIds.size;
+    const choices = g.items.map(item => {
+        const isSelected = state.selectedIds.has(item.id);
+        const isTarget = isSelected && state.targetId === item.id;
+        return `
+        <label class="todo-dup-choice${isSelected ? ' is-selected' : ''}${isTarget ? ' is-target' : ''}" data-item-id="${item.id}">
+            <input type="checkbox" class="request-checkbox todo-dup-check" value="${item.id}" ${isSelected ? 'checked' : ''}>
+            <span class="todo-dup-label-text">${escapeHtml(item.category)} (${item.guestbook_count})</span>
+            <button type="button" class="todo-dup-primary-btn${isTarget ? ' active' : ''}" data-item-id="${item.id}" title="${isTarget ? '合并后保留此名称' : '点击设为合并后保留的主名称'}">${isTarget ? '主' : '设主'}</button>
+        </label>
+    `;
+    }).join('');
+    return `
+        <div class="todo-dup-group" data-group-key="${key}">
+            <div class="todo-dup-group-inner">
+                <div class="todo-dup-items">${choices}</div>
+                <div class="todo-dup-actions">
+                    <button type="button" class="primary-btn small todo-dup-merge-btn" ${count < 2 || !state.targetId ? 'disabled' : ''}>${count >= 2 ? `合并选中项 (${count})` : '至少选 2 项'}</button>
+                    <button type="button" class="secondary-btn small todo-dup-ignore-btn" data-group-key="${key}">忽略</button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 function animateRemoveDupGroup(groupEl, modal, onCommit) {
     if (!groupEl) {
         onCommit();
@@ -339,9 +366,10 @@ function animateRemoveDupGroup(groupEl, modal, onCommit) {
         groupEl.remove();
         const container = modal.querySelector('#todos-dup-container');
         if (!container) return;
-        const remainingCount = todosDuplicateGroups
-            .map(g => getDupGroupKey(g))
-            .filter(k => !todosDismissedDupKeys.has(k)).length;
+        const visible = todosDuplicateGroups
+            .map(g => ({ g, key: getDupGroupKey(g) }))
+            .filter(x => !todosDismissedDupKeys.has(x.key));
+        const remainingCount = visible.length;
         const titleSpan = container.querySelector('.todo-dup-title-text');
         if (remainingCount === 0) {
             const panel = container.querySelector('.todo-dup-panel');
@@ -350,8 +378,30 @@ function animateRemoveDupGroup(groupEl, modal, onCommit) {
                 container.style.display = 'none';
                 container.innerHTML = '';
             }, 260);
-        } else if (titleSpan) {
+            return;
+        }
+        if (titleSpan) {
             titleSpan.textContent = `发现 ${remainingCount} 组疑似重复待办${remainingCount > 5 ? '（前 5 组）' : ''}`;
+        }
+        const bodyInner = container.querySelector('.todo-dup-body-inner');
+        if (!bodyInner) return;
+        const renderedKeys = new Set(
+            [...bodyInner.querySelectorAll('.todo-dup-group')].map(el => el.dataset.groupKey)
+        );
+        const needCount = Math.min(5, remainingCount) - renderedKeys.size;
+        if (needCount > 0) {
+            const nextItems = visible.filter(x => !renderedKeys.has(x.key)).slice(0, needCount);
+            for (const { g, key } of nextItems) {
+                const wrap = document.createElement('div');
+                wrap.innerHTML = buildDupGroupHtml(g, key);
+                const newEl = wrap.firstElementChild;
+                if (!newEl) continue;
+                newEl.classList.add('is-entering');
+                bodyInner.appendChild(newEl);
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => newEl.classList.remove('is-entering'));
+                });
+            }
         }
     }, 250);
 }
@@ -374,32 +424,7 @@ function renderDuplicatePanel(modal) {
         container.innerHTML = '';
         return;
     }
-    const groupsHtml = visible.slice(0, 5).map(({ g, key }) => {
-        const state = ensureDupGroupState(key);
-        const count = state.selectedIds.size;
-        const choices = g.items.map(item => {
-            const isSelected = state.selectedIds.has(item.id);
-            const isTarget = isSelected && state.targetId === item.id;
-            return `
-            <label class="todo-dup-choice${isSelected ? ' is-selected' : ''}${isTarget ? ' is-target' : ''}" data-item-id="${item.id}">
-                <input type="checkbox" class="request-checkbox todo-dup-check" value="${item.id}" ${isSelected ? 'checked' : ''}>
-                <span class="todo-dup-label-text">${escapeHtml(item.category)} (${item.guestbook_count})</span>
-                <button type="button" class="todo-dup-primary-btn${isTarget ? ' active' : ''}" data-item-id="${item.id}" title="${isTarget ? '合并后保留此名称' : '点击设为合并后保留的主名称'}">${isTarget ? '主' : '设主'}</button>
-            </label>
-        `;
-        }).join('');
-        return `
-            <div class="todo-dup-group" data-group-key="${key}">
-                <div class="todo-dup-group-inner">
-                    <div class="todo-dup-items">${choices}</div>
-                    <div class="todo-dup-actions">
-                        <button type="button" class="primary-btn small todo-dup-merge-btn" ${count < 2 || !state.targetId ? 'disabled' : ''}>${count >= 2 ? `合并选中项 (${count})` : '至少选 2 项'}</button>
-                        <button type="button" class="secondary-btn small todo-dup-ignore-btn" data-group-key="${key}">忽略</button>
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join('');
+    const groupsHtml = visible.slice(0, 5).map(({ g, key }) => buildDupGroupHtml(g, key)).join('');
     container.style.display = 'block';
     container.innerHTML = `
         <div class="todo-dup-panel${todosDupCollapsed ? ' is-collapsed' : ''}">

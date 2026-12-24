@@ -9143,6 +9143,12 @@ textarea.form-input {
     pointer-events: none;
 }
 
+.todo-dup-group.is-entering {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    border-top-color: transparent;
+}
+
 .todo-dup-items {
     display: flex;
     align-items: center;
