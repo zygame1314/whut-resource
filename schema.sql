@@ -10,6 +10,9 @@ CREATE TABLE users (
     last_download_date TEXT,
     is_banned BOOLEAN DEFAULT FALSE,
     school_id TEXT,
+    avatar_key TEXT DEFAULT NULL,
+    avatar_updated_at DATETIME DEFAULT NULL,
+    avatar_banned BOOLEAN DEFAULT FALSE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_users_banned ON users(is_banned, created_at DESC, id DESC);

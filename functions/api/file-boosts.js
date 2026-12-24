@@ -126,7 +126,7 @@ export async function onRequestGet({ request, env }) {
         const limit = Math.min(parseInt(url.searchParams.get('limit') || '20'), 50);
         const cursor = url.searchParams.get('cursor');
         let query = `
-            SELECT fb.id, fb.file_key, fb.user_id, fb.content, fb.created_at, u.nickname
+            SELECT fb.id, fb.file_key, fb.user_id, fb.content, fb.created_at, u.nickname, u.avatar_key
             FROM file_boosts fb
             LEFT JOIN users u ON fb.user_id = u.id
             WHERE fb.file_key = ?

@@ -7,6 +7,7 @@ import * as adminRiskMod from './functions/api/admin-risk.js';
 import * as aiSearchMod from './functions/api/ai-search.js';
 import * as announcementsMod from './functions/api/announcements.js';
 import * as authMod from './functions/api/auth.js';
+import * as avatarMod from './functions/api/avatar.js';
 import * as batchDownloadMod from './functions/api/batch-download.js';
 import * as downloadMod from './functions/api/download/[[path]].js';
 import * as fileBoostsMod from './functions/api/file-boosts.js';
@@ -42,6 +43,7 @@ const API_ROUTES = {
   '/api/ai-search': aiSearchMod,
   '/api/announcements': announcementsMod,
   '/api/auth': authMod,
+  '/api/avatar': avatarMod,
   '/api/batch-download': batchDownloadMod,
   '/api/file-boosts': fileBoostsMod,
   '/api/files': filesMod,
@@ -87,6 +89,11 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (pathname.startsWith('/avatars/')) {
+      const avatarKey = pathname.slice('/avatars/'.length);
+      return avatarMod.serveAvatarImage(request, env, ctx, avatarKey);
+    }
 
     if (pathname === '/api/ws') {
       const wsContext = {

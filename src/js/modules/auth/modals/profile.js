@@ -861,3 +861,249 @@ function showPasskeyManageModal() {
         }
     };
 }
+function showChangeAvatarModal() {
+    if (!currentUser) return;
+    const CANVAS_SIZE = 256;
+    const MAX_UPLOAD_BYTES = 50 * 1024;
+    const currentUrl = (typeof getAvatarUrl === 'function') ? getAvatarUrl(currentUser.avatar_key) : '';
+    const isAvatarBanned = Boolean(currentUser.avatar_banned);
+
+    const modal = document.createElement('div');
+    modal.className = 'auth-modal';
+    modal.innerHTML = `
+        <div class="auth-box avatar-modal-box">
+            <button id="close-modal" class="close-modal-btn">
+                <i class="fas fa-times"></i>
+            </button>
+            <h2 class="auth-title">更换头像</h2>
+            ${isAvatarBanned ? '<div class="avatar-ban-notice"><i class="fas fa-ban"></i> 你的账号当前已被限制上传头像</div>' : ''}
+            <div class="avatar-editor">
+                <div class="avatar-preview-wrap" id="avatar-preview-wrap">
+                    <canvas id="avatar-crop-canvas" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}"></canvas>
+                    <div class="avatar-empty-hint" id="avatar-empty-hint">
+                        ${currentUrl
+                            ? `<img src="${currentUrl}" alt="当前头像" onerror="this.remove()">`
+                            : `<i class="fas fa-user-circle"></i><span>选择图片开始裁剪</span>`}
+                    </div>
+                </div>
+                <div class="avatar-controls" id="avatar-controls" style="display:none;">
+                    <label class="avatar-zoom-label">
+                        <span><i class="fas fa-search-plus"></i> 缩放</span>
+                        <input type="range" id="avatar-zoom" min="1" max="3" step="0.02" value="1">
+                    </label>
+                    <div class="avatar-drag-hint">拖动图片调整位置</div>
+                </div>
+                <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp" hidden>
+                <div class="avatar-picker-row">
+                    <button type="button" id="avatar-pick-btn" class="secondary-btn" ${isAvatarBanned ? 'disabled' : ''}>
+                        <i class="fas fa-image"></i> 选择图片
+                    </button>
+                    ${currentUser.avatar_key ? `<button type="button" id="avatar-reset-btn" class="secondary-btn avatar-danger-btn"><i class="fas fa-undo"></i> 恢复默认</button>` : ''}
+                </div>
+                <div class="avatar-meta-hint">支持 JPG / PNG / WebP（自动压缩为 256×256 WebP），普通用户每 24 小时限改 1 次，上传后将自动进行内容审核。</div>
+            </div>
+            <button type="button" id="avatar-save-btn" class="primary-btn full-width" disabled>保存头像</button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeBtn = modal.querySelector('#close-modal');
+    const fileInput = modal.querySelector('#avatar-file-input');
+    const pickBtn = modal.querySelector('#avatar-pick-btn');
+    const resetBtn = modal.querySelector('#avatar-reset-btn');
+    const saveBtn = modal.querySelector('#avatar-save-btn');
+    const canvas = modal.querySelector('#avatar-crop-canvas');
+    const ctx = canvas.getContext('2d');
+    const emptyHint = modal.querySelector('#avatar-empty-hint');
+    const controls = modal.querySelector('#avatar-controls');
+    const zoomInput = modal.querySelector('#avatar-zoom');
+    const previewWrap = modal.querySelector('#avatar-preview-wrap');
+
+    let img = null;
+    let baseScale = 1;
+    let zoom = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragOriginX = 0;
+    let dragOriginY = 0;
+
+    function clampOffsets() {
+        if (!img) return;
+        const scale = baseScale * zoom;
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const maxX = Math.max(0, (drawW - CANVAS_SIZE) / 2);
+        const maxY = Math.max(0, (drawH - CANVAS_SIZE) / 2);
+        offsetX = Math.max(-maxX, Math.min(maxX, offsetX));
+        offsetY = Math.max(-maxY, Math.min(maxY, offsetY));
+    }
+
+    function drawCrop() {
+        if (!img) return;
+        clampOffsets();
+        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        const scale = baseScale * zoom;
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const x = (CANVAS_SIZE - drawW) / 2 + offsetX;
+        const y = (CANVAS_SIZE - drawH) / 2 + offsetY;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, x, y, drawW, drawH);
+    }
+
+    function canvasToWebpBlob(quality) {
+        return new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
+    }
+
+    closeBtn.onclick = () => closeAuthModal(modal);
+    if (pickBtn) {
+        pickBtn.onclick = () => {
+            if (isAvatarBanned) return;
+            fileInput.click();
+        };
+    }
+
+    fileInput.onchange = () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowed.includes(file.type)) {
+            showNotification('仅支持 JPG、PNG 或 WebP 静态图片', 'error');
+            fileInput.value = '';
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            showNotification('原图不能超过 10MB', 'error');
+            fileInput.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const loaded = new Image();
+            loaded.onload = () => {
+                if (loaded.width < 32 || loaded.height < 32) {
+                    showNotification('图片分辨率过低（至少 32×32）', 'error');
+                    return;
+                }
+                img = loaded;
+                baseScale = Math.max(CANVAS_SIZE / img.width, CANVAS_SIZE / img.height);
+                zoom = 1;
+                offsetX = 0;
+                offsetY = 0;
+                zoomInput.value = '1';
+                emptyHint.style.display = 'none';
+                controls.style.display = '';
+                previewWrap.classList.add('is-editing');
+                saveBtn.disabled = false;
+                drawCrop();
+            };
+            loaded.onerror = () => showNotification('无法读取该图片文件', 'error');
+            loaded.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    };
+
+    zoomInput.oninput = () => {
+        zoom = parseFloat(zoomInput.value) || 1;
+        drawCrop();
+    };
+
+    const startDrag = (clientX, clientY) => {
+        if (!img) return;
+        dragging = true;
+        dragStartX = clientX;
+        dragStartY = clientY;
+        dragOriginX = offsetX;
+        dragOriginY = offsetY;
+    };
+    const moveDrag = (clientX, clientY) => {
+        if (!dragging || !img) return;
+        const rect = canvas.getBoundingClientRect();
+        const ratio = CANVAS_SIZE / (rect.width || CANVAS_SIZE);
+        offsetX = dragOriginX + (clientX - dragStartX) * ratio;
+        offsetY = dragOriginY + (clientY - dragStartY) * ratio;
+        drawCrop();
+    };
+    const endDrag = () => { dragging = false; };
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!img) return;
+        canvas.setPointerCapture(e.pointerId);
+        startDrag(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointermove', (e) => moveDrag(e.clientX, e.clientY));
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+
+    saveBtn.onclick = async () => {
+        if (!img || isAvatarBanned) return;
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 正在压缩与审核...';
+        try {
+            let blob = await canvasToWebpBlob(0.82);
+            if (!blob || blob.type !== 'image/webp') {
+                throw new Error('当前浏览器不支持导出 WebP 图片');
+            }
+            if (blob.size > 40 * 1024) {
+                blob = await canvasToWebpBlob(0.68);
+            }
+            if (blob.size > MAX_UPLOAD_BYTES) {
+                blob = await canvasToWebpBlob(0.55);
+            }
+            if (!blob || blob.size > MAX_UPLOAD_BYTES) {
+                throw new Error('压缩后仍超过 50KB，请换一张更简洁的图片');
+            }
+            const formData = new FormData();
+            formData.append('avatar', blob, 'avatar.webp');
+            const res = await fetch(API_ENDPOINTS.avatar, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || '上传失败');
+            }
+            currentUser.avatar_key = data.avatar_key;
+            currentUser.avatar_updated_at = new Date().toISOString();
+            updateAuthUI();
+            if (typeof refreshGuestbook === 'function') refreshGuestbook();
+            showNotification('头像更新成功', 'success');
+            closeAuthModal(modal);
+        } catch (err) {
+            showNotification(err.message || '头像更新失败', 'error');
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '保存头像';
+        }
+    };
+
+    if (resetBtn) {
+        resetBtn.onclick = async () => {
+            resetBtn.disabled = true;
+            resetBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 处理中...';
+            try {
+                const res = await fetch(API_ENDPOINTS.avatar, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || '操作失败');
+                }
+                currentUser.avatar_key = null;
+                updateAuthUI();
+                if (typeof refreshGuestbook === 'function') refreshGuestbook();
+                showNotification('已恢复默认文字头像', 'success');
+                closeAuthModal(modal);
+            } catch (err) {
+                showNotification(err.message || '操作失败', 'error');
+                resetBtn.disabled = false;
+                resetBtn.innerHTML = '<i class="fas fa-undo"></i> 恢复默认';
+            }
+        };
+    }
+}

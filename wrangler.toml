@@ -15,6 +15,10 @@ database_id = "ca8c5d47-9f09-454e-82d3-411a2aa8e9ea"
 binding = "R2_bucket"
 bucket_name = "resource"
 
+[[r2_buckets]]
+binding = "AVATARS_BUCKET"
+bucket_name = "whut-avatars"
+
 [[vectorize]]
 binding = "VECTORIZE"
 index_name = "whut-resource-index"

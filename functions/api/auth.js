@@ -592,6 +592,9 @@ export async function onRequestPost({ request, env }) {
             nickname: user.nickname,
             role: user.role,
             school_id: user.school_id,
+            avatar_key: user.avatar_key || null,
+            avatar_updated_at: user.avatar_updated_at || null,
+            avatar_banned: Boolean(user.avatar_banned),
             quota_limit: effectiveQuotaLimit,
             base_quota_limit: user.quota_limit,
             quota_capped: quotaCapped,
@@ -715,6 +718,9 @@ export async function onRequestPost({ request, env }) {
           nickname: user.nickname,
           role: user.role,
           school_id: user.school_id,
+          avatar_key: user.avatar_key || null,
+          avatar_updated_at: user.avatar_updated_at || null,
+          avatar_banned: Boolean(user.avatar_banned),
           quota_limit: effectiveQuotaLimit,
           base_quota_limit: user.quota_limit,
           quota_capped: quotaCapped,
@@ -740,7 +746,7 @@ export async function onRequestGet({ request, env }) {
     return new Response(JSON.stringify({ success: false, error: '令牌无效' }), { status: 401, headers: addCorsHeaders() });
   }
   const [user, maintenanceRow] = await Promise.all([
-    env.DB.prepare('SELECT id, email, nickname, role, school_id, created_at, quota_limit, quota_used, last_download_date, is_banned FROM users WHERE id = ?').bind(payload.id).first(),
+    env.DB.prepare('SELECT id, email, nickname, role, school_id, avatar_key, avatar_updated_at, avatar_banned, created_at, quota_limit, quota_used, last_download_date, is_banned FROM users WHERE id = ?').bind(payload.id).first(),
     env.DB.prepare('SELECT maintenance_mode, maintenance_msg FROM system_stats WHERE id = 1').first().catch(() => null)
   ]);
   if (user) {

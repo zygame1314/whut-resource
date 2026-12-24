@@ -57,6 +57,7 @@ function updateAuthUI() {
             }
             dropdownItems += `
                     <div class="dropdown-section-label">账号设置</div>
+                    <button id="change-avatar-btn" class="dropdown-item"><i class="fas fa-user-circle"></i> 更换头像</button>
                     <button id="change-nickname-btn" class="dropdown-item"><i class="fas fa-id-card"></i> 修改昵称</button>
                     <button id="change-pwd-btn" class="dropdown-item"><i class="fas fa-key"></i> 修改密码</button>
                     <button id="change-email-btn" class="dropdown-item"><i class="fas fa-envelope"></i> 修改邮箱</button>
@@ -78,9 +79,13 @@ function updateAuthUI() {
                     </div>
                 </div>`;
             }
+            const navAvatarUrl = (typeof getAvatarUrl === 'function') ? getAvatarUrl(currentUser.avatar_key) : '';
+            const navAvatarHtml = navAvatarUrl
+                ? `<span class="nav-user-avatar"><img src="${navAvatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='<i class=&quot;fas fa-user&quot;></i>'"></span>`
+                : `<i class="fas fa-user"></i>`;
             authSection.innerHTML = `
                 <span class="user-info">
-                    <i class="fas fa-user"></i>
+                    ${navAvatarHtml}
                     <span class="user-info-name" title="${escapeHtml(currentUser.nickname || currentUser.email)}">${escapeHtml(currentUser.nickname || currentUser.email)}</span>
                     <span class="quota"><span class="quota-text">(${quotaDisplay})</span></span>
                 </span>
@@ -105,6 +110,8 @@ function updateAuthUI() {
                         }
                     });
                 }
+                const changeAvatarBtn = document.getElementById('change-avatar-btn');
+                if (changeAvatarBtn && typeof showChangeAvatarModal === 'function') changeAvatarBtn.addEventListener('click', showChangeAvatarModal);
                 const changeNicknameBtn = document.getElementById('change-nickname-btn');
                 if (changeNicknameBtn) changeNicknameBtn.addEventListener('click', showChangeNicknameModal);
                 const changePwdBtn = document.getElementById('change-pwd-btn');

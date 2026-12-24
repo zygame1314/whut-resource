@@ -14,6 +14,7 @@ const API_BASE = (() => {
 })();
 const API_ENDPOINTS = {
     auth: `${API_BASE}/api/auth`,
+    avatar: `${API_BASE}/api/avatar`,
     upload: `${API_BASE}/api/upload`,
     files: `${API_BASE}/api/files`,
     download: `${API_BASE}/api/download`,
@@ -46,6 +47,13 @@ const API_ENDPOINTS = {
         : 'https://xiaoya-get-api.zygame1314.com/_verify',
     notifications: `${API_BASE}/api/notifications`
 };
+function getAvatarUrl(avatarKey) {
+    if (typeof avatarKey !== 'string' || !/^u\/\d+\/[a-f0-9]{16}\.webp$/.test(avatarKey)) {
+        return '';
+    }
+    return `${API_BASE}/avatars/${avatarKey}`;
+}
+window.getAvatarUrl = getAvatarUrl;
 window.filesApiCache = {
     _cache: {},
     _load(key) {

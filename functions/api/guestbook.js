@@ -67,8 +67,8 @@ async function handleGet(request, env) {
         try { cursorObj = JSON.parse(atob(cursorStr)); } catch (e) { cursorObj = null; }
     }
     const selectFields = isAdminUser
-        ? 'g.*, u.nickname, u.email, u.is_banned, u.role'
-        : 'g.*, u.nickname, u.email, u.role';
+        ? 'g.*, u.nickname, u.email, u.is_banned, u.role, u.avatar_key'
+        : 'g.*, u.nickname, u.email, u.role, u.avatar_key';
     const conditions = ['g.parent_id IS NULL', 'g.is_pinned = 0'];
     const params = [];
     if (!isAdminUser) {
@@ -146,8 +146,8 @@ async function handleGet(request, env) {
     const allParentIds = [...pinnedItems.map(m => m.id), ...pageItems.map(m => m.id)];
     if (allParentIds.length > 0) {
         const replySelect = isAdminUser
-            ? 'SELECT g.*, u.nickname, u.email, u.is_banned, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id'
-            : 'SELECT g.*, u.nickname, u.email, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id';
+            ? 'SELECT g.*, u.nickname, u.email, u.is_banned, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id'
+            : 'SELECT g.*, u.nickname, u.email, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id';
         const nonAdminExtra = !isAdminUser ? ' AND (g.is_hidden = 0 OR g.user_id = ?)' : '';
         const stmts = allParentIds.map(pid => {
             const sql = `${replySelect} WHERE g.parent_id = ?${nonAdminExtra} ORDER BY g.created_at ASC LIMIT ?`;
@@ -243,8 +243,8 @@ async function handleGetReplies(request, env, parentId) {
         return new Response(JSON.stringify({ error: '无效的游标' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
     const replySelect = isAdminUser
-        ? 'SELECT g.*, u.nickname, u.email, u.is_banned, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id'
-        : 'SELECT g.*, u.nickname, u.email, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id';
+        ? 'SELECT g.*, u.nickname, u.email, u.is_banned, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id'
+        : 'SELECT g.*, u.nickname, u.email, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id';
     const conditions = ['g.parent_id = ?'];
     const params = [parentId];
     if (!isAdminUser) {
@@ -351,7 +351,7 @@ async function handlePost(request, env, context) {
             context.waitUntil((async () => {
                 try {
                     const newReply = await env.DB.prepare(
-                        'SELECT g.*, u.nickname, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                        'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
                     ).bind(newId).first();
                     broadcastGuestbookUpdate(env, parentId, 'reply_added', { reply: newReply });
                     const parentEntry = await env.DB.prepare('SELECT user_id, content FROM guestbook WHERE id = ?').bind(parentId).first();
@@ -381,7 +381,7 @@ async function handlePost(request, env, context) {
         context.waitUntil((async () => {
             try {
                 const newEntry = await env.DB.prepare(
-                    'SELECT g.*, u.nickname, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                    'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
                 ).bind(newId).first();
                 if (newEntry && isAdmin(newEntry)) {
                     await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(newId).run();
@@ -396,7 +396,7 @@ async function handlePost(request, env, context) {
                         if (aiResult && aiResult.success && (aiResult.action === 'no_action' || aiResult.action === 'keep_pending' || aiResult.action === 'resolve')) {
                             await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(newId).run();
                             const fresh = await env.DB.prepare(
-                                'SELECT g.*, u.nickname, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                                'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
                             ).bind(newId).first();
                             broadcastGuestbookUpdate(env, newId, 'new_message', { message: fresh });
                         }
@@ -588,7 +588,7 @@ async function handlePut(request, env, context) {
             context.waitUntil((async () => {
                 try {
                     const updatedEntry = await env.DB.prepare(
-                        'SELECT g.*, u.nickname, u.role FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                        'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
                     ).bind(id).first();
                     if (updatedEntry && isAdmin(user)) {
                         await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(id).run();

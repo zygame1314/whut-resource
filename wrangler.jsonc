@@ -27,6 +27,10 @@
     {
       "binding": "R2_bucket",
       "bucket_name": "resource"
+    },
+    {
+      "binding": "AVATARS_BUCKET",
+      "bucket_name": "whut-avatars"
     }
   ],
   "durable_objects": {

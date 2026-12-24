@@ -1,4 +1,5 @@
 import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, isSuperAdmin, logAdminAction, cleanupAdminLogs, enqueueDeleteKeysJob } from '../utils.js';
+import { deleteAvatarObject } from './avatar.js';
 export async function onRequest(context) {
     const { request, env } = context;
     if (request.method === 'OPTIONS') {
@@ -100,7 +101,7 @@ async function handleGet(request, env, user) {
         const kw = keyword.trim().toLowerCase();
         const limit = Math.min(parseInt(url.searchParams.get('limit')) || 20, 100);
         const cursor = url.searchParams.get('cursor');
-        let query = "SELECT id, email, nickname, role, is_banned, created_at FROM users WHERE email >= ? AND email < ? AND role != 'super_admin'";
+        let query = "SELECT id, email, nickname, role, is_banned, avatar_key, avatar_banned, created_at FROM users WHERE email >= ? AND email < ? AND role != 'super_admin'";
         const params = [kw, kw + '\uffff'];
         if (cursor) {
             query += " AND email > ?";
@@ -278,6 +279,53 @@ async function handlePut(request, env, user) {
             }
             await env.DB.prepare("UPDATE users SET role = 'user' WHERE id = ?").bind(user_id).run();
             await logAdminAction(env, user.id, 'demote_admin', 'user', user_id, '降级为普通用户', JSON.stringify({ nickname: targetUser.nickname, target_email: targetUser.email, user_id: targetUser.id }));
+        }
+        return new Response(JSON.stringify({ success: true }), {
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+        });
+    }
+    if (action === 'reset_avatar' || action === 'ban_avatar' || action === 'unban_avatar') {
+        if (!isAdmin(user)) {
+            return new Response(JSON.stringify({ error: '需要管理员权限' }), {
+                status: 403,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        const { user_id, reason } = body;
+        if (!user_id) {
+            return new Response(JSON.stringify({ error: '缺少用户ID' }), {
+                status: 400,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        const targetUser = await env.DB.prepare('SELECT id, email, nickname, role, avatar_key, avatar_banned FROM users WHERE id = ?').bind(user_id).first();
+        if (!targetUser) {
+            return new Response(JSON.stringify({ error: '用户不存在' }), {
+                status: 404,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        if ((action === 'reset_avatar' || action === 'ban_avatar') && (targetUser.role === 'admin' || targetUser.role === 'super_admin') && !isSuperAdmin(user)) {
+            return new Response(JSON.stringify({ error: '无权操作管理员头像' }), {
+                status: 403,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        if (action === 'reset_avatar') {
+            await env.DB.prepare('UPDATE users SET avatar_key = NULL WHERE id = ?').bind(user_id).run();
+            if (targetUser.avatar_key) {
+                await deleteAvatarObject(env, targetUser.avatar_key);
+            }
+            await logAdminAction(env, user.id, 'reset_avatar', 'user', user_id, reason || '管理员重置用户头像', JSON.stringify({ nickname: targetUser.nickname, old_avatar_key: targetUser.avatar_key }));
+        } else if (action === 'ban_avatar') {
+            await env.DB.prepare('UPDATE users SET avatar_key = NULL, avatar_banned = TRUE WHERE id = ?').bind(user_id).run();
+            if (targetUser.avatar_key) {
+                await deleteAvatarObject(env, targetUser.avatar_key);
+            }
+            await logAdminAction(env, user.id, 'ban_avatar', 'user', user_id, reason || '管理员禁止用户上传头像', JSON.stringify({ nickname: targetUser.nickname, old_avatar_key: targetUser.avatar_key }));
+        } else {
+            await env.DB.prepare('UPDATE users SET avatar_banned = FALSE WHERE id = ?').bind(user_id).run();
+            await logAdminAction(env, user.id, 'unban_avatar', 'user', user_id, reason || '管理员解除头像上传限制', JSON.stringify({ nickname: targetUser.nickname }));
         }
         return new Response(JSON.stringify({ success: true }), {
             headers: addCorsHeaders({ 'Content-Type': 'application/json' })

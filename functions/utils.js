@@ -2214,19 +2214,23 @@ export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'a
     return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, maxTokens, timeoutMs });
   }
 }
-export async function runClefDecision(env, { state, questions, model = '@cf/cloudflare/clef', timeoutMs = 8000 } = {}) {
+export async function runClefDecision(env, { state, questions, images, model = '@cf/cloudflare/clef-2', timeoutMs = 8000 } = {}) {
   if (!env?.AI || typeof env.AI.run !== 'function') {
     return null;
   }
-  const modelSelector = model.endsWith('clef-flash') ? 'clef-flash' : 'clef';
+  const modelSelector = model.split('/').pop() || 'clef-2';
+  const payload = {
+    model: modelSelector,
+    state,
+    questions
+  };
+  if (Array.isArray(images) && images.length > 0) {
+    payload.images = images;
+  }
   let timerId;
   try {
     const res = await Promise.race([
-      env.AI.run(model, {
-        model: modelSelector,
-        state,
-        questions
-      }),
+      env.AI.run(model, payload),
       new Promise((_, reject) => {
         timerId = setTimeout(() => reject(new Error(`Clef 审核超时(${timeoutMs}ms)`)), timeoutMs);
       })

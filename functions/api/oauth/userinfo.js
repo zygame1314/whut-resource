@@ -22,7 +22,7 @@ export async function onRequestGet(context) {
                 { status: 401, headers: addCorsHeaders({ 'WWW-Authenticate': 'Bearer error="invalid_token"', 'Content-Type': 'application/json' }) });
         }
 
-        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id FROM users WHERE id = ?').bind(tokenRecord.user_id).first();
+        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id, avatar_key FROM users WHERE id = ?').bind(tokenRecord.user_id).first();
         if (!user) {
             return new Response(JSON.stringify({ error: 'invalid_token', error_description: '用户不存在' }),
                 { status: 401, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
@@ -34,6 +34,10 @@ export async function onRequestGet(context) {
         if (scopes.includes('profile')) {
             claims.nickname = user.nickname || '';
             claims.role = user.role;
+            if (user.avatar_key) {
+                const origin = new URL(request.url).origin;
+                claims.picture = `${origin}/avatars/${user.avatar_key}`;
+            }
         }
         if (scopes.includes('email')) {
             claims.email = user.email;

@@ -649,12 +649,23 @@ async function showAdminManagementModal(initialTab = 'roles') {
                 const bannedLabel = user.is_banned
                     ? ' <span class="status-badge rejected" style="font-size:0.75rem;"><i class="fas fa-ban"></i> 封禁</span>'
                     : '';
+                const avatarBannedLabel = user.avatar_banned
+                    ? ' <span class="status-badge rejected" style="font-size:0.75rem;"><i class="fas fa-user-slash"></i> 禁头像</span>'
+                    : '';
                 const actionBtn = user.role === 'super_admin' ? '' : (() => {
                     let btns = '';
                     if (showDemote && user.role === 'admin') {
                         btns += `<button class="secondary-btn small demote-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-arrow-down"></i> 降权</button>`;
                     } else if (user.role === 'user') {
                         btns += `<button class="primary-btn small promote-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-arrow-up"></i> 升权</button>`;
+                    }
+                    if (user.avatar_key) {
+                        btns += `<button class="secondary-btn small reset-avatar-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-undo"></i> 清头像</button>`;
+                    }
+                    if (user.avatar_banned) {
+                        btns += `<button class="primary-btn small unban-avatar-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-image"></i> 解禁头像</button>`;
+                    } else if (user.role === 'user') {
+                        btns += `<button class="secondary-btn small ban-avatar-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-user-slash"></i> 禁头像</button>`;
                     }
                     if (user.is_banned) {
                         btns += `<button class="primary-btn small unban-role-btn" data-user-id="${user.id}" data-nickname="${escapeHtml(user.nickname || user.email)}"><i class="fas fa-user-check"></i> 解封</button>`;
@@ -666,7 +677,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
                 return `
                     <div class="role-user-item">
                         <div class="banned-user-info">
-                            <div class="banned-user-nickname">${escapeHtml(user.nickname || '未设置昵称')} ${roleLabel}${bannedLabel}</div>
+                            <div class="banned-user-nickname">${escapeHtml(user.nickname || '未设置昵称')} ${roleLabel}${bannedLabel}${avatarBannedLabel}</div>
                             <div class="banned-user-email">${escapeHtml(user.email)}${user.school_id ? ` · ${escapeHtml(user.school_id)}` : ''}</div>
                         </div>
                         <div class="banned-user-action">${actionBtn}</div>
@@ -813,6 +824,46 @@ async function showAdminManagementModal(initialTab = 'roles') {
                     }
                 });
             });
+            const bindAvatarAdminBtn = (selector, action, title, messageTpl, confirmText, confirmClass, successMsg, restoreHtml) => {
+                container.querySelectorAll(selector).forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const userId = btn.dataset.userId;
+                        const nickname = btn.dataset.nickname;
+                        const confirmed = await showConfirmation({
+                            title,
+                            message: messageTpl(nickname),
+                            confirmText,
+                            confirmClass
+                        });
+                        if (!confirmed) return;
+                        btn.disabled = true;
+                        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                        try {
+                            const res = await fetch(API_ENDPOINTS.adminManagement, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                                body: JSON.stringify({ action, user_id: parseInt(userId) })
+                            });
+                            const result = await res.json();
+                            if (result.success) {
+                                showNotification(successMsg, 'success');
+                                loadAdmins();
+                                hideSearchResults();
+                                searchInput.value = '';
+                            } else {
+                                throw new Error(result.error || '操作失败');
+                            }
+                        } catch (err) {
+                            showNotification(err.message, 'error');
+                            btn.disabled = false;
+                            btn.innerHTML = restoreHtml;
+                        }
+                    });
+                });
+            };
+            bindAvatarAdminBtn('.reset-avatar-btn', 'reset_avatar', '确认重置头像', n => `确定要清空 <strong>${n}</strong> 的自定义头像吗？`, '确认清空', 'danger', '已重置该用户头像', '<i class="fas fa-undo"></i> 清头像');
+            bindAvatarAdminBtn('.ban-avatar-btn', 'ban_avatar', '确认禁止上传头像', n => `确定清空 <strong>${n}</strong> 的头像并禁止其继续上传头像吗？`, '确认限制', 'danger', '已禁止该用户上传头像', '<i class="fas fa-user-slash"></i> 禁头像');
+            bindAvatarAdminBtn('.unban-avatar-btn', 'unban_avatar', '确认解除头像限制', n => `确定恢复 <strong>${n}</strong> 的头像上传权限吗？`, '确认恢复', 'confirm-btn-primary', '已恢复该用户头像权限', '<i class="fas fa-image"></i> 解禁头像');
         }
 
         let searchCache = [];
