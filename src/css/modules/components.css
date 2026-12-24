@@ -1030,18 +1030,22 @@
     --list-accent-rgb: var(--recent-accent-rgb);
     position: relative;
     width: 100%;
-    padding: 1.15rem 0.75rem 0.95rem;
+    padding: 1.6rem 0.75rem 1.25rem;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 0.65rem;
     overflow: hidden;
     background: transparent;
 }
 
 .recent-prism-loader .list-loader-grid {
-    mask-image: radial-gradient(ellipse 62% 50% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, transparent 98%);
-    -webkit-mask-image: radial-gradient(ellipse 62% 50% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, transparent 98%);
+    background-position: center;
+    background-image: radial-gradient(rgba(var(--recent-accent-rgb), 0.22) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 62% 82% at 50% 48%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.8) 42%, transparent 92%);
+    -webkit-mask-image: radial-gradient(ellipse 62% 82% at 50% 48%, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.8) 42%, transparent 92%);
 }
 
 .recent-prism-loader .recent-loader-stage,
@@ -3130,8 +3134,8 @@
 }
 
 .recent-uploads-section .loading-item {
-    padding: 0.5rem 0.25rem;
-    min-height: 156px;
+    padding: 0;
+    min-height: 172px;
     font-style: normal;
 }
 
@@ -5060,6 +5064,430 @@
     margin-bottom: 1rem;
 }
 
+
+.upload-card.is-auth-pending > .upload-header,
+.upload-card.is-auth-pending > .upload-type-toggle,
+.upload-card.is-auth-pending > .upload-form {
+    display: none;
+}
+
+.upload-auth-loading {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 520px;
+    border-radius: 16px;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+}
+
+.upload-prism-loader {
+    position: relative;
+    width: 100%;
+    min-height: 520px;
+    padding: 2.5rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    overflow: hidden;
+    background: transparent;
+}
+
+.upload-loader-backdrop {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.upload-loader-grid {
+    position: absolute;
+    inset: 0;
+    background-position: center;
+    background-image: radial-gradient(rgba(var(--primary-rgb), 0.19) 1px, transparent 1px);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 45%, transparent 90%);
+    -webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 45%, transparent 90%);
+}
+
+.upload-loader-glow {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    width: 280px;
+    height: 220px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        rgba(var(--primary-rgb), 0.2) 0%,
+        rgba(var(--primary-rgb), 0.08) 42%,
+        transparent 75%
+    );
+    animation: uploadGlowBreathe 3.8s ease-in-out infinite alternate;
+}
+
+.upload-loader-stage {
+    position: relative;
+    z-index: 1;
+    width: 240px;
+    height: 196px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.upload-halo-ring {
+    position: absolute;
+    top: 76px;
+    left: 50%;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.upload-halo-ring.ring-outer {
+    width: 148px;
+    height: 148px;
+    border: 1.5px dashed rgba(var(--primary-rgb), 0.34);
+    animation: uploadRingSpin 18s linear infinite;
+}
+
+.upload-halo-ring.ring-inner {
+    width: 112px;
+    height: 112px;
+    border: 1.5px solid transparent;
+    border-top-color: rgba(var(--primary-rgb), 0.72);
+    border-right-color: rgba(var(--primary-rgb), 0.26);
+    animation: uploadRingSpinReverse 3.2s linear infinite;
+}
+
+.upload-uplink-beams {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    width: 110px;
+    height: 116px;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.upload-beam {
+    position: absolute;
+    bottom: 0;
+    width: 2px;
+    border-radius: 999px;
+    background: linear-gradient(to top, rgba(var(--primary-rgb), 0), rgba(var(--primary-rgb), 0.75) 55%, rgba(var(--primary-rgb), 0));
+    opacity: 0;
+    animation: uploadBeamRise 2.1s ease-in-out infinite;
+}
+
+.upload-beam.b-1 {
+    left: 20px;
+    height: 58px;
+    animation-delay: 0s;
+}
+
+.upload-beam.b-2 {
+    left: 54px;
+    height: 76px;
+    animation-delay: 0.7s;
+}
+
+.upload-beam.b-3 {
+    left: 88px;
+    height: 52px;
+    animation-delay: 1.35s;
+}
+
+.upload-packets {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.upload-packet {
+    position: absolute;
+    bottom: 26px;
+    width: 26px;
+    height: 30px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--background) 88%, rgba(var(--primary-rgb), 0.14));
+    border: 1px solid rgba(var(--primary-rgb), 0.36);
+    box-shadow: 0 6px 14px -4px rgba(var(--primary-rgb), 0.25);
+    opacity: 0;
+    animation: uploadPacketAscend 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.upload-packet.p-1 {
+    left: 42px;
+    animation-delay: 0s;
+}
+
+.upload-packet.p-2 {
+    left: 107px;
+    animation-delay: 0.95s;
+}
+
+.upload-packet.p-3 {
+    left: 172px;
+    animation-delay: 1.9s;
+}
+
+.upload-core-hub {
+    position: relative;
+    top: -22px;
+    width: 78px;
+    height: 78px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+    animation: uploadCoreFloat 3.4s ease-in-out infinite;
+}
+
+.upload-core-pulse {
+    position: absolute;
+    inset: -6px;
+    border-radius: 24px;
+    border: 1.5px solid rgba(var(--primary-rgb), 0.45);
+    animation: uploadCoreRipple 2.4s ease-out infinite;
+}
+
+.upload-core-body {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--background) 82%, rgba(var(--primary-rgb), 0.22)), color-mix(in srgb, var(--background) 96%, transparent));
+    border: 1.5px solid rgba(var(--primary-rgb), 0.48);
+    box-shadow:
+        0 14px 32px -8px rgba(var(--primary-rgb), 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    color: var(--primary-color);
+    font-size: 2rem;
+}
+
+.upload-core-badge {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary-color);
+    color: #fff;
+    font-size: 0.72rem;
+    border: 2px solid var(--background);
+    box-shadow: 0 4px 10px rgba(var(--primary-rgb), 0.42);
+    animation: uploadBadgeCheck 2.4s ease-in-out infinite;
+}
+
+.upload-gate-scan {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    width: 148px;
+    height: 2px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--primary-rgb), 0.88) 50%, transparent 100%);
+    box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.55);
+    opacity: 0;
+    animation: uploadGateScan 2.6s ease-in-out infinite;
+    z-index: 4;
+}
+
+.upload-dock-pad {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    width: 184px;
+    height: 10px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.upload-dock-pad .dock-core {
+    width: 96px;
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.2), var(--primary-color), rgba(var(--primary-rgb), 0.2));
+    box-shadow: 0 0 14px rgba(var(--primary-rgb), 0.45);
+}
+
+.upload-dock-pad .dock-wing {
+    width: 28px;
+    height: 2px;
+    border-radius: 999px;
+    background: rgba(var(--primary-rgb), 0.3);
+}
+
+.upload-loader-meta {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+.upload-loader-steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.upload-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34rem;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid rgba(var(--primary-rgb), 0.24);
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    color: var(--text-secondary);
+}
+
+.upload-step-pill.is-active {
+    color: var(--primary-color);
+    border-color: rgba(var(--primary-rgb), 0.48);
+    background: rgba(var(--primary-rgb), 0.11);
+}
+
+.upload-step-sep {
+    width: 18px;
+    height: 1.5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.55), rgba(var(--primary-rgb), 0.18));
+}
+
+.upload-loader-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.46rem;
+    padding: 0.3rem 0.9rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--background) 90%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-color) 72%, rgba(var(--primary-rgb), 0.28));
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.upload-loader-dot {
+    --pulse-rgb: var(--primary-rgb);
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    flex-shrink: 0;
+}
+
+.upload-loader-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    animation: previewLiveDotPulse 1.6s ease-out infinite;
+}
+
+@keyframes uploadGlowBreathe {
+    from { opacity: 0.72; transform: translate(-50%, -50%) scale(0.92); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+}
+
+@keyframes uploadRingSpin {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes uploadRingSpinReverse {
+    from { transform: translate(-50%, -50%) rotate(360deg); }
+    to { transform: translate(-50%, -50%) rotate(0deg); }
+}
+
+@keyframes uploadBeamRise {
+    0% { opacity: 0; transform: translateY(16px) scaleY(0.5); }
+    35% { opacity: 0.95; }
+    100% { opacity: 0; transform: translateY(-64px) scaleY(1.05); }
+}
+
+@keyframes uploadPacketAscend {
+    0% { opacity: 0; transform: translateY(10px) scale(0.8); }
+    20% { opacity: 0.95; }
+    72% { opacity: 0.88; transform: translateY(-76px) scale(0.98); }
+    100% { opacity: 0; transform: translateY(-102px) scale(0.55); }
+}
+
+@keyframes uploadCoreFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+
+@keyframes uploadCoreRipple {
+    0% { opacity: 0.7; transform: scale(0.94); }
+    100% { opacity: 0; transform: scale(1.26); }
+}
+
+@keyframes uploadBadgeCheck {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+}
+
+@keyframes uploadGateScan {
+    0% { opacity: 0; transform: translateX(-50%) translateY(0); }
+    20% { opacity: 0.95; }
+    78% { opacity: 0.85; transform: translateX(-50%) translateY(-88px); }
+    100% { opacity: 0; transform: translateX(-50%) translateY(-96px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .upload-loader-glow,
+    .upload-halo-ring,
+    .upload-beam,
+    .upload-packet,
+    .upload-core-hub,
+    .upload-core-pulse,
+    .upload-core-badge,
+    .upload-gate-scan,
+    .upload-loader-dot::after {
+        animation: none !important;
+    }
+    .upload-packet {
+        opacity: 0.75;
+        transform: translateY(-34px);
+    }
+}
+
+.upload-card.is-auth-pending > .upload-auth-loading {
+    display: flex;
+}
+
+.upload-card.is-ready > .upload-header,
+.upload-card.is-ready > .upload-type-toggle,
+.upload-card.is-ready > .upload-form {
+    animation: fadeIn 0.22s ease-out;
+}
 
 .upload-path-selector {
     display: flex;

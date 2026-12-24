@@ -375,6 +375,7 @@ function switchUploadType(type) {
 function showNoPermissionUI() {
     const uploadCard = document.querySelector('.upload-card');
     if (uploadCard) {
+        uploadCard.classList.remove('is-auth-pending');
         uploadCard.innerHTML = `
             <div class="no-permission-container">
                 <div class="no-permission-icon">

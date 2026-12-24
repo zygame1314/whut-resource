@@ -92,7 +92,54 @@
     <main class="main-content">
         <div class="container">
             <section class="upload-container">
-                <div class="upload-card">
+                <div class="upload-card is-auth-pending" id="upload-card">
+                    <div class="upload-auth-loading" aria-live="polite">
+                        <div class="upload-prism-loader">
+                            <div class="upload-loader-backdrop" aria-hidden="true">
+                                <div class="upload-loader-grid"></div>
+                                <div class="upload-loader-glow"></div>
+                            </div>
+                            <div class="upload-loader-stage" aria-hidden="true">
+                                <div class="upload-halo-ring ring-outer"></div>
+                                <div class="upload-halo-ring ring-inner"></div>
+                                <div class="upload-uplink-beams">
+                                    <span class="upload-beam b-1"></span>
+                                    <span class="upload-beam b-2"></span>
+                                    <span class="upload-beam b-3"></span>
+                                </div>
+                                <div class="upload-packets">
+                                    <span class="upload-packet p-1"><i class="fas fa-file-pdf"></i></span>
+                                    <span class="upload-packet p-2"><i class="fas fa-file-image"></i></span>
+                                    <span class="upload-packet p-3"><i class="fas fa-file-word"></i></span>
+                                </div>
+                                <div class="upload-core-hub">
+                                    <div class="upload-core-pulse"></div>
+                                    <div class="upload-core-body">
+                                        <i class="fas fa-cloud-upload-alt"></i>
+                                    </div>
+                                    <span class="upload-core-badge"><i class="fas fa-shield-alt"></i></span>
+                                </div>
+                                <div class="upload-gate-scan"></div>
+                                <div class="upload-dock-pad">
+                                    <span class="dock-wing left"></span>
+                                    <span class="dock-core"></span>
+                                    <span class="dock-wing right"></span>
+                                </div>
+                            </div>
+                            <div class="upload-loader-meta">
+                                <div class="upload-loader-steps">
+                                    <span class="upload-step-pill is-active"><i class="fas fa-user-check"></i> 身份校验</span>
+                                    <span class="upload-step-sep"></span>
+                                    <span class="upload-step-pill is-pending"><i class="fas fa-sliders-h"></i> 上传通道</span>
+                                </div>
+                                <div class="upload-loader-status">
+                                    <span class="upload-loader-dot"></span>
+                                    <span>正在准备上传工作台</span>
+                                    <span class="creative-loader-dots"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                     <div class="upload-header">
                         <h2 class="section-title">
                             <i class="fas fa-file-upload"></i>
@@ -115,7 +162,7 @@
                     </div>
 
                     <form id="upload-form" class="upload-form">
-                        <div id="upload-path-selector" class="upload-path-selector" style="display: none;">
+                        <div id="upload-path-selector" class="upload-path-selector">
                             <label>
                                 <i class="fas fa-folder-open"></i>
                                 上传目录：
@@ -124,6 +171,10 @@
                                 <button type="button" id="upload-path-btn" class="path-dropdown-btn">
                                     <span class="selected-path">根目录</span>
                                     <i class="fas fa-chevron-down"></i>
+                                </button>
+                                <button type="button" id="ai-path-assist-btn" class="ai-assist-btn">
+                                    <i class="fas fa-magic"></i>
+                                    <span>AI 推荐位置</span>
                                 </button>
                                 <div id="upload-path-dropdown" class="path-dropdown-menu">
                                     <div class="path-dropdown-header">
@@ -135,7 +186,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div id="watermark-option" class="upload-option-group" style="display: none;">
+                        <div id="watermark-option" class="upload-option-group">
                             <div class="upload-option-row">
                                 <div class="option-info">
                                     <label for="watermark-toggle">
@@ -291,10 +342,6 @@
                         <li><i class="fas fa-check"></i> 支持常见文档格式：PDF、DOC、PPT、XLS等</li>
                         <li><i class="fas fa-check"></i> 支持图片格式：JPG、PNG、GIF等</li>
                         <li><i class="fas fa-check"></i> 支持视频格式：MP4、AVI、MOV等</li>
-                        <li class="policy-notice"><i class="fas fa-shield-alt"></i> 确保上传文件符合 <a
-                                href="terms.html">用户协议</a>、<a href="sharing_rules.html">分享规范</a> 与 <a
-                                href="privacy.html">隐私政策</a></li>
-                        <li><i class="fas fa-users"></i> 上传的资料将帮助更多同学</li>
                     </ul>
                 </div>
             </section>

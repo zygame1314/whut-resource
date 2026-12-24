@@ -340,6 +340,16 @@ async function initUploadPathSelector() {
     const watermarkOption = document.getElementById('watermark-option');
     if (watermarkOption) watermarkOption.style.display = 'block';
     updateSelectedPathDisplay();
+    const uploadCard = document.getElementById('upload-card') || document.querySelector('.upload-card');
+    if (uploadCard) {
+        uploadCard.classList.remove('is-auth-pending');
+        uploadCard.classList.add('is-ready');
+    }
+    const aiBtnInit = document.getElementById('ai-path-assist-btn');
+    if (aiBtnInit && !aiBtnInit.dataset.bound) {
+        aiBtnInit.dataset.bound = '1';
+        aiBtnInit.addEventListener('click', handleAIPathRecommend);
+    }
     const directories = await fetchDirectories();
     if (pathTreeContainer) {
         uploadTree = new LazyFolderTree({
@@ -379,8 +389,10 @@ async function initUploadPathSelector() {
         const btnContainer = uploadPathBtn.parentNode;
         if (btnContainer && !document.getElementById('ai-path-assist-btn')) {
             const aiBtn = document.createElement('button');
+            aiBtn.type = 'button';
             aiBtn.id = 'ai-path-assist-btn';
             aiBtn.className = 'ai-assist-btn';
+            aiBtn.dataset.bound = '1';
             aiBtn.innerHTML = '<i class="fas fa-magic"></i><span>AI 推荐位置</span>';
             uploadPathBtn.insertAdjacentElement('afterend', aiBtn);
             aiBtn.addEventListener('click', handleAIPathRecommend);
