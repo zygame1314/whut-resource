@@ -9,6 +9,7 @@ let todosLoadingMore = false;
 let todosData = [];
 let todosDuplicateGroups = [];
 let todosDismissedDupKeys = new Set();
+let todosDupCollapsed = false;
 let todosRenderQueue = null;
 let todosRenderToken = 0;
 
@@ -75,6 +76,7 @@ window.showTodosModal = async function () {
     todosModal = modal;
     todosCurrentSort = 'hot';
     todosDismissedDupKeys = new Set();
+    todosDupCollapsed = window.innerWidth <= 768;
     modal.innerHTML = `
         <div class="auth-box" style="max-width:760px;">
             <div class="admin-modal-header">
@@ -148,6 +150,14 @@ window.showTodosModal = async function () {
 
     const dupContainer = modal.querySelector('#todos-dup-container');
     dupContainer.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('.todo-dup-header-btn');
+        if (toggleBtn) {
+            todosDupCollapsed = !todosDupCollapsed;
+            toggleBtn.setAttribute('aria-expanded', String(!todosDupCollapsed));
+            const panel = dupContainer.querySelector('.todo-dup-panel');
+            if (panel) panel.classList.toggle('is-collapsed', todosDupCollapsed);
+            return;
+        }
         const mergeBtn = e.target.closest('.todo-dup-merge-btn');
         if (mergeBtn) {
             const groupIdx = parseInt(mergeBtn.dataset.groupIdx);
@@ -274,11 +284,15 @@ function renderDuplicatePanel(modal) {
     }).join('');
     container.style.display = 'block';
     container.innerHTML = `
-        <div class="todo-dup-panel">
+        <div class="todo-dup-panel${todosDupCollapsed ? ' is-collapsed' : ''}">
             <div class="todo-dup-header">
-                <span><i class="fas fa-compress-arrows-alt"></i> 发现 ${visible.length} 组疑似重复待办${visible.length > 5 ? '（先显示前 5 组）' : ''}</span>
+                <button type="button" class="todo-dup-header-btn" aria-expanded="${!todosDupCollapsed}">
+                    <i class="fas fa-compress-arrows-alt"></i>
+                    <span>发现 ${visible.length} 组疑似重复待办${visible.length > 5 ? '（前 5 组）' : ''}</span>
+                    <i class="fas fa-chevron-down todo-dup-toggle-icon"></i>
+                </button>
             </div>
-            ${groupsHtml}
+            <div class="todo-dup-body">${groupsHtml}</div>
         </div>
     `;
 }
@@ -338,6 +352,7 @@ async function runAiOrganizeTodos(modal) {
             showNotification(parts.length > 0 ? `整理完成：${parts.join('，')}` : '整理完成，暂无过期或可自动复检项', 'success');
             todosDuplicateGroups = Array.isArray(data.duplicate_groups) ? data.duplicate_groups : [];
             todosDismissedDupKeys.clear();
+            todosDupCollapsed = false;
             renderDuplicatePanel(modal);
             loadTodosIntoModal(modal, true);
         } else {
