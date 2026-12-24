@@ -624,9 +624,6 @@
     animation: dots 1.5s steps(4, end) infinite;
 }
 
-/* =========================================================
-   File List Prism Loader (星轨索引 · 全息档案检索台)
-   ========================================================= */
 .file-list .loading-item {
     padding: 2.25rem 1.25rem;
     font-style: normal;
@@ -1026,21 +1023,24 @@
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
-/* =========================================================
-   Recent Uploads Prism Loader (时光脉冲 · 最近上传动态流)
-   ========================================================= */
 .recent-prism-loader {
     --recent-accent: var(--primary-color);
     --recent-accent-rgb: var(--primary-rgb);
     position: relative;
     width: 100%;
-    padding: 0.85rem 0.75rem 0.65rem;
+    padding: 1.15rem 0.75rem 0.95rem;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.65rem;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 40%, rgba(var(--recent-accent-rgb), 0.09) 0%, transparent 66%);
+    background: radial-gradient(ellipse 38% 48% at 50% 50%, rgba(var(--recent-accent-rgb), 0.1) 0%, rgba(var(--recent-accent-rgb), 0.045) 45%, rgba(var(--recent-accent-rgb), 0.012) 76%, transparent 100%);
+}
+
+@media (max-width: 768px) {
+    .recent-prism-loader {
+        background: radial-gradient(ellipse 78% 48% at 50% 50%, rgba(var(--recent-accent-rgb), 0.1) 0%, rgba(var(--recent-accent-rgb), 0.045) 45%, rgba(var(--recent-accent-rgb), 0.012) 76%, transparent 100%);
+    }
 }
 
 .recent-prism-loader[data-loader-state="locked"] {
@@ -1219,9 +1219,6 @@
     animation: previewLiveDotPulse 1.6s ease-out infinite;
 }
 
-/* =========================================================
-   Auth Prism Gate (星门密钥 · 安全验证门禁台)
-   ========================================================= */
 .file-list li.auth-gate-item {
     padding: 2rem 1rem;
     min-height: 360px;
@@ -13902,7 +13899,6 @@ input#prompt-input {
     font-size: 0.8rem;
 }
 
-/* 固定列宽，避免窄弹窗里状态、时间被拆行，Scope 列占据剩余空间 */
 @media (min-width: 769px) {
     .oauth-detail-table {
         table-layout: fixed;
@@ -16589,7 +16585,6 @@ input#prompt-input {
     }
 }
 
-/* ===== 风控审计弹窗 ===== */
 .admin-risk-modal .auth-box {
     width: 92vw;
     max-width: 880px;
