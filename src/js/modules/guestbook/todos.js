@@ -9,6 +9,7 @@ let todosLoadingMore = false;
 let todosData = [];
 let todosDuplicateGroups = [];
 let todosDismissedDupKeys = new Set();
+let todosDupSelections = new Map();
 let todosDupCollapsed = false;
 let todosRenderQueue = null;
 let todosRenderToken = 0;
@@ -76,6 +77,7 @@ window.showTodosModal = async function () {
     todosModal = modal;
     todosCurrentSort = 'hot';
     todosDismissedDupKeys = new Set();
+    todosDupSelections = new Map();
     todosDupCollapsed = window.innerWidth <= 768;
     modal.innerHTML = `
         <div class="auth-box" style="max-width:760px;">
@@ -149,6 +151,26 @@ window.showTodosModal = async function () {
     });
 
     const dupContainer = modal.querySelector('#todos-dup-container');
+    dupContainer.addEventListener('change', (e) => {
+        const checkbox = e.target.closest('.todo-dup-check');
+        if (!checkbox) return;
+        const groupEl = checkbox.closest('.todo-dup-group');
+        const groupKey = groupEl?.dataset.groupKey;
+        const itemId = parseInt(checkbox.value);
+        if (!groupKey || !itemId) return;
+        const state = ensureDupGroupState(groupKey);
+        if (!state) return;
+        if (checkbox.checked) {
+            state.selectedIds.add(itemId);
+            if (!state.selectedIds.has(state.targetId)) state.targetId = itemId;
+        } else {
+            state.selectedIds.delete(itemId);
+            if (state.targetId === itemId) {
+                state.targetId = [...state.selectedIds][0] || null;
+            }
+        }
+        syncDupGroupDom(groupEl, state);
+    });
     dupContainer.addEventListener('click', (e) => {
         const toggleBtn = e.target.closest('.todo-dup-header-btn');
         if (toggleBtn) {
@@ -158,17 +180,37 @@ window.showTodosModal = async function () {
             if (panel) panel.classList.toggle('is-collapsed', todosDupCollapsed);
             return;
         }
+        const primaryBtn = e.target.closest('.todo-dup-primary-btn');
+        if (primaryBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const groupEl = primaryBtn.closest('.todo-dup-group');
+            const groupKey = groupEl?.dataset.groupKey;
+            const itemId = parseInt(primaryBtn.dataset.itemId);
+            if (!groupKey || !itemId) return;
+            const state = ensureDupGroupState(groupKey);
+            if (!state) return;
+            state.selectedIds.add(itemId);
+            state.targetId = itemId;
+            syncDupGroupDom(groupEl, state);
+            return;
+        }
         const mergeBtn = e.target.closest('.todo-dup-merge-btn');
         if (mergeBtn) {
-            const groupIdx = parseInt(mergeBtn.dataset.groupIdx);
-            mergeDuplicateGroup(groupIdx, modal, mergeBtn);
+            const groupEl = mergeBtn.closest('.todo-dup-group');
+            const groupKey = groupEl?.dataset.groupKey;
+            mergeDuplicateGroup(groupKey, groupEl, modal, mergeBtn);
             return;
         }
         const ignoreBtn = e.target.closest('.todo-dup-ignore-btn');
         if (ignoreBtn) {
+            const groupEl = ignoreBtn.closest('.todo-dup-group');
             const key = ignoreBtn.dataset.groupKey;
-            if (key) todosDismissedDupKeys.add(key);
-            renderDuplicatePanel(modal);
+            if (!key) return;
+            animateRemoveDupGroup(groupEl, modal, () => {
+                todosDismissedDupKeys.add(key);
+                todosDupSelections.delete(key);
+            });
         }
     });
 
@@ -247,6 +289,73 @@ window.showTodosModal = async function () {
     refreshDuplicateSuggestions(modal);
 };
 
+function ensureDupGroupState(groupKey) {
+    const group = todosDuplicateGroups.find(g => getDupGroupKey(g) === groupKey);
+    if (!group) return null;
+    if (!todosDupSelections.has(groupKey)) {
+        const selectedIds = new Set((group.items || []).map(i => i.id));
+        todosDupSelections.set(groupKey, {
+            selectedIds,
+            targetId: group.suggestedTargetId || (group.items?.[0]?.id ?? null)
+        });
+    }
+    return todosDupSelections.get(groupKey);
+}
+
+function syncDupGroupDom(groupEl, state) {
+    if (!groupEl || !state) return;
+    groupEl.querySelectorAll('.todo-dup-choice').forEach(label => {
+        const itemId = parseInt(label.dataset.itemId);
+        const isSelected = state.selectedIds.has(itemId);
+        const isTarget = isSelected && state.targetId === itemId;
+        label.classList.toggle('is-selected', isSelected);
+        label.classList.toggle('is-target', isTarget);
+        const cb = label.querySelector('.todo-dup-check');
+        if (cb) cb.checked = isSelected;
+        const pBtn = label.querySelector('.todo-dup-primary-btn');
+        if (pBtn) {
+            pBtn.classList.toggle('active', isTarget);
+            pBtn.textContent = isTarget ? '主' : '设主';
+            pBtn.title = isTarget ? '合并后保留此名称' : '点击设为合并后保留的主名称';
+        }
+    });
+    const mergeBtn = groupEl.querySelector('.todo-dup-merge-btn');
+    if (mergeBtn) {
+        const count = state.selectedIds.size;
+        mergeBtn.disabled = count < 2 || !state.targetId;
+        mergeBtn.textContent = count >= 2 ? `合并选中项 (${count})` : '至少选 2 项';
+    }
+}
+
+function animateRemoveDupGroup(groupEl, modal, onCommit) {
+    if (!groupEl) {
+        onCommit();
+        renderDuplicatePanel(modal);
+        return;
+    }
+    groupEl.classList.add('is-removing');
+    setTimeout(() => {
+        onCommit();
+        groupEl.remove();
+        const container = modal.querySelector('#todos-dup-container');
+        if (!container) return;
+        const remainingCount = todosDuplicateGroups
+            .map(g => getDupGroupKey(g))
+            .filter(k => !todosDismissedDupKeys.has(k)).length;
+        const titleSpan = container.querySelector('.todo-dup-title-text');
+        if (remainingCount === 0) {
+            const panel = container.querySelector('.todo-dup-panel');
+            if (panel) panel.classList.add('is-collapsed');
+            setTimeout(() => {
+                container.style.display = 'none';
+                container.innerHTML = '';
+            }, 260);
+        } else if (titleSpan) {
+            titleSpan.textContent = `发现 ${remainingCount} 组疑似重复待办${remainingCount > 5 ? '（前 5 组）' : ''}`;
+        }
+    }, 250);
+}
+
 async function refreshDuplicateSuggestions(modal) {
     if (!modal || !modal.isConnected) return;
     todosDuplicateGroups = await fetchDuplicateTodoGroups();
@@ -258,26 +367,35 @@ function renderDuplicatePanel(modal) {
     if (!container) return;
     const statusFilter = modal.querySelector('#todo-status-filter')?.value || 'pending';
     const visible = (statusFilter === 'pending' || statusFilter === 'all')
-        ? todosDuplicateGroups.map((g, idx) => ({ g, idx, key: getDupGroupKey(g) })).filter(x => !todosDismissedDupKeys.has(x.key))
+        ? todosDuplicateGroups.map(g => ({ g, key: getDupGroupKey(g) })).filter(x => !todosDismissedDupKeys.has(x.key))
         : [];
     if (visible.length === 0) {
         container.style.display = 'none';
         container.innerHTML = '';
         return;
     }
-    const groupsHtml = visible.slice(0, 5).map(({ g, idx, key }) => {
-        const choices = g.items.map(item => `
-            <label class="todo-dup-choice">
-                <input type="radio" name="dup-target-${idx}" value="${item.id}" ${item.id === g.suggestedTargetId ? 'checked' : ''}>
-                <span>${escapeHtml(item.category)} (${item.guestbook_count})</span>
+    const groupsHtml = visible.slice(0, 5).map(({ g, key }) => {
+        const state = ensureDupGroupState(key);
+        const count = state.selectedIds.size;
+        const choices = g.items.map(item => {
+            const isSelected = state.selectedIds.has(item.id);
+            const isTarget = isSelected && state.targetId === item.id;
+            return `
+            <label class="todo-dup-choice${isSelected ? ' is-selected' : ''}${isTarget ? ' is-target' : ''}" data-item-id="${item.id}">
+                <input type="checkbox" class="request-checkbox todo-dup-check" value="${item.id}" ${isSelected ? 'checked' : ''}>
+                <span class="todo-dup-label-text">${escapeHtml(item.category)} (${item.guestbook_count})</span>
+                <button type="button" class="todo-dup-primary-btn${isTarget ? ' active' : ''}" data-item-id="${item.id}" title="${isTarget ? '合并后保留此名称' : '点击设为合并后保留的主名称'}">${isTarget ? '主' : '设主'}</button>
             </label>
-        `).join('');
+        `;
+        }).join('');
         return `
-            <div class="todo-dup-group">
-                <div class="todo-dup-items">${choices}</div>
-                <div class="todo-dup-actions">
-                    <button type="button" class="primary-btn small todo-dup-merge-btn" data-group-idx="${idx}">合并到选中项</button>
-                    <button type="button" class="secondary-btn small todo-dup-ignore-btn" data-group-key="${key}">忽略</button>
+            <div class="todo-dup-group" data-group-key="${key}">
+                <div class="todo-dup-group-inner">
+                    <div class="todo-dup-items">${choices}</div>
+                    <div class="todo-dup-actions">
+                        <button type="button" class="primary-btn small todo-dup-merge-btn" ${count < 2 || !state.targetId ? 'disabled' : ''}>${count >= 2 ? `合并选中项 (${count})` : '至少选 2 项'}</button>
+                        <button type="button" class="secondary-btn small todo-dup-ignore-btn" data-group-key="${key}">忽略</button>
+                    </div>
                 </div>
             </div>
         `;
@@ -288,21 +406,30 @@ function renderDuplicatePanel(modal) {
             <div class="todo-dup-header">
                 <button type="button" class="todo-dup-header-btn" aria-expanded="${!todosDupCollapsed}">
                     <i class="fas fa-compress-arrows-alt"></i>
-                    <span>发现 ${visible.length} 组疑似重复待办${visible.length > 5 ? '（前 5 组）' : ''}</span>
+                    <span class="todo-dup-title-text">发现 ${visible.length} 组疑似重复待办${visible.length > 5 ? '（前 5 组）' : ''}</span>
                     <i class="fas fa-chevron-down todo-dup-toggle-icon"></i>
                 </button>
             </div>
-            <div class="todo-dup-body">${groupsHtml}</div>
+            <div class="todo-dup-body">
+                <div class="todo-dup-body-inner">
+                    ${groupsHtml}
+                </div>
+            </div>
         </div>
     `;
 }
 
-async function mergeDuplicateGroup(groupIdx, modal, btn) {
-    const group = todosDuplicateGroups[groupIdx];
-    if (!group) return;
-    const selected = modal.querySelector(`input[name="dup-target-${groupIdx}"]:checked`);
-    const targetId = selected ? parseInt(selected.value) : group.suggestedTargetId;
-    const sourceIds = group.items.map(i => i.id).filter(id => id !== targetId);
+async function mergeDuplicateGroup(groupKey, groupEl, modal, btn) {
+    const group = todosDuplicateGroups.find(g => getDupGroupKey(g) === groupKey);
+    const state = ensureDupGroupState(groupKey);
+    if (!group || !state) return;
+    const selectedArr = [...state.selectedIds];
+    if (selectedArr.length < 2) {
+        showNotification('请至少勾选 2 项进行合并', 'warning');
+        return;
+    }
+    const targetId = state.selectedIds.has(state.targetId) ? state.targetId : selectedArr[0];
+    const sourceIds = selectedArr.filter(id => id !== targetId);
     if (sourceIds.length === 0) return;
     if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
     try {
@@ -315,8 +442,11 @@ async function mergeDuplicateGroup(groupIdx, modal, btn) {
         const data = await res.json();
         if (res.ok) {
             showNotification(`已合并 ${data.mergedCount || sourceIds.length} 条重复待办`, 'success');
-            loadTodosIntoModal(modal, true);
-            refreshDuplicateSuggestions(modal);
+            animateRemoveDupGroup(groupEl, modal, () => {
+                todosDupSelections.delete(groupKey);
+                todosDuplicateGroups = todosDuplicateGroups.filter(g => getDupGroupKey(g) !== groupKey);
+            });
+            loadTodosIntoModal(modal, true, true);
         } else {
             showNotification(data.error || '合并失败', 'error');
         }
@@ -352,6 +482,7 @@ async function runAiOrganizeTodos(modal) {
             showNotification(parts.length > 0 ? `整理完成：${parts.join('，')}` : '整理完成，暂无过期或可自动复检项', 'success');
             todosDuplicateGroups = Array.isArray(data.duplicate_groups) ? data.duplicate_groups : [];
             todosDismissedDupKeys.clear();
+            todosDupSelections.clear();
             todosDupCollapsed = false;
             renderDuplicatePanel(modal);
             loadTodosIntoModal(modal, true);
@@ -458,7 +589,7 @@ function scheduleTodosRender(container, startIndex, modal) {
     })(startIndex);
 }
 
-async function loadTodosIntoModal(modal, reset = false) {
+async function loadTodosIntoModal(modal, reset = false, silent = false) {
     const container = modal.querySelector('#todos-content');
     const paginationEl = modal.querySelector('#todos-pagination');
     const statusFilter = modal.querySelector('#todo-status-filter');
@@ -472,8 +603,10 @@ async function loadTodosIntoModal(modal, reset = false) {
         todosNextCursor = null;
         todosHasMore = false;
         todosCurrentStatus = status;
-        container.innerHTML = '<div class="loading-spinner"></div>';
-        paginationEl.innerHTML = '';
+        if (!silent) {
+            container.innerHTML = '<div class="loading-spinner"></div>';
+            paginationEl.innerHTML = '';
+        }
     } else {
         if (todosLoadingMore || !todosHasMore || status !== todosCurrentStatus) return;
         todosLoadingMore = true;
@@ -494,7 +627,7 @@ async function loadTodosIntoModal(modal, reset = false) {
         todosNextCursor = result.nextCursor;
         todosHasMore = result.hasMore;
         todosCurrentStatus = status;
-        renderDuplicatePanel(modal);
+        if (!silent) renderDuplicatePanel(modal);
     } catch (e) {
         if (reset) container.innerHTML = '<div class="admin-error-state">加载失败，请重试</div>';
         todosLoadingMore = false;
