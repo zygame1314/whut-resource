@@ -8478,14 +8478,13 @@
 .announcement-text h4,
 .announcement-text h5,
 .announcement-text h6 {
-    margin-top: 1em;
+    margin-top: 0.5em;
     margin-bottom: 0.5em;
     color: var(--text-primary);
 }
 
 .announcement-text ul,
 .announcement-text ol {
-    margin-bottom: 1em;
     padding-left: 1.5em;
 }
 
@@ -17082,7 +17081,7 @@ input#prompt-input {
 .markdown-body pre,
 .markdown-body details {
     margin-top: 0;
-    margin-bottom: 1.1em;
+    margin-bottom: 0.5em;
 }
 
 
@@ -17100,7 +17099,7 @@ input#prompt-input {
 .markdown-body h4,
 .markdown-body h5,
 .markdown-body h6 {
-    margin-top: 1.5em;
+    margin-top: 0.8em;
     margin-bottom: 0.8em;
     font-weight: 600;
     line-height: 1.25;
@@ -17285,7 +17284,7 @@ input#prompt-input {
 .markdown-body hr {
     height: 1px;
     padding: 0;
-    margin: 1.5em 0;
+    margin: 1em 0;
     background-color: var(--border-color);
     border: 0;
 }
@@ -17310,7 +17309,7 @@ input#prompt-input {
 }
 
 .markdown-body details[open] {
-    padding-bottom: 1em;
+    padding-bottom: 0.3em;
 }
 
 .markdown-body details[open] summary {
@@ -17323,8 +17322,8 @@ input#prompt-input {
     font-size: 0.85em;
     color: var(--text-secondary);
     border-top: 1px solid var(--border-color);
-    margin-top: 2em;
-    padding-top: 1em;
+    margin-top: 0.5em;
+    padding-top: 0.5em;
 }
 
 .markdown-body .footnotes ol {
