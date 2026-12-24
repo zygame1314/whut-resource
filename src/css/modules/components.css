@@ -9118,12 +9118,70 @@ textarea.form-input {
 .todo-dup-choice {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 0.2rem 0.5rem;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
+    gap: 6px;
+    padding: 0.24rem 0.6rem;
+    border-radius: 8px;
+    border: 1.5px solid var(--border-color);
     background: var(--card-bg, var(--background));
     cursor: pointer;
+    user-select: none;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.todo-dup-choice:hover {
+    border-color: var(--primary-color);
+}
+
+.todo-dup-choice:has(input[type="radio"]:checked) {
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.12);
+    box-shadow: 0 0 0 1px rgba(var(--primary-rgb), 0.18);
+}
+
+.todo-dup-choice input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 2px solid var(--text-secondary);
+    background-color: var(--background);
+    position: relative;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.todo-dup-choice input[type="radio"]::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #fff;
+    transform: translate(-50%, -50%) scale(0);
+    transition: transform 0.18s ease;
+}
+
+.todo-dup-choice:hover input[type="radio"] {
+    border-color: var(--primary-color);
+}
+
+.todo-dup-choice input[type="radio"]:checked {
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+}
+
+.todo-dup-choice input[type="radio"]:checked::after {
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.todo-dup-choice input[type="radio"]:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .todo-dup-actions {
