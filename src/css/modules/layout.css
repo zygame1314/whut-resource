@@ -78,6 +78,17 @@
     gap: 1rem;
 }
 
+#auth-section {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+#auth-section .dropdown-container {
+    display: inline-flex;
+    align-items: center;
+}
+
 #mobile-menu-toggle {
     display: none;
     position: relative;

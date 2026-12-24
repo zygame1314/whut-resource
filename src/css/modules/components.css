@@ -17978,6 +17978,7 @@ input#prompt-input {
 
 .user-avatar-placeholder.has-avatar .user-avatar-text {
     opacity: 0;
+    transition: opacity 0.2s ease;
 }
 
 .user-avatar-img {
@@ -17991,11 +17992,18 @@ input#prompt-input {
     border-radius: inherit;
     z-index: 1;
     display: block;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.user-avatar-img.is-loaded {
+    opacity: 1;
 }
 
 .user-avatar-text {
     position: relative;
     z-index: 0;
+    transition: opacity 0.2s ease;
 }
 
 .avatar-role-icon {
@@ -18003,6 +18011,7 @@ input#prompt-input {
 }
 
 .nav-user-avatar {
+    position: relative;
     width: 24px;
     height: 24px;
     border-radius: 50%;
@@ -18014,19 +18023,44 @@ input#prompt-input {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
 }
 
+.nav-user-avatar i {
+    font-size: 0.9rem;
+    transition: opacity 0.2s ease;
+}
+
+.nav-user-avatar.has-avatar i {
+    opacity: 0;
+}
+
 .nav-user-avatar img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.nav-user-avatar img.is-loaded {
+    opacity: 1;
 }
 
 .oauth-user-avatar-img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     border-radius: inherit;
     display: block;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.oauth-user-avatar-img.is-loaded {
+    opacity: 1;
 }
 
 .avatar-modal-box {

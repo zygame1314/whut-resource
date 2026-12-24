@@ -14,7 +14,7 @@ const AVATAR_CLEF_REASONS = {
     impersonation: '涉嫌冒充官方、校徽或系统标识'
 };
 
-export function isValidAvatarKey(key) {
+function isValidAvatarKey(key) {
     return typeof key === 'string' && AVATAR_KEY_REGEX.test(key);
 }
 

@@ -118,7 +118,7 @@ function showConsentPage(clientInfo, user, scopeStr) {
                 <strong>${escapeHtml(clientInfo.client_name)}</strong> 请求访问你的账号信息
             </p>
             <div class="oauth-user-info">
-                <div class="oauth-user-avatar">${(typeof getAvatarUrl === 'function' && getAvatarUrl(user.avatar_key)) ? `<img src="${getAvatarUrl(user.avatar_key)}" alt="" class="oauth-user-avatar-img" onerror="this.outerHTML='<i class=&quot;fas fa-user-circle&quot;></i>'">` : '<i class="fas fa-user-circle"></i>'}</div>
+                <div class="oauth-user-avatar">${(typeof getAvatarUrl === 'function' && getAvatarUrl(user.avatar_key)) ? `<i class="fas fa-user-circle"></i><img src="${getAvatarUrl(user.avatar_key)}" alt="" class="oauth-user-avatar-img" decoding="async" onload="this.classList.add('is-loaded');this.parentElement.classList.add('has-avatar')" onerror="this.remove()">` : '<i class="fas fa-user-circle"></i>'}</div>
                 <div class="oauth-user-detail">
                     <div class="oauth-user-name">${escapeHtml(user.nickname || user.email)}</div>
                     <div class="oauth-user-email">${escapeHtml(user.email)}</div>

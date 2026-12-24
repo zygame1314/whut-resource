@@ -126,7 +126,7 @@ async function handleGet(request, env, user) {
         }
         const limit = Math.min(parseInt(url.searchParams.get('limit')) || 20, 100);
         const cursor = url.searchParams.get('cursor');
-        let query = "SELECT id, email, nickname, role, is_banned, created_at FROM users WHERE role = 'admin'";
+        let query = "SELECT id, email, nickname, role, is_banned, avatar_key, avatar_banned, created_at FROM users WHERE role = 'admin'";
         const params = [];
         if (cursor) {
             query += " AND id > ?";

@@ -81,7 +81,7 @@ function updateAuthUI() {
             }
             const navAvatarUrl = (typeof getAvatarUrl === 'function') ? getAvatarUrl(currentUser.avatar_key) : '';
             const navAvatarHtml = navAvatarUrl
-                ? `<span class="nav-user-avatar"><img src="${navAvatarUrl}" alt="" loading="lazy" decoding="async" onerror="this.parentElement.outerHTML='<i class=&quot;fas fa-user&quot;></i>'"></span>`
+                ? `<span class="nav-user-avatar"><i class="fas fa-user"></i><img src="${navAvatarUrl}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded');this.parentElement.classList.add('has-avatar')" onerror="this.remove()"></span>`
                 : `<i class="fas fa-user"></i>`;
             authSection.innerHTML = `
                 <span class="user-info">

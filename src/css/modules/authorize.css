@@ -199,6 +199,8 @@
 }
 
 .oauth-user-avatar {
+    position: relative;
+    overflow: hidden;
     width: 40px;
     height: 40px;
     border-radius: 50%;
@@ -213,6 +215,11 @@
 .oauth-user-avatar i {
     font-size: 1.1rem;
     color: #fff;
+    transition: opacity 0.2s ease;
+}
+
+.oauth-user-avatar.has-avatar i {
+    opacity: 0;
 }
 
 .oauth-user-name {

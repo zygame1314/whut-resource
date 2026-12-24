@@ -1113,6 +1113,10 @@ function showChangeAvatarModal() {
     }
 
     const onPaste = (e) => {
+        if (!modal.isConnected) {
+            document.removeEventListener('paste', onPaste);
+            return;
+        }
         if (isAvatarBanned) return;
         const items = e.clipboardData && e.clipboardData.items;
         if (!items) return;
