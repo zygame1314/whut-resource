@@ -430,7 +430,8 @@ async function renderMarkdown(content) {
         }
         if (/```/.test(content) && !marked.__highlightConfigured) {
             await window.LazyLoader.loadHighlight();
-            if (typeof window.markedHighlight !== 'undefined' && typeof hljs !== 'undefined') {
+            if (!marked.__highlightConfigured && typeof window.markedHighlight !== 'undefined' && typeof hljs !== 'undefined') {
+                marked.__highlightConfigured = true;
                 const mh = window.markedHighlight.markedHighlight || window.markedHighlight;
                 marked.use(mh({
                     langPrefix: 'hljs language-',
@@ -441,19 +442,20 @@ async function renderMarkdown(content) {
                         return hljs.highlightAuto(code).value;
                     }
                 }));
-                marked.__highlightConfigured = true;
             }
         }
         if (/\$/.test(content) && !marked.__katexConfigured) {
             await window.LazyLoader.loadKatex();
-            const katexExt = window.markedKatex || window.markedKatexExtension;
-            if (typeof katexExt === 'function') {
-                marked.use(katexExt({
-                    throwOnError: false,
-                    nonStandard: true,
-                    katex: window.katex
-                }));
-                marked.__katexConfigured = true;
+            if (!marked.__katexConfigured) {
+                const katexExt = window.markedKatex || window.markedKatexExtension;
+                if (typeof katexExt === 'function') {
+                    marked.__katexConfigured = true;
+                    marked.use(katexExt({
+                        throwOnError: false,
+                        nonStandard: true,
+                        katex: window.katex
+                    }));
+                }
             }
         }
         let processed = content.trim()
