@@ -245,13 +245,6 @@ window.showDownloadHistoryModal = function () {
         downloadHistoryModal = null;
         window._currentDownloadHistoryModal = null;
     });
-    modal.addEventListener('mousedown', (e) => {
-        if (e.target === modal) {
-            closeAuthModal(modal);
-            downloadHistoryModal = null;
-            window._currentDownloadHistoryModal = null;
-        }
-    });
     fetchAndRenderDownloadHistory(modal.querySelector('#download-history-modal-content'));
 };
 
@@ -421,13 +414,6 @@ window.showFavoritesModal = function () {
         favoritesModal = null;
         window._currentFavoritesModal = null;
     });
-    modal.addEventListener('mousedown', (e) => {
-        if (e.target === modal) {
-            closeAuthModal(modal);
-            favoritesModal = null;
-            window._currentFavoritesModal = null;
-        }
-    });
     fetchAndRenderFavorites(modal.querySelector('#favorites-modal-content'));
 };
 function initFavoritesPanel() {
@@ -496,7 +482,7 @@ async function fetchAndRenderSubscriptions(container) {
                 li.innerHTML = `
                     <span class="download-history-name" title="${escapeHtml(folderKey)}">
                        <i class="fas fa-folder"></i>
-                       ${escapeHtml(folderName)}
+                       <span class="download-history-name-text">${escapeHtml(folderName)}</span>
                        ${hasUpdate ? '<span class="sub-update-badge"><i class="fas fa-circle" style="font-size:0.5rem;"></i>有更新</span>' : ''}
                     </span>
                     <span class="download-history-meta">
@@ -589,13 +575,6 @@ window.showSubscriptionsModal = function () {
         closeAuthModal(modal);
         subscriptionsModal = null;
         window._currentSubscriptionsModal = null;
-    });
-    modal.addEventListener('mousedown', (e) => {
-        if (e.target === modal) {
-            closeAuthModal(modal);
-            subscriptionsModal = null;
-            window._currentSubscriptionsModal = null;
-        }
     });
     fetchAndRenderSubscriptions(modal.querySelector('#subscriptions-modal-content'));
 };

@@ -162,10 +162,15 @@ class KnowledgeGraph {
         this.modal.classList.add('visible');
         document.body.style.overflow = 'hidden';
         if (this.nodes.length === 0) {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             await this.loadData();
         } else {
+            const prevW = this.width;
+            const prevH = this.height;
             this.updateDimensions();
-            this.hotStart();
+            if (prevW !== this.width || prevH !== this.height) {
+                this.fitToScreen();
+            }
         }
     }
     close() {
@@ -262,13 +267,16 @@ class KnowledgeGraph {
         nodesGroup.setAttribute('class', 'nodes-layer');
         this.g.appendChild(nodesGroup);
         this.linkElements = [];
+        const linksFrag = document.createDocumentFragment();
         this.links.forEach(link => {
             const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
             line.setAttribute('class', 'graph-link');
-            linksGroup.appendChild(line);
+            linksFrag.appendChild(line);
             this.linkElements.push({ element: line, data: link });
         });
+        linksGroup.appendChild(linksFrag);
         this.nodeElements = [];
+        const nodesFrag = document.createDocumentFragment();
         this.nodes.forEach(node => {
             const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
             nodeG.setAttribute('class', 'graph-node');
@@ -285,11 +293,12 @@ class KnowledgeGraph {
             text.setAttribute('dy', radius + 15);
             text.setAttribute('text-anchor', 'middle');
             nodeG.appendChild(text);
-            nodesGroup.appendChild(nodeG);
+            nodesFrag.appendChild(nodeG);
             node.radius = radius;
             this.nodeElements.push({ element: nodeG, circle, data: node });
             this.setupNodeInteraction(nodeG, node);
         });
+        nodesGroup.appendChild(nodesFrag);
         this.initLayout();
         this.initCanvasInteraction();
         this.startSimulation();
@@ -310,12 +319,20 @@ class KnowledgeGraph {
             node.vx = 0;
             node.vy = 0;
         });
-        setTimeout(() => this.fitToScreen(false), 50);
+        // Warm up physics off-DOM before first paint to avoid jitter
+        this.simulation.alpha = 0.8;
+        for (let step = 0; step < 25; step++) {
+            this.calculateForces();
+            this.updateNodePositions();
+            this.simulation.alpha *= (1 - this.simulation.alphaDecay);
+        }
+        this.updateDomPositions();
+        this.fitToScreen();
     }
     startSimulation() {
         if (this.simulation.active) return;
         this.simulation.active = true;
-        this.simulation.alpha = 1;
+        if (this.simulation.alpha < 0.05) this.simulation.alpha = 0.5;
         const tick = () => {
             if (!this.simulation.active) return;
             this.calculateForces();
@@ -324,7 +341,7 @@ class KnowledgeGraph {
             if (this.simulation.alphaTarget < this.simulation.alpha) {
                 this.simulation.alpha += (this.simulation.alphaTarget - this.simulation.alpha) * this.simulation.alphaDecay;
             }
-            if (this.simulation.alpha > 0.001) {
+            if (this.simulation.alpha > 0.005) {
                 requestAnimationFrame(tick);
             } else {
                 this.simulation.active = false;
@@ -356,25 +373,50 @@ class KnowledgeGraph {
             node.vy += (centerY - node.y) * 0.002 * alpha;
         });
         const chargeStrength = 200;
-        const softening = 30;
-        for (let i = 0; i < this.nodes.length; i++) {
-            const na = this.nodes[i];
+        const softeningSq = 900;
+        const cellSize = 500;
+        const grid = new Map();
+        const nodes = this.nodes;
+        for (let i = 0; i < nodes.length; i++) {
+            const n = nodes[i];
+            const cx = Math.floor(n.x / cellSize);
+            const cy = Math.floor(n.y / cellSize);
+            const key = `${cx},${cy}`;
+            let bucket = grid.get(key);
+            if (!bucket) {
+                bucket = [];
+                grid.set(key, bucket);
+            }
+            bucket.push(i);
+        }
+        for (let i = 0; i < nodes.length; i++) {
+            const na = nodes[i];
             if (na.fx != null) continue;
-            for (let j = i + 1; j < this.nodes.length; j++) {
-                const nb = this.nodes[j];
-                const dx = nb.x - na.x;
-                const dy = nb.y - na.y;
-                const distSq = dx * dx + dy * dy;
-                if (distSq > 250000) continue;
-                const dist = Math.sqrt(distSq + softening * softening);
-                const force = (chargeStrength * alpha) / (dist * dist);
-                const fx = (dx / dist) * force;
-                const fy = (dy / dist) * force;
-                na.vx -= fx;
-                na.vy -= fy;
-                if (nb.fx == null) {
-                    nb.vx += fx;
-                    nb.vy += fy;
+            const cx = Math.floor(na.x / cellSize);
+            const cy = Math.floor(na.y / cellSize);
+            for (let gx = -1; gx <= 1; gx++) {
+                for (let gy = -1; gy <= 1; gy++) {
+                    const bucket = grid.get(`${cx + gx},${cy + gy}`);
+                    if (!bucket) continue;
+                    for (let k = 0; k < bucket.length; k++) {
+                        const j = bucket[k];
+                        if (j <= i) continue;
+                        const nb = nodes[j];
+                        const dx = nb.x - na.x;
+                        const dy = nb.y - na.y;
+                        const distSq = dx * dx + dy * dy;
+                        if (distSq > 250000) continue;
+                        const dist = Math.sqrt(distSq + softeningSq);
+                        const force = (chargeStrength * alpha) / (dist * dist);
+                        const fx = (dx / dist) * force;
+                        const fy = (dy / dist) * force;
+                        na.vx -= fx;
+                        na.vy -= fy;
+                        if (nb.fx == null) {
+                            nb.vx += fx;
+                            nb.vy += fy;
+                        }
+                    }
                 }
             }
         }

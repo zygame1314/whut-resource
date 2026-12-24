@@ -488,7 +488,7 @@ async function startTutorial() {
         steps.push({
             id: 'storage-limit',
             title: '关于存储容量',
-            text: '我们有大约 10GB 的免费存储空间，这个进度条会显示使用情况。<br>超出后站长要自掏腰包了... 请大家珍惜空间！',
+            text: '我们有大约 10GB 的免费存储空间，这个进度条会显示使用情况。<br>超出后站长和开发者就要开始自掏腰包了... 请大家珍惜空间！',
             attachTo: {
                 element: '.size-progress-container',
                 on: 'bottom'

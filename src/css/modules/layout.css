@@ -258,10 +258,22 @@
 
 .footer-bottom {
     margin-top: 2rem;
-    padding-top: 2rem;
+    padding: 1.5rem 1rem 0;
     border-top: 1px solid var(--footer-border, #34495E);
     text-align: center;
     color: var(--footer-muted, #BDC3C7);
+}
+
+@media (max-width: 768px) {
+    .footer {
+        margin-top: 2.5rem;
+        padding: 2rem 0 1rem;
+    }
+
+    .footer-content {
+        padding: 0 1rem;
+        gap: 1.5rem;
+    }
 }
 
 [data-theme="dark"] .footer {
@@ -796,24 +808,36 @@
 
 .download-history-name {
     font-size: 0.95rem;
+    line-height: 1.45;
     color: var(--text-primary);
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
-.download-history-name i {
+.download-history-name > i {
     color: var(--primary-color);
     flex-shrink: 0;
+    margin-top: 0.22rem;
+}
+
+.download-history-name-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .download-history-meta {
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
     font-size: 0.78rem;
     color: var(--text-secondary);
 }
@@ -822,9 +846,11 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 .download-history-path i {

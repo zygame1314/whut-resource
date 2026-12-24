@@ -120,12 +120,6 @@ window.showTodosModal = async function () {
         closeAuthModal(modal);
         todosModal = null;
     });
-    modal.addEventListener('mousedown', (e) => {
-        if (e.target === modal) {
-            closeAuthModal(modal);
-            todosModal = null;
-        }
-    });
 
     const contentEl = modal.querySelector('#todos-content');
     contentEl.addEventListener('click', (e) => {
@@ -272,13 +266,18 @@ window.showTodosModal = async function () {
             loadTodosIntoModal(modal, true);
         });
     });
-    document.addEventListener('click', (e) => {
+    const onOutsideClick = (e) => {
+        if (!modal.isConnected) {
+            document.removeEventListener('click', onOutsideClick);
+            return;
+        }
         if (!dropdown.contains(e.target) && !optionsMenu.contains(e.target)) {
             optionsMenu.classList.remove('show');
-            arrow.style.transform = 'rotate(0deg)';
+            if (arrow) arrow.style.transform = 'rotate(0deg)';
             trigger.classList.remove('active');
         }
-    }, { once: true });
+    };
+    document.addEventListener('click', onOutsideClick);
 
     modal.querySelector('#todo-refresh-btn').addEventListener('click', () => {
         loadTodosIntoModal(modal, true);

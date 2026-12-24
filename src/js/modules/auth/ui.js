@@ -103,12 +103,33 @@ function updateAuthUI() {
                         menu.classList.toggle('show');
                         toggleBtn.classList.toggle('active');
                     });
-                    document.addEventListener('click', (e) => {
-                        if (!menu.contains(e.target) && !toggleBtn.contains(e.target)) {
-                            menu.classList.remove('show');
-                            toggleBtn.classList.remove('active');
+                    if (window._adminMenuOutsideClick) {
+                        document.removeEventListener('click', window._adminMenuOutsideClick);
+                    }
+                    window._adminMenuOutsideClick = (e) => {
+                        if (!menu.isConnected || !toggleBtn.isConnected) {
+                            document.removeEventListener('click', window._adminMenuOutsideClick);
+                            window._adminMenuOutsideClick = null;
+                            return;
                         }
-                    });
+                        if (menu.contains(e.target) || toggleBtn.contains(e.target)) {
+                            return;
+                        }
+                        const openModalSelector = '.auth-modal:not(.closing), .confirmation-modal-overlay:not(.closing), .graph-modal-overlay.visible, [role="dialog"]';
+                        if (e.target && typeof e.target.closest === 'function' && e.target.closest(openModalSelector)) {
+                            return;
+                        }
+                        const hasOpenModal = Array.from(document.querySelectorAll(openModalSelector)).some(el => {
+                            const cs = getComputedStyle(el);
+                            return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+                        });
+                        if (hasOpenModal) {
+                            return;
+                        }
+                        menu.classList.remove('show');
+                        toggleBtn.classList.remove('active');
+                    };
+                    document.addEventListener('click', window._adminMenuOutsideClick);
                 }
                 const changeAvatarBtn = document.getElementById('change-avatar-btn');
                 if (changeAvatarBtn && typeof showChangeAvatarModal === 'function') changeAvatarBtn.addEventListener('click', showChangeAvatarModal);
@@ -156,6 +177,10 @@ function updateAuthUI() {
                 uploadLink.style.display = 'none';
             }
         }
+        const graphBtn = document.getElementById('open-graph-btn');
+        const graphDivider = document.getElementById('graph-sidebar-divider');
+        if (graphBtn) graphBtn.style.display = '';
+        if (graphDivider) graphDivider.style.display = '';
     } else {
         if (authSection) {
             if (isMainPage) {
@@ -170,6 +195,10 @@ function updateAuthUI() {
             }
         }
         if (uploadLink) uploadLink.style.display = 'none';
+        const graphBtn = document.getElementById('open-graph-btn');
+        const graphDivider = document.getElementById('graph-sidebar-divider');
+        if (graphBtn) graphBtn.style.display = 'none';
+        if (graphDivider) graphDivider.style.display = 'none';
     }
 }
 function updateQuotaDisplay(quotaUsed, quotaLimit) {

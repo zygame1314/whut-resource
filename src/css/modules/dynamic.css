@@ -90,8 +90,9 @@
     transform: translateZ(0);
 }
 
-@media (max-width: 768px) {
-    .graph-view-btn {
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+    .graph-view-btn,
+    #graph-sidebar-divider {
         display: none !important;
     }
 }

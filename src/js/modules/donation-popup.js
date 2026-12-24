@@ -37,10 +37,10 @@
                 <div class="donation-header">
                     <div class="donation-icon"><i class="fas fa-heart"></i></div>
                     <h3>支持武理资源共享平台</h3>
-                    <p class="donation-subtitle">如果这个平台曾帮到你，欢迎请站长喝杯咖啡 ☕</p>
+                    <p class="donation-subtitle">如果这个平台曾帮到你，欢迎请站长和开发者喝杯咖啡 ☕</p>
                 </div>
                 <div class="donation-body">
-                    <p class="donation-desc">本站所有文件托管于 Cloudflare R2，运营成本由站长独自承担。你的小小支持是项目长久运营的动力！</p>
+                    <p class="donation-desc">本站所有文件托管于 Cloudflare R2，运营成本由站长、开发者共同承担，也离不开热心同学们的赞助支持。你的小小支持是项目长久运营的动力！</p>
                     <div class="donation-qrcodes">
                         <div class="donation-qr-item">
                             <img src="alipay.webp" alt="支付宝收款码" loading="lazy">

@@ -193,6 +193,18 @@
     border-color: var(--primary-color);
 }
 
+.admin-announcement-actions .secondary-btn.announcement-delete-btn {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+.admin-announcement-actions .secondary-btn.announcement-delete-btn:hover,
+.admin-announcement-actions .secondary-btn.announcement-delete-btn:focus-visible {
+    background: var(--accent-color);
+    color: #fff;
+    border-color: var(--accent-color);
+}
+
 .danger-btn {
     display: inline-flex;
     align-items: center;
@@ -2393,6 +2405,8 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    flex-shrink: 0;
+    margin-top: 0.12rem;
     font-size: 0.7rem;
     color: #fff;
     background: var(--primary-gradient);
@@ -3377,10 +3391,26 @@
     border: 1px solid rgba(52, 152, 219, 0.2);
     border-radius: 15px;
     padding: 1.5rem;
-    margin: 1rem auto;
+    margin: 1.5rem auto 0;
     position: relative;
     overflow: hidden;
-    width: 70%;
+    width: calc(100% - 4rem);
+    max-width: 1136px;
+    box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+    .support-us-section {
+        width: calc(100% - 2rem);
+        padding: 1.2rem 1.1rem;
+        margin: 1.25rem auto 0;
+        border-radius: 12px;
+    }
+
+    .support-us-section p {
+        font-size: 0.9rem;
+        line-height: 1.65;
+    }
 }
 
 .support-us-section::before {
@@ -7047,7 +7077,7 @@
     border-radius: 8px;
     color: #dc3545;
     cursor: pointer;
-    transition: background 0.2s ease, color 0.2s ease;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
     font-size: 0.78rem;
     font-weight: 600;
     white-space: nowrap;
@@ -7058,6 +7088,11 @@
 .picker-path-selector .clear-path-btn:hover {
     background: rgba(220, 53, 69, 0.2);
     transform: scale(1.05);
+}
+
+.resolve-path-selector .clear-path-btn:active,
+.picker-path-selector .clear-path-btn:active {
+    transform: scale(0.96);
 }
 
 .resolve-label {
@@ -10093,9 +10128,29 @@ textarea.form-input {
     margin-right: 4px;
 }
 
-.todo-danger-btn {
+.secondary-btn.todo-danger-btn {
     color: #dc2626;
+    border-color: rgba(220, 38, 38, 0.55);
+    transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.secondary-btn.todo-danger-btn:hover,
+.secondary-btn.todo-danger-btn:focus-visible {
+    color: #b91c1c;
     border-color: #dc2626;
+    background: rgba(220, 38, 38, 0.1);
+}
+
+[data-theme="dark"] .secondary-btn.todo-danger-btn {
+    color: #ef4444;
+    border-color: rgba(239, 68, 68, 0.5);
+}
+
+[data-theme="dark"] .secondary-btn.todo-danger-btn:hover,
+[data-theme="dark"] .secondary-btn.todo-danger-btn:focus-visible {
+    color: #f87171;
+    border-color: #f87171;
+    background: rgba(239, 68, 68, 0.14);
 }
 
 .todo-hot-badge {
@@ -10144,29 +10199,63 @@ textarea.form-input {
 }
 
 .todo-organize-btn {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     border: none;
     border-radius: 8px;
-    padding: 0.36rem 0.7rem;
+    padding: 0.36rem 0.72rem;
     font-size: 0.8rem;
     font-weight: 600;
     color: #fff;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.24);
     cursor: pointer;
     white-space: nowrap;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition: box-shadow 0.25s ease, filter 0.25s ease, opacity 0.2s ease;
+}
+
+.todo-organize-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -75%;
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.38), transparent);
+    pointer-events: none;
+    transition: none;
+}
+
+.todo-organize-btn i {
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .todo-organize-btn:hover:not(:disabled) {
-    opacity: 0.92;
-    transform: translateY(-1px);
+    filter: brightness(1.08) saturate(1.08);
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.22), 0 6px 18px rgba(118, 75, 162, 0.36);
+}
+
+.todo-organize-btn:hover:not(:disabled)::before {
+    left: 125%;
+    transition: left 0.55s ease;
+}
+
+.todo-organize-btn:hover:not(:disabled) i {
+    transform: rotate(-14deg) scale(1.12);
+}
+
+.todo-organize-btn:active:not(:disabled) {
+    filter: brightness(0.96);
+    box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.28), 0 2px 8px rgba(118, 75, 162, 0.28);
 }
 
 .todo-organize-btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+    box-shadow: none;
 }
 
 .todo-dup-panel {
@@ -14176,15 +14265,16 @@ input#prompt-input {
 
 .role-user-item {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
     padding: 12px;
     border-bottom: 1px solid var(--border-color);
-    gap: 8px;
+    gap: 12px;
 }
 
 .role-user-item .banned-user-info {
-    width: 100%;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
@@ -14208,8 +14298,11 @@ input#prompt-input {
 .role-user-item .banned-user-action {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 6px;
     margin-top: 0;
+    max-width: 60%;
+    flex-shrink: 0;
     white-space: normal;
 }
 
@@ -14440,9 +14533,21 @@ input#prompt-input {
         width: 100%;
     }
 
+    .role-user-item {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .role-user-item .banned-user-info {
+        width: 100%;
+    }
+
     .role-user-item .banned-user-action {
         display: flex;
         flex-wrap: wrap;
+        justify-content: flex-start;
+        max-width: none;
         gap: 6px;
         margin-top: 0;
     }

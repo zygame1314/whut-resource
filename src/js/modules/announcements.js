@@ -703,7 +703,7 @@ function renderAdminAnnouncementList() {
             </div>
             <div class="admin-announcement-actions">
                 <button class="secondary-btn" onclick="editAnnouncement(${a.id})">编辑</button>
-                <button class="secondary-btn" onclick="deleteAnnouncement(${a.id})" style="color: var(--accent-color); border-color: var(--accent-color);">删除</button>
+                <button class="secondary-btn announcement-delete-btn" onclick="deleteAnnouncement(${a.id})">删除</button>
             </div>
         </div>
     `).join('');
