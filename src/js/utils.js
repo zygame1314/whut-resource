@@ -487,14 +487,56 @@ async function renderMarkdown(content) {
                     'target', 'allow', 'allowfullscreen', 'frameborder', 'scrolling', 'class', 'id', 'href',
                     'autoplay', 'muted', 'loop', 'playsinline', 'controls', 'preload', 'poster', 'src', 'type', 'media', 'data-src',
                     'aria-describedby', 'aria-label', 'role', 'aria-hidden', 'viewBox', 'd', 'fill', 'stroke', 'stroke-width',
-                    'encoding', 'definitionURL', 'display', 'style', 'referrerpolicy'
+                    'encoding', 'definitionURL', 'display', 'style', 'referrerpolicy',
+                    'data-footnote-ref', 'data-footnote-backref', 'data-footnotes'
                 ],
                 USE_PROFILES: { html: true, mathMl: true, svg: true }
             });
+        }
+        // Scope footnote IDs/hrefs per rendered block to avoid collisions between sidebar, modal, and preview
+        if (/footnote-(?:ref-|label|\d)/.test(parsed)) {
+            const prefix = `mdfn-${++_mdFootnoteScopeSeq}-`;
+            parsed = parsed
+                .replace(/\b(id|aria-describedby)="(footnote-(?:ref-|label|\d)[^"]*)"/g, `$1="${prefix}$2"`)
+                .replace(/\bhref="#(footnote-(?:ref-|label|\d)[^"]*)"/g, `href="#${prefix}$1"`);
         }
         return parsed;
     } catch (e) {
         console.error('Markdown rendering error:', e);
         return `<div style="white-space: pre-wrap;">${escapeHtml(content)}</div>`;
     }
+}
+
+let _mdFootnoteScopeSeq = 0;
+if (typeof document !== 'undefined' && !window.__mdFootnoteClickBound) {
+    window.__mdFootnoteClickBound = true;
+    document.addEventListener('click', (e) => {
+        const link = e.target && typeof e.target.closest === 'function'
+            ? e.target.closest('a[href^="#mdfn-"], a[href^="#footnote-"]')
+            : null;
+        if (!link) return;
+        const rawHref = link.getAttribute('href') || '';
+        const targetId = rawHref.slice(1);
+        if (!targetId) return;
+        const scope = link.closest('#announcement-view-body, #preview-area, .announcement-text, .markdown-body') || document;
+        const target = scope.querySelector(`#${CSS.escape(targetId)}`) || document.getElementById(targetId);
+        if (!target) return;
+        e.preventDefault();
+        // Scroll only the nearest scrollable ancestor inside this panel/modal
+        let scroller = target.parentElement;
+        while (scroller && scroller !== document.body && scroller !== document.documentElement) {
+            const cs = getComputedStyle(scroller);
+            const canScroll = /(auto|scroll)/.test(cs.overflowY) && scroller.scrollHeight > scroller.clientHeight + 1;
+            if (canScroll) break;
+            scroller = scroller.parentElement;
+        }
+        if (scroller && scroller !== document.body && scroller !== document.documentElement) {
+            const targetRect = target.getBoundingClientRect();
+            const scrollerRect = scroller.getBoundingClientRect();
+            const nextTop = scroller.scrollTop + (targetRect.top - scrollerRect.top) - Math.max(24, (scroller.clientHeight - targetRect.height) / 3);
+            scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+        } else {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    });
 }
