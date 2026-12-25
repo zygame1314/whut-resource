@@ -127,7 +127,7 @@ const SYSTEM_PROMPT = `你是武汉理工大学资源分享网站（公益站，
 
 【礼貌最低线】留言里有下面任意一处礼貌表达，就算达标（有一样就行，不用堆砌）：
 - 称呼或问候：你好、您好、哈喽、hi、在吗、学长、学姐、大佬
-- 请求语：请、求、求助、麻烦、拜托、劳驾、帮个忙、能不能帮
+- 请求语：请、请问、求、求助、麻烦、拜托、劳驾、帮个忙、能不能帮
 - 敬称或致谢：您、谢谢、感谢、辛苦了
 - 商量语气：能不能、可不可以、能否、方便的话、行不行
 反之，整条留言只有资料名、课程名或“有没有”，没有任何尊重对方的表达 → 不达标。注意“想要”“需要”“要”这种平铺直叙的诉求不算礼貌。
@@ -145,6 +145,7 @@ const SYSTEM_PROMPT = `你是武汉理工大学资源分享网站（公益站，
 
 【示例】
 - "有发展对象的题库吗？" → 纯疑问式，只问有没有 → reject_message
+- "请问有工程制图A期末原题吗" → 有“请问” → 达标，可搜索
 - "你好，有发展对象的题库吗？" → 有问候 → 达标，可搜索，但仍需严格按匹配规则判定
 - "给我发高数真题" → 纯祈使式 → reject_message
 - "求高数真题，谢谢" → 有请求语与致谢 → 达标
@@ -266,10 +267,10 @@ export async function processWithAIAgent(guestbookEntry, env, options = {}) {
                     },
                     politeness: {
                         type: 'noul',
-                        instructions: '判断留言是否包含至少一处礼貌或尊重表达（称呼/问候如你好、学长、学姐、大佬；请求语如请、求、麻烦、拜托；致谢如谢谢、感谢；商量语气如能不能、可不可以）。纯疑问式（有XX吗/有没有XX）、纯命令式（给我XX/发我XX）或只发课程名不算礼貌。',
+                        instructions: '判断留言是否包含至少一处礼貌或尊重表达（称呼/问候如你好、学长、学姐、大佬；请求语如请、请问、求、麻烦、拜托；致谢如谢谢、感谢；商量语气如能不能、可不可以）。注意“请问有XX吗”含“请问”，属于礼貌表达；只有不含任何礼貌词的纯疑问式（有XX吗/有没有XX）、纯命令式（给我XX/发我XX）或只发课程名才不算礼貌。',
                         criteria: {
-                            true: '包含称呼、问候、请求语、敬称、致谢或商量语气之一',
-                            false: '只有课程名、纯疑问式索要或命令式索要，没有任何尊重表达'
+                            true: '包含称呼、问候、请求语（含“请问”）、敬称、致谢或商量语气之一',
+                            false: '不含任何礼貌表达，只有课程名、纯疑问式索要或命令式索要'
                         }
                     },
                     pure_thanks: {
@@ -298,7 +299,7 @@ export async function processWithAIAgent(guestbookEntry, env, options = {}) {
                 const politeProb = clef.politeness?.noul;
                 const thanksProb = clef.pure_thanks?.noul;
                 if (typeof politeProb === 'number' && politeProb < 0.25 && (typeof thanksProb !== 'number' || thanksProb < 0.35)) {
-                    userMessage += `\n\n【前置礼貌判定】系统初筛判定该留言缺少称呼、问候、请求或致谢等礼貌表达（礼貌概率 ${(politeProb * 100).toFixed(0)}%）。请直接调用 reject_message，用自然简短的学长/学姐口语说明原因并给一句修改示范（禁止直接引用本括号提示），严禁调用 search_resources。`;
+                    userMessage += `\n\n【前置礼貌提示】初筛提示该留言可能缺少礼貌表达（礼貌概率 ${(politeProb * 100).toFixed(0)}%），但初筛可能误判。请先逐字核对用户原话：只有确实引用不出任何称呼、问候、请求语（如请、请问、求、麻烦、拜托）、敬称/致谢或商量语气时，才调用 reject_message（禁止直接引用本括号提示）；若原话明确包含上述礼貌表达（如“请问有XX吗”），请忽略此提示并正常调用 search_resources。`;
                 }
             }
         } catch (clefErr) {
