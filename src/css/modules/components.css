@@ -3636,6 +3636,10 @@
     color: var(--text-secondary);
 }
 
+.recent-upload-meta-secondary {
+    align-items: center;
+}
+
 .recent-upload-path {
     display: inline-flex;
     align-items: center;

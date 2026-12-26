@@ -21,6 +21,24 @@ function formatDate(dateString) {
     if (!dateString) return '';
     return formatServerRelativeTime(dateString, { space: true, showMonthsYears: true });
 }
+function renderUploaderBadge(item, extraClass = '') {
+    if (!item || item.isDirectory || item.is_directory === 1 || item.is_directory === true) return '';
+    const uploader = item.uploader;
+    if (!uploader || typeof uploader.nickname !== 'string') return '';
+    const rawName = uploader.nickname.trim();
+    if (!rawName) return '';
+    const safeEsc = (str) => (typeof escapeHtml === 'function')
+        ? escapeHtml(str)
+        : String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    const safeName = safeEsc(rawName);
+    const fallbackChar = safeEsc(Array.from(rawName)[0] || '?').toUpperCase();
+    const avatarUrl = (typeof getAvatarUrl === 'function') ? getAvatarUrl(uploader.avatar_key) : '';
+    const cls = extraClass ? `uploader-chip ${extraClass}` : 'uploader-chip';
+    const imgHtml = avatarUrl
+        ? `<img class="uploader-avatar-img" src="${safeEsc(avatarUrl)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded');this.parentElement&&this.parentElement.classList.add('has-avatar')" onerror="this.remove()">`
+        : '';
+    return `<span class="${cls}" title="上传者：${safeName}"><span class="uploader-avatar" aria-hidden="true"><span class="uploader-avatar-fallback">${fallbackChar}</span>${imgHtml}</span><span class="uploader-name">${safeName}</span></span>`;
+}
 function getFileIcon(fileName, isDirectory = false) {
     if (isDirectory) return 'fas fa-folder';
     const ext = fileName.toLowerCase().split('.').pop();

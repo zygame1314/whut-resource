@@ -1,4 +1,4 @@
-import { addCorsHeaders, hybridSearch, fetchAIChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
+import { addCorsHeaders, hybridSearch, fetchAIChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit, annotateUploaders } from '../utils.js';
 const SEARCH_PROMPT = `把搜索语解析成检索计划，只输出一行 JSON：
 {"keywords":"...","constraint":"...","unrelated":false}
 
@@ -163,6 +163,7 @@ export async function onRequestGet({ request, env }) {
         }
         const directories = filesWithScores.filter(f => f.is_directory);
         const files = filesWithScores.filter(f => !f.is_directory);
+        await annotateUploaders(DB, files);
         return new Response(JSON.stringify({
             success: true,
             files: files,

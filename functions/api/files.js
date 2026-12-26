@@ -1,4 +1,4 @@
-import { addCorsHeaders, isAdmin, logAdminAction, getUserFromRequest, folderKeyUpperBound, isFolderSubscribable, checkRateLimit, getUserRateLimitKey, DIR_LIST_CACHE_ID, invalidateDirListCache, dispatchFileTask, dispatchMoveWithVector, dispatchDeleteWithVector, enqueueDeleteKeysJob, getMaintenanceJob, buildFtsMatchQuery, parseUtcTimestamp } from '../utils.js';
+import { addCorsHeaders, isAdmin, logAdminAction, getUserFromRequest, folderKeyUpperBound, isFolderSubscribable, checkRateLimit, getUserRateLimitKey, DIR_LIST_CACHE_ID, invalidateDirListCache, dispatchFileTask, dispatchMoveWithVector, dispatchDeleteWithVector, enqueueDeleteKeysJob, getMaintenanceJob, buildFtsMatchQuery, parseUtcTimestamp, annotateUploaders } from '../utils.js';
 const MAX_SAFE_BATCH_SIZE = 500;
 const MAX_BATCH_DELETE_KEYS = 2000;
 function sanitizeSegment(name) {
@@ -53,13 +53,15 @@ async function annotateUserState(DB, user, items) {
         item.is_liked = 0;
         item.is_favorited = 0;
         item.is_subscribed = 0;
+        item.uploader = null;
     }
     if (!user || targets.length === 0) return items || [];
     const keys = targets.map(i => i.key);
     const [likedSet, favoritedSet, subscribedSet] = await Promise.all([
         fetchStateByKeys(DB, user.id, 'file_reactions', keys),
         fetchStateByKeys(DB, user.id, 'favorites', keys),
-        fetchSubscribedFolders(DB, user.id, keys)
+        fetchSubscribedFolders(DB, user.id, keys),
+        annotateUploaders(DB, items)
     ]);
     for (const item of (items || [])) {
         if (!item) continue;
@@ -352,7 +354,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
             let stmt, params;
             if (cursor) {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType,
+                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            d.downloaded_at
                     FROM downloads d
                     JOIN files f ON d.file_key = f.key
@@ -363,7 +365,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
                 params = [user.id, cursor, limit + 1];
             } else {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType,
+                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            d.downloaded_at
                     FROM downloads d
                     JOIN files f ON d.file_key = f.key
@@ -396,7 +398,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
             let stmt, params;
             if (cursor) {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType,
+                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            fav.created_at AS favorited_at
                     FROM favorites fav
                     JOIN files f ON fav.file_key = f.key
@@ -407,7 +409,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
                 params = [user.id, cursor, limit + 1];
             } else {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType,
+                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            fav.created_at AS favorited_at
                     FROM favorites fav
                     JOIN files f ON fav.file_key = f.key
@@ -436,13 +438,14 @@ export async function onRequestGet({ request, env, waitUntil }) {
                     headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
                 });
             }
-            const fileRecord = await DB.prepare('SELECT id, key, name, parent_path, is_directory, is_link, link_url, size FROM files WHERE id = ?').bind(id).first();
+            const fileRecord = await DB.prepare('SELECT id, key, name, parent_path, is_directory, is_link, link_url, size, uploader_id FROM files WHERE id = ?').bind(id).first();
             if (!fileRecord) {
                 return new Response(JSON.stringify({ success: false, error: '资源未找到' }), {
                     status: 404,
                     headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
                 });
             }
+            await annotateUploaders(DB, [fileRecord]);
             return new Response(JSON.stringify({ success: true, file: fileRecord }), {
                 status: 200,
                 headers: addCorsHeaders({ 'Content-Type': 'application/json' }),

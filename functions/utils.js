@@ -1,5 +1,50 @@
 import { DATA_CENTER_ASNS } from './api/datacenter-asns.js';
 
+export async function annotateUploaders(DB, items) {
+  const list = (items || []).filter(Boolean);
+  for (const item of list) {
+    item.uploader = null;
+  }
+  if (!DB || list.length === 0) return items || [];
+  const ids = [...new Set(
+    list
+      .filter(item => !(item.is_directory === 1 || item.is_directory === true))
+      .map(item => Number(item.uploader_id))
+      .filter(id => Number.isInteger(id) && id > 0)
+  )];
+  if (ids.length === 0) return items || [];
+  try {
+    const userMap = new Map();
+    const CHUNK_SIZE = 50;
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(',');
+      const { results } = await DB.prepare(
+        `SELECT id, nickname, avatar_key, avatar_banned, role FROM users WHERE id IN (${placeholders})`
+      ).bind(...chunk).all();
+      for (const u of (results || [])) {
+        if (!u) continue;
+        const nickname = (typeof u.nickname === 'string' && u.nickname.trim()) ? u.nickname.trim() : '管理员';
+        userMap.set(Number(u.id), {
+          id: u.id,
+          nickname,
+          avatar_key: (!u.avatar_banned && u.avatar_key) ? u.avatar_key : null,
+          role: u.role || 'user'
+        });
+      }
+    }
+    for (const item of list) {
+      if (item.is_directory === 1 || item.is_directory === true) continue;
+      const uid = Number(item.uploader_id);
+      if (Number.isInteger(uid) && uid > 0 && userMap.has(uid)) {
+        item.uploader = userMap.get(uid);
+      }
+    }
+  } catch (e) {
+    console.warn('查询上传者信息失败:', e?.message || e);
+  }
+  return items || [];
+}
 export function folderKeyUpperBound(folderKey) {
   if (!folderKey) return null;
   const last = folderKey.charCodeAt(folderKey.length - 1);
@@ -1210,7 +1255,7 @@ export async function searchByLiteralTerms(DB, keywords, terms, limit = 50) {
   try {
     const result = await DB.prepare(
       `SELECT f.id, f.name, f.key, f.parent_path, f.is_directory, f.is_link, f.link_url,
-              f.description, f.contentType, f.size, f.downloads, f.likes, f.uploaded
+              f.description, f.contentType, f.size, f.downloads, f.likes, f.uploaded, f.uploader_id
        FROM files f
        JOIN files_fts ON f.id = files_fts.rowid
        WHERE files_fts MATCH ?
@@ -1301,7 +1346,7 @@ export async function hybridSearch(DB, VECTORIZE, env, query, options = {}) {
   const idArray = [...candidateIds];
   const placeholders = idArray.map(() => '?').join(',');
   const dbResults = await DB.prepare(
-    `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded FROM files WHERE id IN (${placeholders})`
+    `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded, uploader_id FROM files WHERE id IN (${placeholders})`
   ).bind(...idArray).all();
   let results = (dbResults.results || []).map(file => ({
     ...file,
@@ -1918,7 +1963,7 @@ async function pickDirectoryScope(env, DB, query, constraint, baseResults, now) 
   const scopeKey = normalizeDirKey(chosen.key);
   const scopeUpper = buildPrefixUpperBound(`${scopeKey}/`);
   const fullRows = await DB.prepare(
-    `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded
+    `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded, uploader_id
      FROM files
      WHERE key >= ? AND key < ?
      LIMIT ?`
@@ -1967,7 +2012,7 @@ async function loadAnchorFiles(DB, anchorDirs) {
     const lower = `${dir}/`;
     const upper = buildPrefixUpperBound(lower);
     const rows = await DB.prepare(
-      `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded
+      `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded, uploader_id
        FROM files
        WHERE key >= ? AND key < ?
        LIMIT ?`

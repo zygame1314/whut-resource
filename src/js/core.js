@@ -160,6 +160,7 @@ async function fetchAndRenderDownloadHistory(targetElement) {
                 };
                 const displayPath = normalizedPath ? truncateMiddle(normalizedPath.split('/').pop(), 14) : '根目录';
                 const timeStr = formatHistoryTime(file.downloaded_at);
+                const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(file, 'uploader-chip-compact') : '';
                 li.innerHTML = `
                     <span class="download-history-name" title="${escapeHtml(file.name)}">
                        <i class="${iconClass}"></i>
@@ -167,6 +168,7 @@ async function fetchAndRenderDownloadHistory(targetElement) {
                     </span>
                     <span class="download-history-meta">
                         <span class="download-history-path" title="${escapeHtml(parentPath || '根目录')}"><i class="fas fa-folder-open"></i> ${escapeHtml(displayPath)}</span>
+                        ${uploaderHtml}
                         <span class="download-history-time">${timeStr}</span>
                     </span>
                 `;
@@ -307,6 +309,7 @@ async function fetchAndRenderFavorites(targetElement) {
                 };
                 const displayPath = normalizedPath ? truncateMiddle(normalizedPath.split('/').pop(), 14) : '根目录';
                 const timeStr = formatHistoryTime(file.favorited_at);
+                const uploaderHtml = (!isDirectory && typeof renderUploaderBadge === 'function') ? renderUploaderBadge(file, 'uploader-chip-compact') : '';
                 li.innerHTML = `
                     <span class="download-history-name" title="${escapeHtml(file.name)}">
                        <i class="${iconClass}"></i>
@@ -314,6 +317,7 @@ async function fetchAndRenderFavorites(targetElement) {
                     </span>
                     <span class="download-history-meta">
                         <span class="download-history-path" title="${escapeHtml(parentPath || '根目录')}"><i class="fas fa-folder-open"></i> ${escapeHtml(displayPath)}</span>
+                        ${uploaderHtml}
                         <span class="download-history-time">${timeStr}</span>
                     </span>
                 `;
@@ -688,6 +692,7 @@ async function fetchAndRenderRecentUploads(showToast = false) {
             const folderLabel = parentPath && parentPath !== '' ? parentPath : '根目录';
             const downloadsLabel = typeof file.downloads === 'number' ? file.downloads : 0;
             const sizeDisplay = isLink ? '外部链接' : formatBytes(file.size);
+            const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(file, 'uploader-chip-compact') : '';
             li.innerHTML = `
                 <div class="recent-upload-info">
                     <div class="recent-upload-name" title="${file.name}">
@@ -699,11 +704,12 @@ async function fetchAndRenderRecentUploads(showToast = false) {
                         <span><i class="fas fa-clock"></i> ${formatDate(file.uploaded)}</span>
                         <span><i class="fas ${isLink ? 'fa-mouse-pointer' : 'fa-download'}"></i> ${downloadsLabel}</span>
                     </div>
-                    <div class="recent-upload-meta">
+                    <div class="recent-upload-meta recent-upload-meta-secondary">
                         <span class="recent-upload-path" title="${folderLabel}">
                             <i class="fas fa-folder-open"></i>
                             <span>${displayPath.replace('.../', '<span class="path-prefix">.../</span>')}</span>
                         </span>
+                        ${uploaderHtml}
                     </div>
                 </div>
                 <div class="recent-upload-actions">

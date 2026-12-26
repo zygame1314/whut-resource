@@ -260,9 +260,11 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         const descHtml = item.description ? `<span class="folder-desc-badge clickable-badge" title="点击查看说明"><i class="fas fa-file-alt"></i> 查看说明</span>` : '';
         metaContent = `<div class="file-meta">文件夹${descHtml ? ' • ' + descHtml : ''}</div>`;
     } else if (isLink) {
-        metaContent = `<div class="file-meta"><i class="fas fa-link"></i> 外部链接 • ${formatDate(item.uploaded)} • <i class="fas fa-mouse-pointer"></i> ${item.downloads || 0}</div>`;
+        const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(item) : '';
+        metaContent = `<div class="file-meta"><i class="fas fa-link"></i> 外部链接 • ${formatDate(item.uploaded)} • <i class="fas fa-mouse-pointer"></i> ${item.downloads || 0}${uploaderHtml ? ' • ' + uploaderHtml : ''}</div>`;
     } else {
-        metaContent = `<div class="file-meta">${formatBytes(item.size)} • ${formatDate(item.uploaded)} • <i class="fas fa-download"></i> ${item.downloads || 0}</div>`;
+        const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(item) : '';
+        metaContent = `<div class="file-meta">${formatBytes(item.size)} • ${formatDate(item.uploaded)} • <i class="fas fa-download"></i> ${item.downloads || 0}${uploaderHtml ? ' • ' + uploaderHtml : ''}</div>`;
     }
     fileItemDiv.innerHTML = `
         <div class="file-icon ${fileType}">
