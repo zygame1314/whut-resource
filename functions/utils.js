@@ -1,5 +1,4 @@
 import { DATA_CENTER_ASNS } from './api/datacenter-asns.js';
-
 export async function annotateUploaders(DB, items) {
   const list = (items || []).filter(Boolean);
   for (const item of list) {
@@ -721,19 +720,14 @@ export function checkContentLength(request, maxBytes) {
   return true;
 }
 const PBKDF2_HASH_PREFIX = 'pbkdf2';
-
-
 const PBKDF2_ITERATIONS = 100000;
 const PBKDF2_MIN_ACCEPTED_ITERATIONS = 10000;
 const PBKDF2_MAX_PARSED_ITERATIONS = 2000000;
-
 let effectivePbkdf2Iterations = PBKDF2_ITERATIONS;
-
 function legacySha256Hex(password, salt) {
   return crypto.subtle.digest('SHA-256', new TextEncoder().encode(password + salt))
     .then(buffer => Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join(''));
 }
-
 async function derivePbkdf2Bits(passwordWithPepper, saltBytes, iterations) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(passwordWithPepper), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
@@ -743,7 +737,6 @@ async function derivePbkdf2Bits(passwordWithPepper, saltBytes, iterations) {
   );
   return new Uint8Array(bits);
 }
-
 function nextIterationsAfterFailure(iterations, error) {
   const message = String((error && error.message) || '');
   const cap = message.match(/above\s+(\d+)/i);
@@ -756,7 +749,6 @@ function nextIterationsAfterFailure(iterations, error) {
   const halved = Math.floor(iterations / 2);
   return halved >= PBKDF2_MIN_ACCEPTED_ITERATIONS ? halved : null;
 }
-
 export async function hashPassword(password, salt) {
   const pepper = salt || "default-salt";
   const saltBytes = crypto.getRandomValues(new Uint8Array(16));
@@ -777,13 +769,11 @@ export async function hashPassword(password, salt) {
   }
   return `${PBKDF2_HASH_PREFIX}$${iterations}$${toBase64Url(saltBytes)}$${toBase64Url(bits)}`;
 }
-
 export function passwordNeedsRehash(hash) {
   if (typeof hash !== 'string' || !hash.startsWith(`${PBKDF2_HASH_PREFIX}$`)) return true;
   const iterations = Number.parseInt(hash.split('$')[1], 10);
   return !Number.isFinite(iterations) || iterations < effectivePbkdf2Iterations;
 }
-
 export async function verifyPasswordHash(password, hash, salt) {
   if (typeof hash !== 'string' || hash.length === 0) return false;
   const pepper = salt || "default-salt";
@@ -809,7 +799,6 @@ export async function verifyPasswordHash(password, hash, salt) {
   const legacy = await legacySha256Hex(String(password), pepper);
   return timingSafeEqualString(legacy, hash);
 }
-
 export function base64UrlToBytes(value) {
   if (typeof value !== 'string') return new Uint8Array(0);
   const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -819,14 +808,12 @@ export function base64UrlToBytes(value) {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
-
 export function timingSafeEqualBytes(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
 }
-
 export function toBase64Url(data) {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
   let binary = '';
@@ -847,7 +834,6 @@ export function requireJwtSecret(env) {
   }
   return secret;
 }
-
 export async function signToken(payload, secret) {
   const header = { alg: "HS256", typ: "JWT" };
   const encodedHeader = toBase64Url(JSON.stringify(header));
@@ -1017,7 +1003,6 @@ export function buildFtsMatchQuery(input, operator = 'AND') {
 }
 const CN_SEMESTER_DIGIT = { 一: 1, 二: 2, 1: 1, 2: 2 };
 const TERM_TAG_SOURCE = '(20\\d{2})\\s*[-~至到]\\s*(20\\d{2})\\s*[-~至到]\\s*([12])(?!\\d)';
-
 function parseNowDate(now) {
   const matched = String(now || '').match(/(20\d{2})\D{1,3}(\d{1,2})(?:\D|$)/);
   if (matched) {
@@ -1031,31 +1016,31 @@ function parseNowDate(now) {
   const date = new Date();
   return { year: date.getFullYear(), month: date.getMonth() + 1 };
 }
-
 function currentSemester(now) {
   const { year, month } = parseNowDate(now);
   if (month >= 9) return { year, semester: 1 };
   if (month === 1) return { year: year - 1, semester: 1 };
   return { year: year - 1, semester: 2 };
 }
-
 function previousSemester(now) {
   const cur = currentSemester(now);
   if (cur.semester === 2) return { year: cur.year, semester: 1 };
   return { year: cur.year - 1, semester: 2 };
 }
-
+function nextSemester(now) {
+  const cur = currentSemester(now);
+  if (cur.semester === 1) return { year: cur.year, semester: 2 };
+  return { year: cur.year + 1, semester: 1 };
+}
 function formatTermTag(term) {
   return `${term.year}-${term.year + 1}-${term.semester}`;
 }
-
 export function describeCurrentTime(now) {
   const { year, month } = parseNowDate(now);
   const cur = currentSemester(now);
   const curTag = formatTermTag(cur);
   return `当前时间：${now}（${year}年${month}月，当前学期：${curTag}；学期与自然年对应：9月~次年1月为第1学期/秋季，2月~8月为第2学期/春季，即 ${year - 1}-${year}-1 对应 ${year - 1}年9月~${year}年1月，${year - 1}-${year}-2 对应 ${year}年2月~8月，${year}-${year + 1}-1 对应 ${year}年9月~${year + 1}年1月）`;
 }
-
 function collectTermTags(text, target = []) {
   const regex = new RegExp(TERM_TAG_SOURCE, 'g');
   let matched;
@@ -1064,7 +1049,6 @@ function collectTermTags(text, target = []) {
   }
   return target;
 }
-
 export function parseTimeConstraint(constraint, query, now) {
   const text = `${constraint || ''} ${query || ''}`;
   let years = [...new Set([...text.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map(m => Number(m[1])))];
@@ -1107,6 +1091,16 @@ export function parseTimeConstraint(constraint, query, now) {
     if (years.length === 0) {
       years = [prev.semester === 2 ? prev.year + 1 : prev.year];
     }
+  } else if (/下个学期|下一个学期/.test(text)) {
+    const next = nextSemester(now);
+    semester = next.semester;
+    hasExplicitSemester = true;
+    if (explicitTerms.length === 0) {
+      explicitTerms.push({ start: next.year, end: next.year + 1, semester: next.semester });
+    }
+    if (years.length === 0) {
+      years = [next.semester === 2 ? next.year + 1 : next.year];
+    }
   } else if (/上学期/.test(text)) {
     semester = 1;
     hasExplicitSemester = true;
@@ -1132,7 +1126,6 @@ export function parseTimeConstraint(constraint, query, now) {
     curTerm: cur
   };
 }
-
 function matchesTimeConstraint(row, parsed, loose = false) {
   const haystack = `${row.name || ''} ${row.key || ''}`;
   const tags = collectTermTags(haystack);
@@ -1158,20 +1151,16 @@ function matchesTimeConstraint(row, parsed, loose = false) {
     return tag.end === year || (tag.start === year && tag.semester === 1);
   }));
 }
-
-
 function isAllowedLooseForRelativeCurrentYear(row, parsed) {
   const haystack = `${row.name || ''} ${row.key || ''}`;
   const tags = collectTermTags(haystack);
   if (tags.length === 0) return matchesTimeConstraint(row, parsed, true);
-  // 相对"今年"宽松回退时，不跨越到次年春季 (Y-(Y+1)-2)，9~12月也不回退到去年秋季 ((Y-1)-Y-1)
   return tags.some(tag => parsed.years.some(year => {
     if (tag.start === year && tag.semester === 2) return false;
     if (parsed.nowMonth >= 9 && tag.end === year && tag.semester === 1) return false;
     return year >= tag.start && year <= tag.end;
   }));
 }
-
 function filterByTime(rows, parsed) {
   if (!parsed) return rows;
   const strict = rows.filter(row => matchesTimeConstraint(row, parsed));
@@ -1181,7 +1170,6 @@ function filterByTime(rows, parsed) {
   }
   return rows.filter(row => matchesTimeConstraint(row, parsed, true));
 }
-
 export function hasCurrentSemesterHit(rows, constraint, query, now) {
   const parsed = parseTimeConstraint(constraint, query, now);
   if (!parsed || !parsed.relativeCurrentYear || !parsed.curTerm) return true;
@@ -1191,7 +1179,6 @@ export function hasCurrentSemesterHit(rows, constraint, query, now) {
     tag => tag.start === cur.year && tag.end === cur.year + 1 && tag.semester === cur.semester
   ));
 }
-
 export function applyTimeConstraint(rows, constraint, query, now) {
   if (!Array.isArray(rows) || rows.length === 0) return rows || null;
   const parsed = parseTimeConstraint(constraint, query, now);
@@ -1199,14 +1186,35 @@ export function applyTimeConstraint(rows, constraint, query, now) {
   const filtered = filterByTime(rows, parsed);
   return filtered.length > 0 ? filtered : null;
 }
-
-/**
- * 将命中当前学期（及更近学期）的条目排到前面，保持同类条目相对顺序。
- */
+const FUZZY_RECENCY_SOURCE = '(?:最)?近\\s*(?:几|数|一二|一两|两三|三四|[一二两三四五1-5])\\s*个?\\s*(?:学期|学年|年)|(?:这|前)几(?:个?学期|学年|年)|近半年|(?:最近|近期|最新|近来)(?:的)?';
+const FUZZY_RECENCY_EXACT_RE = new RegExp(`^(?:${FUZZY_RECENCY_SOURCE})$`);
+const FUZZY_RECENCY_TEST_RE = new RegExp(FUZZY_RECENCY_SOURCE);
+const VAGUE_HISTORY_EXACT_RE = /^(?:往年|历年)(?:的|真题|试卷|资料)?$/;
+export function isFuzzyRecencyQuery(constraint, query) {
+  return FUZZY_RECENCY_TEST_RE.test(`${constraint || ''} ${query || ''}`);
+}
+function getRowRecencyScore(row) {
+  const haystack = `${row.name || ''} ${row.key || ''}`;
+  const tags = collectTermTags(haystack);
+  if (tags.length > 0) {
+    return Math.max(...tags.map(t => t.start * 10 + t.semester));
+  }
+  const years = [...haystack.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map(m => Number(m[1]));
+  if (years.length > 0) {
+    return Math.max(...years) * 10;
+  }
+  return 0;
+}
 export function prioritizeByTimeConstraint(rows, constraint, query, now) {
   if (!Array.isArray(rows) || rows.length <= 1) return rows || [];
   const parsed = parseTimeConstraint(constraint, query, now);
-  if (!parsed || !parsed.curTerm) return rows;
+  if (!parsed || !parsed.curTerm) {
+    if (!isFuzzyRecencyQuery(constraint, query)) return rows;
+    return rows
+      .map((row, idx) => ({ row, idx, score: getRowRecencyScore(row) }))
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+      .map(item => item.row);
+  }
   const cur = parsed.curTerm;
   const prev = previousSemester(now);
   const scoreRow = row => {
@@ -1221,12 +1229,7 @@ export function prioritizeByTimeConstraint(rows, constraint, query, now) {
     .sort((a, b) => (b.tier - a.tier) || (a.idx - b.idx))
     .map(item => item.row);
 }
-
 const NON_LITERAL_CONSTRAINT = /^(?:第?[一二三四1-4]学期|上学期|下学期|这学期|本学期|当前学期|上个学期|上一个学期|下个学期|下一个学期|上半年|下半年|春季|秋季|春学期|秋学期|学年|今年|本年|明年|去年|前年)$/;
-
-
-
-
 export function sanitizeConstraintTerms(terms) {
   const list = Array.isArray(terms) ? terms : (terms == null ? [] : [terms]);
   const out = [];
@@ -1234,6 +1237,7 @@ export function sanitizeConstraintTerms(terms) {
     const term = String(raw == null ? '' : raw).trim();
     if (!term) continue;
     if (NON_LITERAL_CONSTRAINT.test(term)) continue;
+    if (FUZZY_RECENCY_EXACT_RE.test(term) || VAGUE_HISTORY_EXACT_RE.test(term)) continue;
     if (/学期|学年|上半年|下半年|春季|秋季|今年|本年|去年|前年|明年/.test(term)) {
       for (const year of term.match(/20\d{2}/g) || []) out.push(year);
       continue;
@@ -1242,7 +1246,34 @@ export function sanitizeConstraintTerms(terms) {
   }
   return [...new Set(out)];
 }
-
+export function resolveConstraintTerms(terms, query, now) {
+  const list = Array.isArray(terms) ? terms : (terms == null ? [] : [terms]);
+  const rawConstraint = list
+    .map(t => String(t == null ? '' : t).trim())
+    .filter(Boolean)
+    .join(' ');
+  const baseTerms = sanitizeConstraintTerms(list);
+  const parsed = parseTimeConstraint(rawConstraint, query, now);
+  if (!parsed) return baseTerms;
+  const termTags = [...new Set(parsed.explicitTerms.map(t => `${t.start}-${t.end}-${t.semester}`))];
+  if (termTags.length > 0) {
+    const coveredYears = new Set();
+    for (const t of parsed.explicitTerms) {
+      coveredYears.add(String(t.start));
+      coveredYears.add(String(t.end));
+    }
+    const termTagSet = new Set(termTags);
+    const filteredBase = baseTerms.filter(t =>
+      !(/^(20\d{2})$/.test(t) && coveredYears.has(t)) &&
+      !(termTags.length > 1 && termTagSet.has(t))
+    );
+    if (termTags.length > 1) return filteredBase;
+    return [...new Set([...filteredBase, ...termTags])];
+  }
+  const yearTerms = [...new Set(parsed.years.map(String))];
+  if (yearTerms.length > 1) return baseTerms.filter(t => !/^(20\d{2})$/.test(t));
+  return [...new Set([...baseTerms, ...yearTerms])];
+}
 export async function searchByLiteralTerms(DB, keywords, terms, limit = 50) {
   if (!Array.isArray(terms) || terms.length === 0) return null;
   const baseQuery = buildFtsMatchQuery(keywords);
@@ -1323,7 +1354,6 @@ export async function hybridSearch(DB, VECTORIZE, env, query, options = {}) {
     try {
       ftsResults = await runFts(ftsTokenizedQuery);
       if (ftsResults.length === 0) {
-
         const orQuery = buildFtsMatchQuery(query, 'OR');
         if (orQuery && orQuery !== ftsTokenizedQuery) {
           ftsResults = await runFts(orQuery);
@@ -1433,20 +1463,17 @@ export function isSuperAdmin(user) {
 }
 const SIGNED_URL_MIN_TTL_SECONDS = 60;
 const SIGNED_URL_MAX_TTL_SECONDS = 7 * 24 * 60 * 60;
-
 export function getSignedUrlSecret(env) {
   const secret = env && env.PREVIEW_SECRET;
   if (typeof secret !== 'string' || secret.length < 16) return null;
   return secret;
 }
-
 export async function computeDownloadSignature(secret, payload) {
   const encoder = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(payload));
   return toBase64Url(new Uint8Array(signatureData));
 }
-
 export function timingSafeEqualString(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   if (a.length !== b.length) return false;
@@ -1454,19 +1481,16 @@ export function timingSafeEqualString(a, b) {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-
 export function clampSignedUrlTtl(rawSeconds, defaultSeconds = 300) {
   const parsed = Number.parseInt(rawSeconds, 10);
   if (!Number.isFinite(parsed)) return defaultSeconds;
   return Math.min(Math.max(parsed, SIGNED_URL_MIN_TTL_SECONDS), SIGNED_URL_MAX_TTL_SECONDS);
 }
-
 export function parseSignedUrlExpiry(raw) {
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed;
 }
-
 export async function getUserFromRequest(request, env, options = {}) {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
@@ -1477,7 +1501,6 @@ export async function getUserFromRequest(request, env, options = {}) {
   if (user && user.is_banned && !options.allowBanned) return null;
   return user;
 }
-
 export function parseUtcTimestamp(value) {
   if (value === null || value === undefined || value === '') return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -1528,7 +1551,6 @@ export function resolveClientContext(request, env) {
   let ip = request?.headers?.get('CF-Connecting-IP') || '';
   let asn = cf.asn;
   let botScore = cf.botManagement && cf.botManagement.score;
-
   const expectedSecret = env && typeof env.PROXY_SECRET === 'string' ? env.PROXY_SECRET : '';
   const providedSecret = request?.headers?.get('X-Proxy-Secret') || '';
   if (expectedSecret && timingSafeEqualString(providedSecret, expectedSecret)) {
@@ -1545,7 +1567,6 @@ export function resolveClientContext(request, env) {
       botScore = Number(realBotHeader.trim());
     }
   }
-
   return {
     ip: ip || null,
     cf: {
@@ -1555,11 +1576,9 @@ export function resolveClientContext(request, env) {
     }
   };
 }
-
 export function getClientIp(request, env, fallback = null) {
   return resolveClientContext(request, env).ip || fallback;
 }
-
 export async function logOAuthAuthorization(env, request, { clientId, userId, scope, status, errorCode = null, code = null }) {
   try {
     await env.DB.prepare(
@@ -1579,7 +1598,6 @@ export async function logOAuthAuthorization(env, request, { clientId, userId, sc
     console.error('记录OAuth授权流水失败:', e?.message || e);
   }
 }
-
 export async function markOAuthAuthorization(env, code, status, errorCode = null) {
   if (!code) return;
   try {
@@ -1594,7 +1612,6 @@ export async function markOAuthAuthorization(env, code, status, errorCode = null
 }
 export async function expireStaleOAuthAuthorizations(env) {
   try {
-
     await env.DB.prepare(
       `UPDATE oauth_authorizations
           SET status = 'expired', error_code = 'code_expired', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -1635,7 +1652,6 @@ export async function runMaintenanceSweep(env) {
       env.DB.prepare("DELETE FROM vector_sync_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')"),
       env.DB.prepare("DELETE FROM file_task_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')")
     ]);
-
     await expireStaleOAuthAuthorizations(env);
     await cleanupOAuthAuthorizations(env);
     await env.DB.prepare(
@@ -1760,7 +1776,6 @@ export async function rerankRows(env, query, rows, { topN = 30, minScore = 0.02 
 }
 const SCOPE_PICK_MAX_CANDIDATES = 30;
 const SCOPE_CHILD_LIMIT = 150;
-
 const FILE_PICK_BATCH_SIZE = 120;
 const FILE_PICK_MAX_BATCHES = 2;
 const FILE_PICK_MAX_CANDIDATES = FILE_PICK_BATCH_SIZE * FILE_PICK_MAX_BATCHES;
@@ -1769,20 +1784,17 @@ const FILE_PICK_DIR_LIMIT = 120;
 const FILE_PICK_PROMPT = `从候选中挑出符合限定条件的条目，只输出两行：
 MATCH: 命中编号，英文逗号分隔；没有写 0
 TERMS: 实际用于比对的字面词，英文逗号分隔
-
 规则：
 - 限定先转成字面词，再去文件名和路径里找。TERMS 只填限定词（年份/学年/老师/版本），不填"真题""资料"等通用词，后端会复核。
 - 四位年份要结合实际学年展开：2026年春季是 2025-2026-2，2026年秋季是 2026-2027-1（2026-2027-2 是2027年春，2025-2026-1 主要是2025年秋、仅期末在2026年1月）。
 - 用户写了"这学期/本学期"只匹配【当前学期】；写了"今年"且当前在9~12月时，优先当前学期（如 2026-2027-1）及当年春季（2025-2026-2），不要把去年秋（2025-2026-1）当成今年。
 - 相对时间按【当前时间】换算，不要拿"今年""去年""前年"直接比对。
 - 找不到对应字面词的不要选，宁可少选。
-
 示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
 用户需求「前年的毛概」，限定「2024」，候选：1.2023-2024-1 毛概复习题.docx（路径: 0.课程资料/毛概/2023-2024-1）  2.2024-2025-1 毛概主观题.pdf（路径: 0.课程资料/毛概/2024-2025-1）  3.毛概重点整理.docx（路径: 0.课程资料/毛概）
 MATCH: 1,2
 TERMS: 2024,2023-2024,2024-2025`;
 const SCOPE_PICK_PROMPT = `从候选目录中选出符合时间限定的一个，只输出编号或 0，不要解释。
-
 规则：
 - 先把限定换算成具体年份/学年学期，不能直接用"今年""去年""前年""这学期"比对。
 - 用户问"这学期/本学期"时，只选【当前学期】对应的目录；问"上个学期"选前一学期。
@@ -1793,20 +1805,15 @@ const SCOPE_PICK_PROMPT = `从候选目录中选出符合时间限定的一个�
 - 目录名不含时间（如"期末试卷""往年资料"）但里面按年份分试卷时，也可以选它，后续会按子项再筛。
 - 学期口径：9月~次年1月为第 1 学期，2月~8月为第 2 学期。
 - 候选里没有任何目录跟时间沾边就返回 0，不要勉强选。
-
 示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
 限定「2026」，用户需求「2026第二学期」，候选：1.形势与政策/2025-2026-1  2.形势与政策/2025-2026-2  3.形势与政策/2026-2027-1
 2
-
 限定「2026」，用户需求「今年的形势与政策」，候选：1.形势与政策/2025-2026-1  2.形势与政策/2025-2026-2  3.形势与政策/2026-2027-1
 3
-
 限定「2024」，候选：1.高等数学A/2023-2024-2  2.高等数学A/2024-2025-1  3.高等数学A/2025-2026-1
 2
-
 限定「2024」，候选：1.高等数学A/期末试卷  2.高等数学A/练习册
 1
-
 限定「2024」，候选：1.高等数学A/1.期中真题  2.高等数学A/4.期末真题
 0`;
 function stripThinkTags(rawContent) {
@@ -1854,7 +1861,6 @@ function collectAnchorDirs(baseResults) {
 function normalizeDirKey(key) {
   return (key || '').replace(/\/+$/, '');
 }
-
 export function toParentLookupKey(key) {
   const normalized = normalizeDirKey(key);
   return normalized ? `${normalized}/` : '';
@@ -1903,7 +1909,6 @@ async function loadComparableDirs(DB, anchorDirs) {
   if (children.length === 1 && collectTermTags(children[0].key).length > 0) {
     return children;
   }
-
   const parentSet = [...new Set(
     anchorDirs.map(d => toParentLookupKey(d.parent_path)).filter(Boolean)
   )];
@@ -1975,7 +1980,6 @@ async function pickDirectoryScope(env, DB, query, constraint, baseResults, now) 
   if (!parsed || filterByTime([directory], parsed).length > 0) {
     return { path: scopeKey, directory, children };
   }
-
   const timedChildren = filterByTime(children, parsed);
   if (timedChildren.length === 0) return null;
   return { path: scopeKey, directory: null, children: timedChildren };
@@ -2165,7 +2169,6 @@ export function mergeScopeFirst(scope, baseResults) {
   for (const child of scope.children) {
     push(child, 0.95, true);
   }
-
   if (scope.directory) {
     for (const item of baseResults || []) {
       if (!inScope(item)) continue;
@@ -2177,7 +2180,6 @@ export function mergeScopeFirst(scope, baseResults) {
 export const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
 export const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
 export const WORKERS_AI_CHAT_FALLBACK_MODEL = '@cf/zai-org/glm-4.7-flash';
-
 export async function runWorkersAIChatFallback(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, maxTokens = null, timeoutMs = 20000 }) {
   if (!env?.AI || typeof env.AI.run !== 'function') {
     throw new Error('未配置 Workers AI (env.AI)');
@@ -2204,7 +2206,6 @@ export async function runWorkersAIChatFallback(env, { messages, tools = null, to
   const normalized = raw?.choices ? raw : (raw?.result?.choices ? raw.result : raw);
   return validateAIResponse(normalized, '[Workers AI 回退] ');
 }
-
 export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, model = null, maxTokens = null, timeoutMs = 15000 }) {
   const canFallback = Boolean(env?.AI && typeof env.AI.run === 'function');
   if (!env?.AI_API_KEY) {
@@ -2524,7 +2525,6 @@ export async function notifyFolderUpdates(env, newFiles) {
     console.error('文件夹订阅通知失败:', e?.message || e);
   }
 }
-
 export const DEVICE_COOKIE_NAME = 'whut_did';
 export const DEVICE_COOKIE_MAX_AGE = 180 * 24 * 3600;
 export const OFFICE_PREVIEW_DEVICE_ID = 'office_preview';
@@ -2537,12 +2537,10 @@ export const DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H = 20;
 export const DATACENTER_POW_MIN_BITS = 18;
 export const NEW_USER_WINDOW_HOURS = 48;
 export const NEW_USER_UNVERIFIED_QUOTA_CAP = 15;
-
 export function getClientAsn(request, env) {
   const asn = Number(resolveClientContext(request, env)?.cf?.asn);
   return Number.isFinite(asn) && asn > 0 ? asn : null;
 }
-
 export function isDatacenterAsn(asn, env) {
   const num = Number(asn);
   if (!Number.isFinite(num) || num <= 0) return false;
@@ -2556,21 +2554,17 @@ export function isDatacenterAsn(asn, env) {
   }
   return false;
 }
-
 export function isDatacenterRequest(request, env) {
   return isDatacenterAsn(getClientAsn(request, env), env);
 }
-
 export function getBeijingToday() {
   return new Date(Date.now() + 8 * 3600000).toISOString().split('T')[0];
 }
-
 export function extractParentPath(key) {
   if (!key || typeof key !== 'string') return '';
   const idx = key.lastIndexOf('/');
   return idx >= 0 ? key.slice(0, idx + 1) : '';
 }
-
 export function isNewUserQuotaCapped(user) {
   if (!user || isAdmin(user)) return false;
   if (user.school_id && String(user.school_id).trim().length > 0) return false;
@@ -2579,7 +2573,6 @@ export function isNewUserQuotaCapped(user) {
   const ageMs = Date.now() - created.getTime();
   return ageMs >= 0 && ageMs < NEW_USER_WINDOW_HOURS * 3600 * 1000;
 }
-
 export function getEffectiveQuotaLimit(user) {
   const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : 50;
   if (!user || isAdmin(user)) return base;
@@ -2588,11 +2581,9 @@ export function getEffectiveQuotaLimit(user) {
   }
   return base;
 }
-
 function getDeviceSecret(env) {
   return requireJwtSecret(env);
 }
-
 async function signDeviceId(deviceId, secret) {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -2608,7 +2599,6 @@ async function signDeviceId(deviceId, secret) {
   );
   return Array.from(new Uint8Array(sig).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
 }
-
 function parseCookies(cookieHeader) {
   const result = {};
   if (!cookieHeader || typeof cookieHeader !== 'string') return result;
@@ -2622,7 +2612,6 @@ function parseCookies(cookieHeader) {
   }
   return result;
 }
-
 export async function readDeviceId(request, env) {
   try {
     const cookies = parseCookies(request?.headers?.get('Cookie'));
@@ -2640,7 +2629,6 @@ export async function readDeviceId(request, env) {
     return null;
   }
 }
-
 export async function ensureDeviceCookie(request, env) {
   const existing = await readDeviceId(request, env);
   if (existing) {
@@ -2660,7 +2648,6 @@ export async function ensureDeviceCookie(request, env) {
   const setCookie = `${DEVICE_COOKIE_NAME}=${deviceId}.${sig}; Path=/; Max-Age=${DEVICE_COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax${secureFlag}`;
   return { deviceId, setCookie, isNew: true };
 }
-
 export function withDeviceCookieHeader(headers, setCookie) {
   if (!setCookie) return headers;
   if (headers instanceof Headers) {
@@ -2669,13 +2656,11 @@ export function withDeviceCookieHeader(headers, setCookie) {
   }
   return { ...headers, 'Set-Cookie': setCookie };
 }
-
 let _warnedMissingRiskColumns = false;
 function isMissingRiskColumnError(err) {
   const msg = String(err?.message || err || '');
   return /no such column:\s*(device_id|parent_path)/i.test(msg);
 }
-
 export async function checkDeviceCrossAccountLimit(env, deviceId, currentUserId, requestedCount = 1) {
   if (!env?.DB || !deviceId || deviceId === 'no_cookie' || deviceId === OFFICE_PREVIEW_DEVICE_ID) {
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
@@ -2729,7 +2714,6 @@ export async function checkDeviceCrossAccountLimit(env, deviceId, currentUserId,
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DEVICE_CROSS_ACCOUNT_LIMIT_24H };
   }
 }
-
 export async function checkNoCookieIpCrossAccountLimit(env, ip, currentUserId, requestedCount = 1) {
   if (!env?.DB || !ip || ip === 'unknown') {
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
@@ -2780,7 +2764,6 @@ export async function checkNoCookieIpCrossAccountLimit(env, ip, currentUserId, r
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H };
   }
 }
-
 export async function checkDatacenterIpCrossAccountLimit(env, ip, currentUserId, requestedCount = 1) {
   if (!env?.DB || !ip || ip === 'unknown') {
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
@@ -2831,7 +2814,6 @@ export async function checkDatacenterIpCrossAccountLimit(env, ip, currentUserId,
     return { blocked: false, accountCount: 0, downloadCount: 0, remaining: DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H };
   }
 }
-
 export async function checkDownloadRiskGuards(env, { request, userId, deviceId, requestedCount = 1, skipDatacenter = false } = {}) {
   const hasValidDevice = Boolean(deviceId && deviceId !== 'no_cookie');
   const ip = getClientIp(request, env, 'unknown');
@@ -2848,7 +2830,6 @@ export async function checkDownloadRiskGuards(env, { request, userId, deviceId, 
   }
   return { blocked: false };
 }
-
 export async function insertDownloadRecord(env, { userId, fileKey, ip, size, deviceId }) {
   if (!env?.DB) return;
   const parentPath = extractParentPath(fileKey);
@@ -2871,10 +2852,6 @@ export async function insertDownloadRecord(env, { userId, fileKey, ip, size, dev
     throw e;
   }
 }
-
-/**
- * 仅在窗口期内不存在同用户同文件记录时写入 downloads，避免并发或分段请求重复记账。
- */
 export async function tryInsertDownloadRecordIfNotRecent(env, { userId, fileKey, ip, size, deviceId, windowSeconds = 30 }) {
   if (!env?.DB) return true;
   const parentPath = extractParentPath(fileKey);
@@ -2930,10 +2907,6 @@ export async function tryInsertDownloadRecordIfNotRecent(env, { userId, fileKey,
     throw e;
   }
 }
-
-/**
- * 向全局 DownloadLogger Durable Object 广播单次下载通知。
- */
 export async function broadcastDownloadEvent(env, { filename, dedupeKey = '', dedupeTtlMs = 30000 }) {
   if (!env?.DOWNLOAD_LOGGER || !filename) return;
   try {
@@ -2957,7 +2930,6 @@ export async function broadcastDownloadEvent(env, { filename, dedupeKey = '', de
     console.error('广播下载信息失败:', err);
   }
 }
-
 export async function verifyPowGatewayToken({ token, action, bind = '', minBits = 0 }, env) {
   if (!token || typeof token !== 'string') {
     return { valid: false, error: '请先完成人机验证' };

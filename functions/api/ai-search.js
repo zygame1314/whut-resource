@@ -1,17 +1,12 @@
-import { addCorsHeaders, hybridSearch, fetchAIChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, rerankRows, sanitizeConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit, annotateUploaders } from '../utils.js';
+import { addCorsHeaders, hybridSearch, fetchAIChat, getUserFromRequest, checkRateLimit, getUserRateLimitKey, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, parseTimeConstraint, isFuzzyRecencyQuery, rerankRows, resolveConstraintTerms, prioritizeByTimeConstraint, hasCurrentSemesterHit, annotateUploaders } from '../utils.js';
 const SEARCH_PROMPT = `把搜索语解析成检索计划，只输出一行 JSON：
 {"keywords":"...","constraint":"...","unrelated":false}
-
 keywords：核心课程名或连续词，空格分隔；简称原样保留，禁止拆成"资料""答案"等通用词。
-constraint：附加限定，写成库里可能连续出现的字面词。
-- 若用户问"这学期/本学期"或具体某年某季（如"今年上半年/春季""今年下半年/秋季"），直接根据【当前学期】填对应学年学期标签（如 2026-2027-1 或 2025-2026-2）；
-- 只写"今年/去年/前年"未指定学期时，换算成四位年份（如 2026）；用户写明的学年学期原样保留；
-- 老师只写姓名，不确定留空。
-
-示例（当前 2026 年 12 月，当前学期 2026-2027-1）：
+constraint：附加限定词，只做原样提取，不要换算年份或学期（如"2024""这学期""前年""今年上半年""张"；不确定留空）。
+示例：
 给我2024年的高数 → {"keywords":"高数","constraint":"2024","unrelated":false}
-前年的毛概 → {"keywords":"毛概","constraint":"2024","unrelated":false}
-这学期的形势与政策 → {"keywords":"形势与政策","constraint":"2026-2027-1","unrelated":false}
+前年的毛概 → {"keywords":"毛概","constraint":"前年","unrelated":false}
+这学期的形势与政策 → {"keywords":"形势与政策","constraint":"这学期","unrelated":false}
 张老师的线代课件 → {"keywords":"线代","constraint":"张","unrelated":false}
 今天好烦 → {"keywords":"","constraint":"","unrelated":true}`;
 export async function onRequestGet({ request, env }) {
@@ -60,7 +55,7 @@ export async function onRequestGet({ request, env }) {
         if (env.AI_API_KEY || env?.AI) {
             try {
                 const llmResponse = await fetchAIChat(env, {
-                    messages: [{ role: 'system', content: SEARCH_PROMPT + `\n${describeCurrentTime(now)}` }, { role: 'user', content: query }]
+                    messages: [{ role: 'system', content: SEARCH_PROMPT }, { role: 'user', content: query }]
                 });
                 const plan = parseSearchPlan(llmResponse.choices?.[0]?.message?.content);
                 if (plan) {
@@ -82,23 +77,29 @@ export async function onRequestGet({ request, env }) {
                 console.error('LLM 解析检索计划失败，使用原始查询:', e);
             }
         }
-        const constraintTerms = constraint
-            ? sanitizeConstraintTerms(constraint.split(/\s+/))
-            : [];
+        const constraintTerms = resolveConstraintTerms(
+            constraint ? constraint.split(/\s+/) : [],
+            query,
+            now
+        );
+        const parsedTime = parseTimeConstraint(constraint, query, now);
+        const hasHardConstraint = constraintTerms.length > 0 || Boolean(parsedTime);
+        const fuzzyRecencyOnly = !hasHardConstraint && isFuzzyRecencyQuery(constraint, query);
+        const effectiveConstraint = constraint || constraintTerms.join(' ');
         let scopedPath = '';
         let constraintResolved = true;
         let scopedByName = false;
         let literalHit = null;
         if (constraintTerms.length > 0) {
             const rawLiteral = await searchByLiteralTerms(DB, finalKeywords, constraintTerms, topK);
-            literalHit = applyTimeConstraint(rawLiteral, constraint, query, now);
+            literalHit = applyTimeConstraint(rawLiteral, effectiveConstraint, query, now);
             if (literalHit) scopedByName = true;
         }
         let filesWithScores;
-        if (literalHit && hasCurrentSemesterHit(literalHit, constraint, query, now)) {
+        if (literalHit && hasCurrentSemesterHit(literalHit, effectiveConstraint, query, now)) {
             const ranked = await rerankRows(env, query, literalHit, { topN: topK });
             const trimmed = filterByRelevance(ranked, { minRelevance: 0.15, relativeRatio: 0.3 });
-            const timeRanked = prioritizeByTimeConstraint(trimmed, constraint, query, now);
+            const timeRanked = prioritizeByTimeConstraint(trimmed, effectiveConstraint, query, now);
             filesWithScores = timeRanked.map(row => ({
                 ...row,
                 similarity_score: row.rerank_score ?? 1,
@@ -109,17 +110,17 @@ export async function onRequestGet({ request, env }) {
             const searchResult = await hybridSearch(DB, VECTORIZE, env, finalKeywords, { topK: topK });
             const allResults = searchResult.results || [];
             filesWithScores = filterByRelevance(allResults);
-            if (constraint) {
+            if (hasHardConstraint && effectiveConstraint) {
                 try {
-                    const scope = await resolveConstraintScope(env, DB, query, constraint, allResults, now);
+                    const scope = await resolveConstraintScope(env, DB, query, effectiveConstraint, allResults, now);
                     if (scope) {
                         scopedByName = scope.mode === 'name';
                         scopedPath = scope.path || '';
-                        filesWithScores = prioritizeByTimeConstraint(mergeScopeFirst(scope, filesWithScores), constraint, query, now);
+                        filesWithScores = prioritizeByTimeConstraint(mergeScopeFirst(scope, filesWithScores), effectiveConstraint, query, now);
                     } else if (literalHit) {
                         const ranked = await rerankRows(env, query, literalHit, { topN: topK });
                         const trimmed = filterByRelevance(ranked, { minRelevance: 0.15, relativeRatio: 0.3 });
-                        filesWithScores = prioritizeByTimeConstraint(trimmed, constraint, query, now).map(row => ({
+                        filesWithScores = prioritizeByTimeConstraint(trimmed, effectiveConstraint, query, now).map(row => ({
                             ...row,
                             similarity_score: row.rerank_score ?? 1,
                             relevance: row.relevance ?? 1,
@@ -132,17 +133,22 @@ export async function onRequestGet({ request, env }) {
                     constraintResolved = Boolean(literalHit);
                     console.error('限定条件定位失败:', e);
                 }
+            } else if (fuzzyRecencyOnly) {
+                filesWithScores = prioritizeByTimeConstraint(filesWithScores, effectiveConstraint, query, now);
             }
         }
+        const displayConstraint = constraintTerms.length > 0 ? constraintTerms.join(' ') : effectiveConstraint;
         let constraintNote = '';
-        if (constraint) {
+        if (hasHardConstraint && effectiveConstraint) {
             if (!constraintResolved) {
-                constraintNote = `未能定位到符合「${constraint}」的资源，以下为仅按关键词命中的内容，请自行核对`;
+                constraintNote = `未能定位到符合「${displayConstraint}」的资源，以下为仅按关键词命中的内容，请自行核对`;
             } else if (scopedByName) {
-                constraintNote = `已按「${constraint}」筛选`;
+                constraintNote = `已按「${displayConstraint}」筛选`;
             } else if (scopedPath) {
                 constraintNote = `已限定到「${scopedPath}」`;
             }
+        } else if (fuzzyRecencyOnly && filesWithScores.length > 0) {
+            constraintNote = '已按学期/年份从新到旧排序';
         }
         if (filesWithScores.length === 0) {
             return new Response(JSON.stringify({
@@ -150,11 +156,11 @@ export async function onRequestGet({ request, env }) {
                 files: [],
                 directories: [],
                 keywords: finalKeywords,
-                constraint,
+                constraint: effectiveConstraint,
                 constraintResolved,
                 scopedPath,
                 constraintNote: '',
-                message: buildEmptyMessage(constraint),
+                message: buildEmptyMessage(hasHardConstraint ? displayConstraint : ''),
                 totalItems: 0,
                 isAISearch: true
             }), {
@@ -169,7 +175,7 @@ export async function onRequestGet({ request, env }) {
             files: files,
             directories: directories,
             keywords: finalKeywords,
-            constraint,
+            constraint: effectiveConstraint,
             constraintResolved,
             constraintNote,
             scopedPath,

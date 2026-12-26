@@ -12,7 +12,9 @@ import {
   filterByRelevance,
   mergeScopeFirst,
   toParentLookupKey,
-  sanitizeConstraintTerms
+  sanitizeConstraintTerms,
+  resolveConstraintTerms,
+  isFuzzyRecencyQuery
 } from '../functions/utils.js';
 
 const NOW = '2026/10/25 05:00:00';
@@ -193,6 +195,56 @@ test('描述性时间词不进入字面检索', () => {
   assert.deepEqual(sanitizeConstraintTerms(['2026上半年']), ['2026']);
   assert.deepEqual(sanitizeConstraintTerms(['2026第二学期']), ['2026']);
   assert.deepEqual(sanitizeConstraintTerms(['张', '2024']), ['张', '2024']);
+});
+
+test('resolveConstraintTerms 由代码自动换算相对时间与学期标签', () => {
+  assert.deepEqual(resolveConstraintTerms(['这学期'], '这学期的形势与政策', NOW), ['2026-2027-1']);
+  assert.deepEqual(resolveConstraintTerms([], '这学期的形势与政策', NOW), ['2026-2027-1']);
+  assert.deepEqual(resolveConstraintTerms(['上个学期'], '上个学期的形势与政策', NOW), ['2025-2026-2']);
+  assert.deepEqual(resolveConstraintTerms(['今年上半年'], '今年上半年的形势与政策', NOW), ['2025-2026-2']);
+  assert.deepEqual(resolveConstraintTerms(['今年下半年'], '今年下半年的形势与政策', NOW), ['2026-2027-1']);
+  assert.deepEqual(resolveConstraintTerms(['前年'], '前年的毛概', NOW), ['2024']);
+  assert.deepEqual(resolveConstraintTerms(['去年'], '去年的高数', NOW), ['2025']);
+  assert.deepEqual(resolveConstraintTerms(['今年'], '今年的形势与政策', NOW), ['2026']);
+  assert.deepEqual(resolveConstraintTerms(['张', '这学期'], '张老师这学期的线代', NOW), ['张', '2026-2027-1']);
+  assert.deepEqual(resolveConstraintTerms(['2026第二学期'], '2026第二学期', NOW), ['2026']);
+  assert.deepEqual(resolveConstraintTerms(['张'], '张老师的线代课件', NOW), ['张']);
+  assert.deepEqual(resolveConstraintTerms(['大二上学期'], '大二上学期的物理', NOW), []);
+  assert.deepEqual(resolveConstraintTerms(['下个学期'], '下个学期的毛概', NOW), ['2026-2027-2']);
+});
+
+test('边界场景：模糊近期词不进字面直查、不误杀课程名、按新近度排序', () => {
+  assert.deepEqual(sanitizeConstraintTerms(['最近几个学期', '近几年', '近两年', '最新', '近期', '往年', '历年', '最近 2 个学期']), []);
+  assert.deepEqual(sanitizeConstraintTerms(['近现代史', '近代史', '新闻学', '春秋']), ['近现代史', '近代史', '新闻学', '春秋']);
+  assert.equal(isFuzzyRecencyQuery('最近几个学期', '最近几个学期的形势与政策'), true);
+  assert.equal(isFuzzyRecencyQuery('近几年', '近几年的工程制图A期末原题'), true);
+  assert.equal(isFuzzyRecencyQuery('', '中国近现代史纲要'), false);
+  assert.equal(isFuzzyRecencyQuery('张', '张老师的线代课件'), false);
+
+  const shuffled = [
+    file('空白资料.pdf', '0.课程资料/形势与政策/空白资料.pdf'),
+    XS['2025-2026-1'][0],
+    XS['2026-2027-1'][0],
+    XS['2025-2026-2'][0]
+  ];
+  const sorted = prioritizeByTimeConstraint(shuffled, '最近几个学期', '最近几个学期的形势与政策', NOW);
+  assert.deepEqual(sorted.map(r => r.name), [
+    '2026-2027-1 形势与政策 PPT汇总.pdf',
+    '2025-2026-2 形势与政策 复习题.pdf',
+    '2025-2026-1 形策PPT.pdf',
+    '空白资料.pdf'
+  ]);
+});
+
+test('边界场景：多时间词不 AND 进字面查询，1 月跨年学期正确换算', () => {
+  assert.deepEqual(resolveConstraintTerms(['今年', '去年'], '今年和去年的高数', NOW), []);
+  assert.deepEqual(resolveConstraintTerms(['张', '今年', '去年'], '张老师今年和去年的高数', NOW), ['张']);
+  assert.deepEqual(resolveConstraintTerms(['2025-2026-1', '2025-2026-2'], '这两个学期', NOW), []);
+
+  const JAN_NOW = '2027/01/15 10:00:00';
+  assert.deepEqual(resolveConstraintTerms(['这学期'], '这学期的形势与政策', JAN_NOW), ['2026-2027-1']);
+  assert.deepEqual(resolveConstraintTerms(['上个学期'], '上个学期的形势与政策', JAN_NOW), ['2025-2026-2']);
+  assert.deepEqual(resolveConstraintTerms(['下个学期'], '下个学期的形势与政策', JAN_NOW), ['2026-2027-2']);
 });
 
 test('相对时间不带四位年份也能解析，且「这学期」精确锁定当前学期', () => {
