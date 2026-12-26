@@ -1000,22 +1000,35 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 15px;
-    height: 15px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     overflow: hidden;
     flex-shrink: 0;
     background: var(--background-secondary);
-    border: 1px solid var(--border-color);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     box-sizing: border-box;
 }
 
 .uploader-avatar-fallback {
-    font-size: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1;
     color: var(--text-secondary);
+    transform: scale(0.8);
+    transform-origin: center;
+    white-space: nowrap;
     user-select: none;
+}
+
+.uploader-avatar-fallback.is-cjk {
+    font-weight: 500;
+    transform: scale(0.72);
 }
 
 .uploader-avatar.has-avatar .uploader-avatar-fallback {
@@ -1052,12 +1065,16 @@
 }
 
 .uploader-chip-compact .uploader-avatar {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
 }
 
 .uploader-chip-compact .uploader-avatar-fallback {
-    font-size: 8.5px;
+    transform: scale(0.72);
+}
+
+.uploader-chip-compact .uploader-avatar-fallback.is-cjk {
+    transform: scale(0.64);
 }
 
 .uploader-chip-compact .uploader-name {
@@ -1180,12 +1197,51 @@
     }
 
     .file-meta {
-        gap: 0.28rem 0.45rem;
+        justify-content: center;
+        gap: 0.24rem 0.5rem;
+        font-size: 0.78rem;
+    }
+
+    .file-meta-stats {
+        justify-content: center;
+    }
+
+    .file-meta-seg + .file-meta-seg::before {
+        margin: 0 0.28rem;
+    }
+
+    .file-meta-uploader {
+        position: absolute;
+        top: 10px;
+        left: 12px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        max-width: calc(50% - 34px);
+        font-size: 0.76rem;
+        z-index: 4;
+        pointer-events: auto;
+        transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .file-meta-uploader::before {
         content: none;
         margin-right: 0;
+    }
+
+    .file-meta-uploader .uploader-chip {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .file-meta-uploader .uploader-name {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .file-list.selection-mode .file-meta-uploader {
+        left: 2.8rem;
+        max-width: calc(50% - 54px);
     }
 
     .file-actions {

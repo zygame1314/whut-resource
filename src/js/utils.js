@@ -31,13 +31,16 @@ function renderUploaderBadge(item, extraClass = '') {
         ? escapeHtml(str)
         : String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
     const safeName = safeEsc(rawName);
-    const fallbackChar = safeEsc(Array.from(rawName)[0] || '?').toUpperCase();
+    const firstChar = Array.from(rawName)[0] || '?';
+    const isCjk = /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(firstChar);
+    const fallbackChar = safeEsc(firstChar).toUpperCase();
+    const fallbackCls = isCjk ? 'uploader-avatar-fallback is-cjk' : 'uploader-avatar-fallback';
     const avatarUrl = (typeof getAvatarUrl === 'function') ? getAvatarUrl(uploader.avatar_key) : '';
     const cls = extraClass ? `uploader-chip ${extraClass}` : 'uploader-chip';
     const imgHtml = avatarUrl
         ? `<img class="uploader-avatar-img" src="${safeEsc(avatarUrl)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('is-loaded');this.parentElement&&this.parentElement.classList.add('has-avatar')" onerror="this.remove()">`
         : '';
-    return `<span class="${cls}" title="上传者：${safeName}"><span class="uploader-avatar" aria-hidden="true"><span class="uploader-avatar-fallback">${fallbackChar}</span>${imgHtml}</span><span class="uploader-name">${safeName}</span></span>`;
+    return `<span class="${cls}" title="上传者：${safeName}"><span class="uploader-avatar" aria-hidden="true"><span class="${fallbackCls}">${fallbackChar}</span>${imgHtml}</span><span class="uploader-name">${safeName}</span></span>`;
 }
 function getFileIcon(fileName, isDirectory = false) {
     if (isDirectory) return 'fas fa-folder';
