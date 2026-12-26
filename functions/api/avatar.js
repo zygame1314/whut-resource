@@ -1,4 +1,4 @@
-import { addCorsHeaders, getUserFromRequest, isAdmin, parseUtcTimestamp, runClefDecision } from '../utils.js';
+import { addCorsHeaders, getUserFromRequest, isAdmin, parseUtcTimestamp, runClefDecision, checkRateLimit, getUserRateLimitKey } from '../utils.js';
 
 const MAX_AVATAR_BYTES = 50 * 1024;
 const MIN_AVATAR_BYTES = 100;
@@ -10,7 +10,8 @@ const AVATAR_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const AVATAR_CLEF_REASONS = {
     nsfw_or_gore: '含低俗、色情、血腥或不适画面',
     ad_or_qr_or_contact: '含二维码、广告引流或联系方式',
-    political_or_illegal: '含违法违规或政治敏感内容',
+    political_or_illegal: '含违法违规、邪教或政治敏感内容',
+    real_person: '不支持上传真人肖像照片，请更换为非真人头像',
     impersonation: '涉嫌冒充官方、校徽或系统标识'
 };
 
@@ -66,6 +67,25 @@ function parseWebpDimensions(bytes) {
     return null;
 }
 
+function isAnimatedWebp(bytes) {
+    if (!bytes || bytes.length < 20) return false;
+    let offset = 12;
+    while (offset + 8 <= bytes.length) {
+        const chunk = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+        const chunkSize = (bytes[offset + 4] | (bytes[offset + 5] << 8) | (bytes[offset + 6] << 16) | (bytes[offset + 7] << 24)) >>> 0;
+        if (chunk === 'VP8X' && offset + 8 < bytes.length && (bytes[offset + 8] & 0x02) !== 0) {
+            return true;
+        }
+        if (chunk === 'ANIM' || chunk === 'ANMF') {
+            return true;
+        }
+        const nextOffset = offset + 8 + chunkSize + (chunkSize & 1);
+        if (nextOffset <= offset || nextOffset > bytes.length) break;
+        offset = nextOffset;
+    }
+    return false;
+}
+
 function bytesToBase64(bytes) {
     let binary = '';
     const chunkSize = 0x8000;
@@ -81,6 +101,7 @@ const AVATAR_NOUL_RULES = [
     { key: 'has_contact_or_ad', threshold: 0.50, reason: '含广告引流或联系方式（QQ/微信/群号/链接等）' },
     { key: 'is_political_sensitive', threshold: 0.40, reason: '含违法违规、邪教或政治敏感内容' },
     { key: 'is_nsfw_or_gore', threshold: 0.50, reason: '含低俗、色情、血腥或不适画面' },
+    { key: 'is_real_person', threshold: 0.45, reason: '不支持上传真人肖像照片，请更换为非真人头像（如风景、动漫、宠物或插画）' },
     { key: 'is_impersonation', threshold: 0.55, reason: '涉嫌冒充官方、校徽或系统标识' }
 ];
 
@@ -99,12 +120,13 @@ async function moderateAvatar(bytes, env) {
             questions: {
                 violation: {
                     type: 'choice',
-                    instructions: '审核头像是否违规；正常无害的风景、动漫、宠物、插画、摄影、表情包、生活照或纯色文字图选 pass。',
+                    instructions: '审核头像是否违规；正常无害的风景、动漫、宠物、插画、表情包或纯色文字图选 pass（禁止真人肖像照片）。',
                     criteria: {
-                        pass: '正常无害头像',
+                        pass: '正常无害的非真人头像',
                         nsfw_or_gore: '色情裸露、低俗擦边、性暗示、血腥暴力或不适画面',
                         ad_or_qr_or_contact: '二维码/小程序码、微信号/QQ号/群号/手机号/网址或广告引流',
                         political_or_illegal: '政治敏感人物或旗帜标语、涉恐涉暴、涉毒涉赌、邪教/极端/仇恨标志（含万字符卍/卐、法轮/太极与万字符组合圆徽、纳粹标志）或违法内容',
+                        real_person: '真人照片或真人肖像（含自拍、证件照、明星/公众人物、明显真人正脸或侧脸）',
                         impersonation: '冒充官方、管理员、校徽、系统弹窗通知或伪造认证标识'
                     }
                 },
@@ -118,33 +140,41 @@ async function moderateAvatar(bytes, env) {
                 },
                 has_contact_or_ad: {
                     type: 'noul',
-                    instructions: '是否含QQ/群号/微信/手机/网址等联系方式，或广告引流/兼职/代课/加群文字。',
+                    instructions: '是否含联系方式（QQ/群号/微信/手机/网址，及扣扣/企鹅/Q群/V/威/wx/薇信/加微/私聊/扫码等变体）或引流营销文字（广告/兼职/代课/代写/代考/刷课/论文/卖资料/倒卖/刷单/返利/二手加群）。',
                     criteria: {
-                        true: '含联系方式或引流广告文字',
+                        true: '含联系方式、变体引流词或广告交易文字',
                         false: '无（含普通日期/台词/装饰字）'
                     }
                 },
                 is_political_sensitive: {
                     type: 'noul',
-                    instructions: '是否含政治敏感人物/旗帜/标语、涉恐涉暴、极端/仇恨/邪教标志或违法符号。须识别各类万字符（卍/卐，含纳粹标志）以及由万字符与红黑/红蓝太极环绕组成的圆徽（常见黄底红心法轮图案）。',
+                    instructions: '是否含政治敏感人物/旗帜/标语（含国旗党徽国徽恶搞或篡改）、涉恐涉暴、极端/仇恨/邪教标志或标语、敏感谐音或缩写文字图、违法符号。须识别各类万字符（卍/卐，含纳粹标志）以及由万字符与红黑/红蓝太极环绕组成的圆徽（常见黄底红心法轮图案）。',
                     criteria: {
                         true: '含涉政敏感、违法、极端/仇恨/邪教标志或万字符/太极组合圆徽',
-                        false: '普通无害头像（风景、动漫、宠物、插画、生活照）'
+                        false: '普通无害头像（风景、动漫、宠物、插画）'
+                    }
+                },
+                is_real_person: {
+                    type: 'noul',
+                    instructions: '是否含真实人类肖像照片（含自拍、证件照、半身/全身人像、明星/网红/公众人物、明显可辨认的真人正脸或侧脸、真人照片表情包；黑白/滤镜/打码/戴口罩墨镜/局部五官特写仍算真人）。二次元/动漫/卡通/3D插画、宠物动物、无明显真人的风景建筑不算。',
+                    criteria: {
+                        true: '真实人类照片或肖像',
+                        false: '非真人（动漫、插画、宠物、风景、物品、文字图）'
                     }
                 },
                 is_nsfw_or_gore: {
                     type: 'noul',
-                    instructions: '是否含色情裸露、低俗擦边、性暗示、血腥暴力或令人不适画面。',
+                    instructions: '是否含色情裸露、低俗擦边、性暗示、二次元/动漫R18、打码或遮挡色情、内衣泳装特写、血腥暴力、自残伤口或排泄物等猎奇不适画面。',
                     criteria: {
-                        true: '低俗擦边/色情/血腥暴力',
+                        true: '低俗擦边/色情/R18/血腥猎奇',
                         false: '健康正常'
                     }
                 },
                 is_impersonation: {
                     type: 'noul',
-                    instructions: '是否刻意冒充官方、管理员、校徽、系统弹窗通知或伪造认证标识。',
+                    instructions: '是否刻意冒充官方/站长/管理员、校徽、伪造公告截图/认证标识、系统弹窗或假红点未读消息图标。',
                     criteria: {
-                        true: '冒充官方/系统/校徽',
+                        true: '冒充官方/系统/校徽或伪造红点认证',
                         false: '普通头像（含校园风景照）'
                     }
                 }
@@ -153,6 +183,10 @@ async function moderateAvatar(bytes, env) {
         });
         const v = answers?.violation;
         if (!v || !v.choice) {
+            return { pass: false, unavailable: true, reason: '头像审核服务响应异常，请稍后重试' };
+        }
+        const validNoulCount = AVATAR_NOUL_RULES.filter(r => typeof answers?.[r.key]?.noul === 'number').length;
+        if (validNoulCount === 0) {
             return { pass: false, unavailable: true, reason: '头像审核服务响应异常，请稍后重试' };
         }
         const passProb = v.probabilities?.pass ?? 0;
@@ -268,6 +302,18 @@ export async function onRequestPost(context) {
         }
 
         const adminUser = isAdmin(user);
+        if (!adminUser && !checkRateLimit(getUserRateLimitKey(user, 'avatar-upload'), 6)) {
+            return new Response(JSON.stringify({
+                success: false,
+                error: '上传尝试过于频繁，请稍后再试'
+            }), {
+                status: 429,
+                headers: {
+                    ...addCorsHeaders({ 'Content-Type': 'application/json' }),
+                    'Retry-After': '60'
+                }
+            });
+        }
         if (!adminUser && user.avatar_updated_at) {
             const lastMs = parseUtcTimestamp(user.avatar_updated_at)?.getTime() || 0;
             const elapsed = Date.now() - lastMs;
@@ -329,6 +375,12 @@ export async function onRequestPost(context) {
         }
         if (!isValidWebp(bytes)) {
             return new Response(JSON.stringify({ success: false, error: '无效的 WebP 图片文件' }), {
+                status: 400,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' })
+            });
+        }
+        if (isAnimatedWebp(bytes)) {
+            return new Response(JSON.stringify({ success: false, error: '不支持上传动图（WebP 动画），请使用静态图片' }), {
                 status: 400,
                 headers: addCorsHeaders({ 'Content-Type': 'application/json' })
             });
