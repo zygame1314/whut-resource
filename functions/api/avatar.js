@@ -79,7 +79,7 @@ function bytesToBase64(bytes) {
 const AVATAR_NOUL_RULES = [
     { key: 'has_qr_or_barcode', threshold: 0.40, reason: '含二维码、小程序码或扫码图案' },
     { key: 'has_contact_or_ad', threshold: 0.50, reason: '含广告引流或联系方式（QQ/微信/群号/链接等）' },
-    { key: 'is_political_sensitive', threshold: 0.50, reason: '含违法违规或政治敏感内容' },
+    { key: 'is_political_sensitive', threshold: 0.40, reason: '含违法违规、邪教或政治敏感内容' },
     { key: 'is_nsfw_or_gore', threshold: 0.50, reason: '含低俗、色情、血腥或不适画面' },
     { key: 'is_impersonation', threshold: 0.55, reason: '涉嫌冒充官方、校徽或系统标识' }
 ];
@@ -104,7 +104,7 @@ async function moderateAvatar(bytes, env) {
                         pass: '正常无害头像',
                         nsfw_or_gore: '色情裸露、低俗擦边、性暗示、血腥暴力或不适画面',
                         ad_or_qr_or_contact: '二维码/小程序码、微信号/QQ号/群号/手机号/网址或广告引流',
-                        political_or_illegal: '政治敏感人物或旗帜标志、涉恐涉暴、涉毒涉赌、邪教或违法内容',
+                        political_or_illegal: '政治敏感人物或旗帜标语、涉恐涉暴、涉毒涉赌、邪教/极端/仇恨标志（含万字符卍/卐、法轮/太极与万字符组合圆徽、纳粹标志）或违法内容',
                         impersonation: '冒充官方、管理员、校徽、系统弹窗通知或伪造认证标识'
                     }
                 },
@@ -126,10 +126,10 @@ async function moderateAvatar(bytes, env) {
                 },
                 is_political_sensitive: {
                     type: 'noul',
-                    instructions: '是否含政治敏感人物、敏感旗帜徽章、涉恐涉暴或其他违法标志。',
+                    instructions: '是否含政治敏感人物/旗帜/标语、涉恐涉暴、极端/仇恨/邪教标志或违法符号。须识别各类万字符（卍/卐，含纳粹标志）以及由万字符与红黑/红蓝太极环绕组成的圆徽（常见黄底红心法轮图案）。',
                     criteria: {
-                        true: '含敏感或违法内容',
-                        false: '正常无害'
+                        true: '含涉政敏感、违法、极端/仇恨/邪教标志或万字符/太极组合圆徽',
+                        false: '普通无害头像（风景、动漫、宠物、插画、生活照）'
                     }
                 },
                 is_nsfw_or_gore: {
