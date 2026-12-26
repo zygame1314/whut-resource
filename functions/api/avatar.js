@@ -11,7 +11,6 @@ const AVATAR_CLEF_REASONS = {
     nsfw_or_gore: '含低俗、色情、血腥或不适画面',
     ad_or_qr_or_contact: '含二维码、广告引流或联系方式',
     political_or_illegal: '含违法违规、邪教或政治敏感内容',
-    real_person: '不支持上传真人肖像照片，请更换为非真人头像',
     impersonation: '涉嫌冒充官方、校徽或系统标识'
 };
 
@@ -101,7 +100,6 @@ const AVATAR_NOUL_RULES = [
     { key: 'has_contact_or_ad', threshold: 0.50, reason: '含广告引流或联系方式（QQ/微信/群号/链接等）' },
     { key: 'is_political_sensitive', threshold: 0.40, reason: '含违法违规、邪教或政治敏感内容' },
     { key: 'is_nsfw_or_gore', threshold: 0.50, reason: '含低俗、色情、血腥或不适画面' },
-    { key: 'is_real_person', threshold: 0.45, reason: '不支持上传真人肖像照片，请更换为非真人头像（如风景、动漫、宠物或插画）' },
     { key: 'is_impersonation', threshold: 0.55, reason: '涉嫌冒充官方、校徽或系统标识' }
 ];
 
@@ -120,63 +118,39 @@ async function moderateAvatar(bytes, env) {
             questions: {
                 violation: {
                     type: 'choice',
-                    instructions: '审核头像是否违规；正常无害的风景、动漫、宠物、插画、表情包或纯色文字图选 pass（禁止真人肖像照片）。',
+                    instructions: '审核头像是否违规；正常风景、动漫、宠物、插画、生活照、剧照或表情包选 pass。',
                     criteria: {
-                        pass: '正常无害的非真人头像',
-                        nsfw_or_gore: '色情裸露、低俗擦边、性暗示、血腥暴力或不适画面',
-                        ad_or_qr_or_contact: '二维码/小程序码、微信号/QQ号/群号/手机号/网址或广告引流',
-                        political_or_illegal: '政治敏感人物或旗帜标语、涉恐涉暴、涉毒涉赌、邪教/极端/仇恨标志（含万字符卍/卐、法轮/太极与万字符组合圆徽、纳粹标志）或违法内容',
-                        real_person: '真人照片或真人肖像（含自拍、证件照、明星/公众人物、明显真人正脸或侧脸）',
-                        impersonation: '冒充官方、管理员、校徽、系统弹窗通知或伪造认证标识'
+                        pass: '正常无害头像',
+                        nsfw_or_gore: '色情、R18、低俗擦边、血腥猎奇或不适画面',
+                        ad_or_qr_or_contact: '二维码/小程序码、联系方式（含变体）、广告引流或交易文字',
+                        political_or_illegal: '涉政敏感、国旗党徽国徽恶搞、涉恐暴毒赌、邪教/仇恨/极端标志（含万字符卍/卐、法轮/太极圆徽、纳粹）或违法内容',
+                        impersonation: '冒充官方/站长/管理员、校徽、伪造公告/认证或假红点弹窗'
                     }
                 },
                 has_qr_or_barcode: {
                     type: 'noul',
-                    instructions: '是否含二维码、小程序码、条形码或可扫码点阵图。须识别黑白及彩色/渐变/圆点/深色/艺术化二维码（如四角三个定位方块/同心圆回字标、中间带企鹅/微信/Logo的QQ或微信码，即使无文字或被裁剪）。',
-                    criteria: {
-                        true: '含可扫码矩阵图/定位标点阵',
-                        false: '无扫码图案'
-                    }
+                    instructions: '是否含二维码/小程序码/条形码/点阵码（含黑白及彩色/渐变/圆点/深色/艺术化、四角三个定位方块或回字标、中间带企鹅/微信/Logo的码，无文字或裁剪也算）。',
+                    criteria: { true: '含扫码图案', false: '无' }
                 },
                 has_contact_or_ad: {
                     type: 'noul',
-                    instructions: '是否含联系方式（QQ/群号/微信/手机/网址，及扣扣/企鹅/Q群/V/威/wx/薇信/加微/私聊/扫码等变体）或引流营销文字（广告/兼职/代课/代写/代考/刷课/论文/卖资料/倒卖/刷单/返利/二手加群）。',
-                    criteria: {
-                        true: '含联系方式、变体引流词或广告交易文字',
-                        false: '无（含普通日期/台词/装饰字）'
-                    }
+                    instructions: '是否含联系方式（QQ/群号/微信/手机/网址，及扣扣/企鹅/Q群/V/威/wx/薇信/加微/私聊/扫码等变体）或引流交易（广告/兼职/代课/代写/代考/刷课/论文/卖资料/倒卖/刷单/返利/二手）。',
+                    criteria: { true: '含联系方式或广告交易', false: '无（含普通日期/台词）' }
                 },
                 is_political_sensitive: {
                     type: 'noul',
-                    instructions: '是否含政治敏感人物/旗帜/标语（含国旗党徽国徽恶搞或篡改）、涉恐涉暴、极端/仇恨/邪教标志或标语、敏感谐音或缩写文字图、违法符号。须识别各类万字符（卍/卐，含纳粹标志）以及由万字符与红黑/红蓝太极环绕组成的圆徽（常见黄底红心法轮图案）。',
-                    criteria: {
-                        true: '含涉政敏感、违法、极端/仇恨/邪教标志或万字符/太极组合圆徽',
-                        false: '普通无害头像（风景、动漫、宠物、插画）'
-                    }
-                },
-                is_real_person: {
-                    type: 'noul',
-                    instructions: '是否含真实人类肖像照片（含自拍、证件照、半身/全身人像、明星/网红/公众人物、明显可辨认的真人正脸或侧脸、真人照片表情包；黑白/滤镜/打码/戴口罩墨镜/局部五官特写仍算真人）。二次元/动漫/卡通/3D插画、宠物动物、无明显真人的风景建筑不算。',
-                    criteria: {
-                        true: '真实人类照片或肖像',
-                        false: '非真人（动漫、插画、宠物、风景、物品、文字图）'
-                    }
+                    instructions: '是否含涉政敏感人物/旗帜/标语（含国旗党徽国徽恶搞篡改）、涉恐暴、极端/仇恨/邪教标志或标语、敏感谐音缩写文字图或违法符号（含万字符卍/卐、纳粹标志、万字符与红黑/红蓝太极环绕的黄底红心法轮圆徽）。',
+                    criteria: { true: '含涉政/违法/邪教/极端标志', false: '普通无害头像' }
                 },
                 is_nsfw_or_gore: {
                     type: 'noul',
-                    instructions: '是否含色情裸露、低俗擦边、性暗示、二次元/动漫R18、打码或遮挡色情、内衣泳装特写、血腥暴力、自残伤口或排泄物等猎奇不适画面。',
-                    criteria: {
-                        true: '低俗擦边/色情/R18/血腥猎奇',
-                        false: '健康正常'
-                    }
+                    instructions: '是否含色情裸露、擦边、性暗示、二次元R18、打码遮挡色情、内衣泳装特写、血腥暴力、自残伤口或排泄物等猎奇不适画面。',
+                    criteria: { true: '低俗/色情/R18/血腥猎奇', false: '健康正常' }
                 },
                 is_impersonation: {
                     type: 'noul',
-                    instructions: '是否刻意冒充官方/站长/管理员、校徽、伪造公告截图/认证标识、系统弹窗或假红点未读消息图标。',
-                    criteria: {
-                        true: '冒充官方/系统/校徽或伪造红点认证',
-                        false: '普通头像（含校园风景照）'
-                    }
+                    instructions: '是否冒充官方/站长/管理员、校徽、伪造公告/认证标识、系统弹窗或假红点未读消息。',
+                    criteria: { true: '冒充官方/校徽/系统', false: '普通头像（含校园风景）' }
                 }
             },
             timeoutMs: 12000
