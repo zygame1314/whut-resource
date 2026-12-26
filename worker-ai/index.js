@@ -52,6 +52,7 @@ export default {
                     continue;
                 }
 
+                const wasHidden = entry.is_hidden === 1;
                 const aiResult = await processWithAIAgent(entry, env, { isRecheck: Boolean(todoRecheck) });
                 console.log('[AI]', `gb=${guestbookId} action=${aiResult?.action || 'none'} success=${aiResult?.success !== false} recheck=${Boolean(todoRecheck)} count=${Array.isArray(aiResult?.searchResults) ? aiResult.searchResults.length : 0}${aiResult?.constraint ? ` constraint=${aiResult.constraint}` : ''}`);
                 if (todoRecheck) {
@@ -71,28 +72,32 @@ export default {
                 if (aiResult && aiResult.success &&
                     (aiResult.action === 'no_action' || aiResult.action === 'keep_pending' || aiResult.action === 'resolve')) {
                     if (adminTriggered) {
-                        await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ? AND is_hidden = 1').bind(guestbookId).run();
-                        const fresh = await env.DB.prepare(
-                            'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
-                        ).bind(guestbookId).first();
-                        const { broadcastGuestbookUpdate } = await import('../functions/utils.js');
-                        await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
+                        if (wasHidden) {
+                            await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ? AND is_hidden = 1').bind(guestbookId).run();
+                            const fresh = await env.DB.prepare(
+                                'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                            ).bind(guestbookId).first();
+                            const { broadcastGuestbookUpdate } = await import('../functions/utils.js');
+                            if (fresh) await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
+                        }
                     } else {
                         await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(guestbookId).run();
                         const fresh = await env.DB.prepare(
                             'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
                         ).bind(guestbookId).first();
                         const { broadcastGuestbookUpdate } = await import('../functions/utils.js');
-                        await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
+                        if (fresh) await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
                     }
                 } else if (aiResult && aiResult.success &&
                     (aiResult.action === 'search_no_results' || aiResult.action === 'search_completed')) {
-                    await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(guestbookId).run();
-                    const fresh = await env.DB.prepare(
-                        'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
-                    ).bind(guestbookId).first();
-                    const { broadcastGuestbookUpdate } = await import('../functions/utils.js');
-                    if (fresh) await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
+                    if (wasHidden || !adminTriggered) {
+                        await env.DB.prepare('UPDATE guestbook SET is_hidden = 0 WHERE id = ?').bind(guestbookId).run();
+                        const fresh = await env.DB.prepare(
+                            'SELECT g.*, u.nickname, u.role, u.avatar_key FROM guestbook g LEFT JOIN users u ON g.user_id = u.id WHERE g.id = ?'
+                        ).bind(guestbookId).first();
+                        const { broadcastGuestbookUpdate } = await import('../functions/utils.js');
+                        if (fresh) await broadcastGuestbookUpdate(env, guestbookId, 'new_message', { message: fresh });
+                    }
                 }
                 msg.ack();
             } catch (err) {

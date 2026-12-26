@@ -84,17 +84,23 @@ function prependMessageToCache(message) {
     }
     const page = guestbookCursorStack[0];
     if (!page || !page.messages) { refreshGuestbook(); return; }
-    const existingIdx = page.messages.findIndex(m => m.id === message.id);
-    if (existingIdx !== -1) {
-        for (const k of Object.keys(message)) {
-            if (message[k] !== undefined) page.messages[existingIdx][k] = message[k];
+    let existingFound = false;
+    for (let pi = 0; pi < guestbookCursorStack.length; pi++) {
+        const p = guestbookCursorStack[pi];
+        if (!p || !p.messages) continue;
+        const idx = p.messages.findIndex(m => m.id === message.id);
+        if (idx !== -1) {
+            for (const k of Object.keys(message)) {
+                if (message[k] !== undefined) p.messages[idx][k] = message[k];
+            }
+            existingFound = true;
+            if (pi === guestbookPageIndex) {
+                renderGuestbook(p.messages);
+                if (pi === 0) renderGuestbookPagination(p.hasMore, false);
+            }
         }
-        if (guestbookPageIndex === 0) {
-            renderGuestbook(page.messages);
-            renderGuestbookPagination(page.hasMore, false);
-        }
-        return;
     }
+    if (existingFound) return;
     let insertIdx = 0;
     for (let i = 0; i < page.messages.length; i++) {
         if (!page.messages[i].is_pinned) { insertIdx = i; break; }
@@ -177,37 +183,36 @@ function updateGuestbookCache(id, updates, skipRender = false) {
         togglePinnedInCache(id, updates.is_pinned === 1);
         return;
     }
-    let found = false;
+    let foundPinned = false;
+    let foundList = false;
     for (const msg of pinnedGuestbookMessages) {
         if (msg.id === id) {
             Object.assign(msg, updates);
-            found = true;
-            break;
+            foundPinned = true;
         }
         if (msg.replies) {
             const ri = msg.replies.findIndex(r => r.id === id);
-            if (ri !== -1) { Object.assign(msg.replies[ri], updates); found = true; break; }
+            if (ri !== -1) { Object.assign(msg.replies[ri], updates); foundPinned = true; }
         }
     }
-    if (found && !skipRender) renderPinnedGuestbook();
-    if (!found) {
-        for (const page of guestbookCursorStack) {
-            if (!page.messages) continue;
-            const mi = page.messages.findIndex(m => m.id === id);
-            if (mi !== -1) { page.messages[mi] = { ...page.messages[mi], ...updates }; found = true; break; }
-            for (const m of page.messages) {
-                if (m.replies) {
-                    const ri = m.replies.findIndex(r => r.id === id);
-                    if (ri !== -1) { m.replies[ri] = { ...m.replies[ri], ...updates }; found = true; break; }
-                }
+    if (foundPinned && !skipRender) renderPinnedGuestbook();
+    for (const page of guestbookCursorStack) {
+        if (!page.messages) continue;
+        const mi = page.messages.findIndex(m => m.id === id);
+        if (mi !== -1) { page.messages[mi] = { ...page.messages[mi], ...updates }; foundList = true; }
+        for (const m of page.messages) {
+            if (m.replies) {
+                const ri = m.replies.findIndex(r => r.id === id);
+                if (ri !== -1) { m.replies[ri] = { ...m.replies[ri], ...updates }; foundList = true; }
             }
-            if (found) break;
         }
     }
     if (skipRender) return;
-    if (!found) return;
-    const cur = guestbookCursorStack[guestbookPageIndex];
-    if (cur && cur.messages) renderGuestbook(cur.messages);
+    if (!foundPinned && !foundList) return;
+    if (foundList) {
+        const cur = guestbookCursorStack[guestbookPageIndex];
+        if (cur && cur.messages) renderGuestbook(cur.messages);
+    }
 }
 function findParentMessage(parentId) {
     const pinned = pinnedGuestbookMessages.find(m => m.id === parentId);

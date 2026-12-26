@@ -212,7 +212,7 @@ async function handleGuestbookAction(id, action, btnElement) {
                     case 'pin': updates = { is_pinned: 1 }; break;
                     case 'unpin': updates = { is_pinned: 0 }; break;
                     case 'resolve': updates = { status: 'resolved', reject_reason: null, ai_handled: 0 }; break;
-                    case 'unresolve': updates = { status: 'unresolved', reject_reason: null, ai_handled: 0 }; break;
+                    case 'unresolve': updates = { status: 'unresolved', reject_reason: null, resolve_note: null, ai_handled: 0 }; break;
                     case 'unreject': updates = { status: 'unresolved', reject_reason: null, ai_handled: 0, is_hidden: 0 }; break;
                 }
                 if (Object.keys(updates).length > 0) {
