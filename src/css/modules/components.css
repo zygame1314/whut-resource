@@ -3588,7 +3588,7 @@
 
 .recent-upload-item {
     display: flex;
-    align-items: flex-start;
+    align-items: stretch;
     justify-content: space-between;
     gap: 1rem;
     background: var(--background);
@@ -3610,49 +3610,66 @@
 
 .recent-upload-name {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
+    align-items: flex-start;
+    gap: 0.55rem;
     font-weight: 600;
+    line-height: 1.4;
     color: var(--text-primary);
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .recent-upload-name i {
     color: var(--primary-color);
+    flex-shrink: 0;
+    margin-top: 0.2em;
 }
 
 .recent-upload-name span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
     text-overflow: ellipsis;
+    word-break: break-word;
 }
 
 .recent-upload-meta {
-    margin-top: 0.35rem;
+    margin-top: 0.38rem;
     display: flex;
-    gap: 0.6rem;
+    align-items: center;
+    gap: 0.28rem 0.65rem;
     flex-wrap: wrap;
     font-size: 0.82rem;
     color: var(--text-secondary);
 }
 
+.recent-meta-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    white-space: nowrap;
+}
+
 .recent-upload-meta-secondary {
+    margin-top: 0.42rem;
     align-items: center;
 }
 
 .recent-upload-path {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.25rem 0.55rem;
-    border-radius: 999px;
+    gap: 0.32rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 8px;
     border: 1px solid var(--border-color);
     background: var(--background-secondary);
     color: var(--text-secondary);
     cursor: pointer;
     transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
     max-width: 100%;
+    min-width: 0;
     overflow: hidden;
+    white-space: nowrap;
     vertical-align: middle;
     flex-shrink: 1;
     user-select: none;
@@ -3660,9 +3677,17 @@
     -webkit-touch-callout: none;
 }
 
-.recent-upload-path span,
-.recent-upload-path {
+.recent-upload-path i {
+    flex-shrink: 0;
+    font-size: 0.78em;
+    opacity: 0.85;
+}
+
+.recent-upload-path > span {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .recent-upload-path:hover {
@@ -3670,10 +3695,28 @@
     border-color: var(--primary-color);
 }
 
+.recent-upload-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.recent-upload-footer:not(:has(.uploader-chip)) {
+    justify-content: center;
+}
+
+.recent-upload-footer .uploader-chip {
+    font-size: 0.8rem;
+    max-width: 11em;
+}
+
 .recent-upload-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     flex-shrink: 0;
 }
 
@@ -7317,12 +7360,43 @@
 @media (max-width: 768px) {
     .recent-upload-item {
         flex-direction: column;
-        align-items: flex-start;
+        align-items: stretch;
+        gap: 0.65rem;
+        padding: 0.85rem 0.9rem;
+    }
+
+    .recent-upload-footer {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        gap: 0.75rem;
+        padding-top: 0.55rem;
+        border-top: 1px solid var(--border-color);
+    }
+
+    .recent-upload-footer .uploader-chip {
+        order: 1;
+        min-width: 0;
+        flex: 1 1 auto;
+        max-width: none;
+    }
+
+    .recent-upload-footer .uploader-name {
+        max-width: 100%;
     }
 
     .recent-upload-actions {
-        width: 100%;
+        order: 2;
+        width: auto;
         justify-content: flex-end;
+        margin-left: auto;
+        gap: 0.4rem;
+    }
+
+    .recent-action-btn {
+        width: 32px;
+        height: 32px;
     }
 }
 

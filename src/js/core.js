@@ -700,34 +700,36 @@ async function fetchAndRenderRecentUploads(showToast = false) {
                         <span>${file.name}</span>
                     </div>
                     <div class="recent-upload-meta">
-                        <span><i class="fas ${isLink ? 'fa-link' : 'fa-database'}"></i> ${sizeDisplay}</span>
-                        <span><i class="fas fa-clock"></i> ${formatDate(file.uploaded)}</span>
-                        <span><i class="fas ${isLink ? 'fa-mouse-pointer' : 'fa-download'}"></i> ${downloadsLabel}</span>
+                        <span class="recent-meta-seg"><i class="fas ${isLink ? 'fa-link' : 'fa-database'}"></i> ${sizeDisplay}</span>
+                        <span class="recent-meta-seg"><i class="fas fa-clock"></i> ${formatDate(file.uploaded)}</span>
+                        <span class="recent-meta-seg"><i class="fas ${isLink ? 'fa-mouse-pointer' : 'fa-download'}"></i> ${downloadsLabel}</span>
                     </div>
                     <div class="recent-upload-meta recent-upload-meta-secondary">
                         <span class="recent-upload-path" title="${folderLabel}">
                             <i class="fas fa-folder-open"></i>
                             <span>${displayPath.replace('.../', '<span class="path-prefix">.../</span>')}</span>
                         </span>
-                        ${uploaderHtml}
                     </div>
                 </div>
-                <div class="recent-upload-actions">
-                    ${isLink ? `
-                    <button class="recent-action-btn recent-open-link-btn" title="打开链接">
-                        <i class="fas fa-external-link-alt"></i>
-                    </button>
-                    ` : `
-                    <button class="recent-action-btn recent-preview-btn" title="预览文件">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    <button class="recent-action-btn recent-download-btn" title="下载文件">
-                        <i class="fas fa-download"></i>
-                    </button>
-                    `}
-                    <button class="recent-action-btn recent-open-btn" title="定位到所在目录">
-                        <i class="fas fa-location-arrow"></i>
-                    </button>
+                <div class="recent-upload-footer">
+                    <div class="recent-upload-actions">
+                        ${isLink ? `
+                        <button class="recent-action-btn recent-open-link-btn" title="打开链接">
+                            <i class="fas fa-external-link-alt"></i>
+                        </button>
+                        ` : `
+                        <button class="recent-action-btn recent-preview-btn" title="预览文件">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="recent-action-btn recent-download-btn" title="下载文件">
+                            <i class="fas fa-download"></i>
+                        </button>
+                        `}
+                        <button class="recent-action-btn recent-open-btn" title="定位到所在目录">
+                            <i class="fas fa-location-arrow"></i>
+                        </button>
+                    </div>
+                    ${uploaderHtml}
                 </div>
             `;
             if (isLink) {

@@ -933,9 +933,50 @@
 }
 
 .file-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.42rem;
     font-size: 0.8rem;
     color: var(--text-secondary);
-    line-height: 1.4;
+    line-height: 1.45;
+}
+
+.file-meta-stats {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.12rem 0;
+}
+
+.file-meta-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    white-space: nowrap;
+}
+
+.file-meta-seg + .file-meta-seg::before {
+    content: '·';
+    margin: 0 0.34rem;
+    opacity: 0.6;
+}
+
+.file-meta-uploader {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.file-meta-uploader::before {
+    content: '·';
+    margin-right: 0.42rem;
+    opacity: 0.6;
+}
+
+.file-meta-uploader .uploader-chip {
+    vertical-align: middle;
 }
 
 .uploader-chip {
@@ -1136,6 +1177,15 @@
 
     .file-info {
         align-items: center;
+    }
+
+    .file-meta {
+        gap: 0.28rem 0.45rem;
+    }
+
+    .file-meta-uploader::before {
+        content: none;
+        margin-right: 0;
     }
 
     .file-actions {
