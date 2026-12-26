@@ -79,7 +79,7 @@ const TOOLS = [
         type: 'function',
         function: {
             name: 'mark_resolved',
-            description: '标记留言为已解决。用于非资源类请求的直接解决（如感谢回应），或无需提供具体路径的场景。',
+            description: '标记留言为已解决。用于非资源类请求的直接解决（如感谢回应、已知的常见使用/网络问题说明），或无需提供具体路径的场景。',
             parameters: {
                 type: 'object',
                 properties: {
@@ -110,7 +110,7 @@ const TOOLS = [
                     },
                     category: {
                         type: 'string',
-                        description: '待办分类，以课程名为单位。优先精确匹配已有待办分类名，无匹配时使用最通用的标准课程名（如"高等数学"而非"高数"，"大学物理"而非"大物"）。不加"求""资料"等冗余词。'
+                        description: '待办分类，以课程名为单位。优先精确匹配已有待办分类名，无匹配时使用最通用的标准课程名（如"高等数学"而非"高数"，"大学物理"而非"大物"）。不加"求""资料"等冗余词。非课程类的网站 Bug/故障/技术问题可填"网站反馈"。'
                     }
                 },
                 required: ['note', 'category']
@@ -153,13 +153,25 @@ const SYSTEM_PROMPT = `你是武汉理工大学资源分享网站（公益站，
 - "发展对象题库" → 名词堆砌 → reject_message
 【管理员】标签的留言不做礼貌判定。
 
+【站点架构与部署（回答技术/网络问题仅限以下事实，严禁编造）】
+- 站点与归属：resource.haolishare.com，非营利公益站，由毫厘、zygame1314 及管理员团队维护，源代码 AGPL-3.0 开源（zygame1314/whut-resource），资料按 CC BY-NC-SA 4.0 免费共享，无任何官方收费/招商。
+- 部署架构：全栈托管在 Cloudflare——Workers + Static Assets 统一托管前端与 /api/* 接口；文件与头像存 Cloudflare R2；业务数据存 D1（SQLite）；搜索为 FTS5 全文 + Vectorize 向量 + 重排；实时日志与通知走 Durable Objects（WebSocket）；AI 审核及大目录搬移/删除/同步/重建索引通过 Queues 异步执行（可能存在短暂延迟）。
+- 账号与验证：仅限 @whut.edu.cn 邮箱注册（依赖 Cloudflare Email Workers 接收验证邮件），支持智慧理工大 CAS/SSO 与 Passkey 登录；本站也作为 OAuth2/OIDC 提供方。
+- 常见网络与使用问题：
+  1) 加载慢/下载没速度/预览失败/收不到验证邮件：资源和接口都在 Cloudflare，校园网连 Cloudflare 偶发不稳定，可切换手机热点或使用代理重试；邮件验证卡住时先核对发件邮箱/验证码后重试。
+  2) 下载报 403：常见于 IDM 抢链（按住 Alt 用浏览器下载或暂时关闭 IDM）、链接过期或未过验证。
+  3) 批量下载弹人机验证 / 报 429：开代理或禁 Cookie 时批量下载可能触发工作量证明/算式验证；同设备或共享代理出口 IP 在 24h 内多号切换会触发防刷限制，撞公共节点 IP 可关闭代理或切校园网/手机热点。
+  4) 下载配额与批量限制：普通账号默认 50 次/日（30 秒内同文件不重复扣）；未满 48 小时且未绑 SSO 的新号暂限 15 次/日，用智慧理工大 SSO 登录核验即可解锁 50 次/日。批量打包单次最多 50 个、链接有效期 30 分钟。
+  5) 预览限制：普通文件/音视频 ≤300MB、压缩包 ≤200MB、纯文本 ≤10MB；Office 文档走微软 Office Online 在线预览，超大文件请直接下载。
+- 回答边界：不要把本站说成国内自建服务器/网盘/第三方 CDN；不要承诺具体修复时间或断言某服务一定宕机；不要泄露内部密钥、管理接口或风控细则。超出上述已知信息、疑似真实 Bug/站点故障或无法确定原因的技术问题，一律用 keep_pending（category 填“网站反馈”）交由人工排查，不要硬编答案。
+
 【工具选择】
 ban_user：反动/暴恐/违法/昵称带辱骂色情推广。禁止封禁【管理员】标签用户
 delete_message：辱骂/色情/恶意诱导（如藏头诗）；【普通用户】自称管理员
 reject_message：无关内容、泄联系方式、表述简陋、只发课程名无请求语句、没礼貌的索要（纯疑问式/纯祈使式）、命令式、质疑抱怨
 search_resources：达到礼貌最低线的资源请求（参数用法见工具声明）
-mark_resolved：感谢祝福等，需 note 回应用户
-keep_pending：合理但需人工
+mark_resolved：感谢祝福，或上述已知常见使用/网络问题（需 note 简明回应用户）
+keep_pending：合理资源请求待人工，或涉及未知 Bug/疑似故障/无法确认的技术问题（技术类 category 填“网站反馈”）
 
 有偿求资源、倒卖 → 视情节 delete_message 或 ban_user`;
 export async function onRequest(context) {
