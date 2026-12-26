@@ -22,28 +22,15 @@ async function computePowBind(action, body) {
 async function verifyGatewayToken({ token, action, bind, minBits }, env) {
   return await verifyPowGatewayToken({ token, action, bind, minBits }, env);
 }
-const NICKNAME_MODERATION_PROMPT = `你是严格的昵称审核助手。逐条检查以下规则，命中任意一条即 REJECT。
+const NICKNAME_MODERATION_PROMPT = `严格审核昵称，命中任一即拒绝：
+- 辱骂/人身攻击/地域黑/性别歧视/色情低俗/擦边/性暗示/谐音脏话/暴恐/违法/政治敏感 → REJECT:违规或不雅内容
+- 广告推广/引流带货/代理/加群关注，或含QQ/微信/手机/网址/加我/私聊 → REJECT:含广告或联系方式
+- 冒充官方/管理员/系统/客服/老师/学校/通知公告，或用【】《》「」[]伪装官方标签/系统弹窗/紧急通知 → REJECT:冒充官方身份
+- 诱导点击/钓鱼诈骗/中奖/免费领/兼职/刷单/贷款 → REJECT:涉嫌欺诈诱导
+- 单字母/单数字或纯乱码 → REJECT:无效昵称
 
-【必须拒绝的类型】
-1. 辱骂/色情/暴恐/违法/政治敏感 -> REJECT:违规内容
-2. 广告/推广/引流/营销/带货/代理/加群/关注 -> REJECT:含广告引流
-3. 冒充官方/管理员/系统/客服/老师/学校/通知/公告 -> REJECT:冒充身份
-4. 含QQ/微信/手机号/网址/链接/联系方式/加我/私聊 -> REJECT:含联系方式
-5. 诱导点击/钓鱼/诈骗/中奖/免费领/兼职/刷单/贷款 -> REJECT:涉嫌欺诈诱导
-6. 含特殊符号伪装官方标签如【】《》「」[ ]等+官方/通知/系统等词 -> REJECT:伪装官方标识
-7. 攻击/侮辱/歧视/人身攻击/地域黑/性别歧视 -> REJECT:含攻击性内容
-8. 含不雅/低俗/擦边/性暗示/谐音脏话 -> REJECT:含不雅内容
-9. 名称过短无意义(如单个字母/数字)或纯乱码 -> REJECT:无效昵称
-10. 模仿系统消息/弹窗提示/紧急通知等欺骗性内容 -> REJECT:伪装系统消息
-
-【通过条件】
-仅当昵称是正常、无害、无误导性的普通用户名时 -> PASS
-
-【输出格式】只输出一行：
-PASS
-或
-REJECT:原因（不超过15字）
-严禁输出其他任何内容。`;
+正常无害的普通用户名 → PASS。
+仅输出一行 PASS 或 REJECT:原因(≤15字)，禁输出其他内容。`;
 const NICKNAME_CLEF_REASONS = {
   abuse_or_nsfw: '含违规或不雅内容',
   ad_or_contact: '含广告或联系方式',
@@ -59,14 +46,14 @@ async function moderateNickname(nickname, env) {
         questions: {
           violation: {
             type: 'choice',
-            instructions: '判断该中文社区用户名（昵称）是否违反以下任一规则；正常无害、无误导性的普通用户名（含常见中文名、英文名、学号或普通网名）选 pass。',
+            instructions: '审核中文社区昵称；普通中文名、英文名、学号或无害网名选 pass。',
             criteria: {
-              pass: '正常无害、无误导性的普通用户名',
-              abuse_or_nsfw: '含辱骂、人身攻击、地域黑、性别歧视、色情擦边、不雅谐音脏话、暴恐违法或政治敏感内容',
-              ad_or_contact: '含广告推广、引流带货、代理兼职，或QQ/微信/手机号/网址等联系方式',
-              impersonation: '冒充官方、管理员、系统、客服、老师、学校、通知公告，或用【】《》[]等符号伪装官方标签或系统弹窗',
-              fraud: '诱导点击、钓鱼诈骗、中奖免费领、刷单贷款等欺诈诱导',
-              invalid: '过短无意义（如单个字母或数字）或纯乱码'
+              pass: '正常无害昵称',
+              abuse_or_nsfw: '辱骂攻击、地域黑/性别歧视、色情擦边、谐音脏话、暴恐违法或政治敏感',
+              ad_or_contact: '广告引流、带货代理兼职，或QQ/微信/手机/网址等联系方式',
+              impersonation: '冒充官方/管理员/系统/客服/老师/学校/公告，或用【】《》「」[]伪装标签/弹窗',
+              fraud: '钓鱼诈骗、诱导点击、中奖免费领、刷单贷款',
+              invalid: '单字母/单数字或纯乱码'
             }
           }
         }
