@@ -3627,6 +3627,7 @@
 .recent-upload-name span {
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3683,7 +3684,7 @@
     opacity: 0.85;
 }
 
-.recent-upload-path > span {
+.recent-upload-path>span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -15881,7 +15882,7 @@ input#prompt-input {
     margin-top: 1rem;
 }
 
-.pat-cred-actions > button {
+.pat-cred-actions>button {
     flex: 1;
     justify-content: center;
 }
@@ -19181,7 +19182,6 @@ input#prompt-input {
     }
 }
 
-/* User custom avatar & cropper modal */
 .user-avatar-placeholder.has-avatar::before,
 .user-avatar-placeholder.has-avatar::after {
     display: none;
