@@ -241,8 +241,9 @@ export async function runMcpServer() {
     input: process.stdin,
     crlfDelay: Infinity
   });
+  const inFlight = new Set();
 
-  rl.on('line', async (line) => {
+  const handleLine = async (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
     let msg;
@@ -320,9 +321,17 @@ export async function runMcpServer() {
         sendError(id, -32603, err?.message || 'Internal error');
       }
     }
+  };
+
+  rl.on('line', (line) => {
+    const task = handleLine(line).finally(() => inFlight.delete(task));
+    inFlight.add(task);
   });
 
   await new Promise((resolve) => {
     rl.on('close', resolve);
   });
+  if (inFlight.size > 0) {
+    await Promise.allSettled([...inFlight]);
+  }
 }

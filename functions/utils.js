@@ -1527,9 +1527,6 @@ export async function ensurePersonalAccessTokensTable(DB) {
     DB.prepare('CREATE INDEX IF NOT EXISTS idx_pat_expires ON personal_access_tokens(expires_at)')
   ]);
 }
-export function isPatUser(user) {
-  return Boolean(user && user._auth && user._auth.type === 'pat');
-}
 export async function getUserFromRequest(request, env, options = {}) {
   let token = null;
   const authHeader = request.headers.get('Authorization');
@@ -1764,6 +1761,16 @@ export async function runMaintenanceSweep(env) {
     ]);
     await expireStaleOAuthAuthorizations(env);
     await cleanupOAuthAuthorizations(env);
+    try {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM personal_access_tokens WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare("DELETE FROM personal_access_tokens WHERE revoked_at IS NOT NULL AND revoked_at < datetime('now', '-30 days')")
+      ]);
+    } catch (e) {
+      if (!/no such table:\s*personal_access_tokens/i.test(String(e?.message || e))) {
+        console.error('清理过期个人访问令牌失败:', e?.message || e);
+      }
+    }
     await env.DB.prepare(
       'INSERT INTO system_cache (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP'
     ).bind(MAINTENANCE_SWEEP_CACHE_ID, '{}').run();

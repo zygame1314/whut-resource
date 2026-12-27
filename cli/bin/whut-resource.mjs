@@ -4,6 +4,8 @@ import { WhutResourceClient, formatBytes } from '../src/client.mjs';
 import { loadConfig, saveConfig, getConfigPath, DEFAULT_BASE_URL, CLI_VERSION } from '../src/config.mjs';
 import { runMcpServer } from '../src/mcp.mjs';
 
+const BOOLEAN_FLAGS = new Set(['json', 'stdin', 'all', 'overwrite', 'help', 'h', 'version', 'v']);
+
 function parseArgs(argv) {
   const positionals = [];
   const flags = {};
@@ -20,7 +22,7 @@ function parseArgs(argv) {
       } else {
         const key = arg.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith('-')) {
+        if (!BOOLEAN_FLAGS.has(key) && next !== undefined && !next.startsWith('-')) {
           flags[key] = next;
           i++;
         } else {
@@ -30,7 +32,7 @@ function parseArgs(argv) {
     } else if (arg.startsWith('-') && arg.length === 2) {
       const short = arg[1];
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith('-')) {
+      if (!BOOLEAN_FLAGS.has(short) && next !== undefined && !next.startsWith('-')) {
         flags[short] = next;
         i++;
       } else {

@@ -120,13 +120,22 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({ success: false, error: '至少选择一个有效权限（read / download）' }, 400);
   }
   try {
-    await ensurePersonalAccessTokensTable(env.DB);
     const nowIso = new Date().toISOString();
-    const countRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS cnt
-       FROM personal_access_tokens
-       WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`
-    ).bind(user.id, nowIso).first();
+    let countRow;
+    try {
+      countRow = await env.DB.prepare(
+        `SELECT COUNT(*) AS cnt
+         FROM personal_access_tokens
+         WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`
+      ).bind(user.id, nowIso).first();
+    } catch (e) {
+      if (isMissingTableError(e)) {
+        await ensurePersonalAccessTokensTable(env.DB);
+        countRow = { cnt: 0 };
+      } else {
+        throw e;
+      }
+    }
     if (Number(countRow?.cnt || 0) >= MAX_ACTIVE_TOKENS_PER_USER) {
       return jsonResponse({
         success: false,

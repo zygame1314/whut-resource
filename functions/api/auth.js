@@ -737,6 +737,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
     return new Response(JSON.stringify({ success: false, error: '令牌无效' }), { status: 401, headers: addCorsHeaders() });
   }
   const authMeta = user._auth || { type: 'jwt' };
+  if (authMeta.type === 'pat' && user.is_banned) {
+    return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法使用个人访问令牌。' }), { status: 403, headers: addCorsHeaders() });
+  }
   const safeUser = {
     id: user.id,
     email: user.email,
