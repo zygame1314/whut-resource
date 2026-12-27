@@ -5,7 +5,7 @@
   "type": "module",
   "license": "AGPL-3.0-or-later",
   "bin": {
-    "whut-resource": "./bin/whut-resource.mjs"
+    "whut-resource": "bin/whut-resource.mjs"
   },
   "files": [
     "bin",
@@ -18,7 +18,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/zygame1314/whut-resource.git",
+    "url": "git+https://github.com/zygame1314/whut-resource.git",
     "directory": "cli"
   }
 }
