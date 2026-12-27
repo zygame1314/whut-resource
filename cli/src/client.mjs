@@ -249,6 +249,13 @@ export class WhutResourceClient {
     });
   }
 
+  async listRecentUploads({ limit = 10 } = {}) {
+    const safeLimit = Math.min(Math.max(parseInt(String(limit), 10) || 10, 1), 50);
+    return await this.fetchJson('/api/files', {
+      query: { action: 'recentUploads', limit: safeLimit }
+    });
+  }
+
   async downloadFile(key, { outPath = null, allowedBaseDir = null, overwrite = false } = {}) {
     this.requireToken();
     const cleanKey = String(key || '').replace(/^\/+/, '').trim();

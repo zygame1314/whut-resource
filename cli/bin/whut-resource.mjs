@@ -80,6 +80,7 @@ function printHelp() {
   ai-search <描述> [--top-k <n>] [--json]     AI 语义搜索（默认 15 条，自带 3s 节流）
   fav [--limit <n>] [--cursor <c>] [--json]   查看收藏夹
   history [--limit <n>] [--cursor <c>] [--json] 查看下载历史
+  recent [--limit <n>] [--json]                查看最近上传
   download <key> [-o <路径>] [--overwrite] [--json] 下载单个文件
   mcp                                         启动本地 stdio MCP Server
   help                                        显示本帮助
@@ -271,6 +272,23 @@ async function main() {
       }
       if (data.hasMore && data.nextCursor) {
         console.log(`\n还有更多，下一页请加参数: --cursor "${data.nextCursor}"`);
+      }
+    }
+    return;
+  }
+
+  if (cmd === 'recent') {
+    const data = await client.listRecentUploads({ limit: flags.limit || 10 });
+    if (asJson) {
+      console.log(JSON.stringify(data, null, 2));
+    } else {
+      const files = data.files || [];
+      if (files.length === 0) {
+        console.log('（暂无最近上传）');
+      } else {
+        for (const f of files) {
+          console.log(`${f.uploaded || ''}  ${f.key} (${formatBytes(f.size)})`);
+        }
       }
     }
     return;

@@ -23,6 +23,7 @@ npx -y whut-resource-cli search "<keyword>" --json
 npx -y whut-resource-cli ai-search "<natural language query>" [--top-k 15] --json
 npx -y whut-resource-cli fav [--limit 30] [--cursor "<cursor>"] --json
 npx -y whut-resource-cli history [--limit 20] [--cursor "<cursor>"] --json
+npx -y whut-resource-cli recent [--limit 10] --json
 npx -y whut-resource-cli download "<file_key>" [-o <path>] [--overwrite] --json
 ```
 

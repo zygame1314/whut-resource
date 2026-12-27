@@ -345,7 +345,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
             });
         }
         if (action === 'recentUploads') {
-            const limit = parseInt(url.searchParams.get('limit') || '6');
+            const rawLimit = parseInt(url.searchParams.get('limit') || '6', 10);
+            const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 6, 1), 50);
             const stmt = DB.prepare(`
                 SELECT *
                 FROM files

@@ -38,6 +38,7 @@ whut-resource search "高等数学"
 whut-resource ai-search "2024 高数下期末试卷" --top-k 15
 whut-resource fav
 whut-resource history
+whut-resource recent --limit 10
 whut-resource download "公共课/高等数学/2024高数期末.pdf" -o ./downloads/
 whut-resource logout        # 仅清除令牌，保留 whut_did
 ```
@@ -67,6 +68,7 @@ whut-resource logout        # 仅清除令牌，保留 whut_did
 - `whut_ai_search`：AI 语义搜索（默认 `topK=15`，客户端 3s 节流）
 - `whut_list_favorites`：收藏夹
 - `whut_list_history`：下载历史
+- `whut_recent_uploads`：最近上传
 - `whut_download_file`：下载单个文件到 `WHUT_RESOURCE_DOWNLOAD_DIR`（默认当前工作目录，防路径穿越、默认不覆盖）
 
 ### Skill
