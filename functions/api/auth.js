@@ -782,7 +782,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
       name: authMeta.name,
       prefix: authMeta.prefix,
       scopes: authMeta.scopes,
-      expires_at: authMeta.expires_at
+      expires_at: authMeta.expires_at,
+      is_permanent: Boolean(authMeta.is_permanent)
     };
   }
   return new Response(JSON.stringify(payload), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });

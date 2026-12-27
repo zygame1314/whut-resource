@@ -117,7 +117,8 @@ function formatStatus(data) {
     `认证方式: ${data.auth_type === 'pat' ? `个人访问令牌 (${data.token_info?.name || '-'} / ${data.token_info?.prefix || '-'})` : '网页 JWT'}`
   ];
   if (data.auth_type === 'pat' && data.token_info) {
-    lines.push(`令牌权限: ${(data.token_info.scopes || []).join(', ')} · 到期: ${data.token_info.expires_at}`);
+    const expiryLabel = data.token_info.is_permanent || !data.token_info.expires_at ? '永不过期' : data.token_info.expires_at;
+    lines.push(`令牌权限: ${(data.token_info.scopes || []).join(', ')} · 到期: ${expiryLabel}`);
   }
   lines.push(`今日配额: 已用 ${u.quota_used ?? 0} / ${u.quota_limit ?? 0}（剩余 ${u.quota_remaining ?? 0}）${u.quota_capped ? ' [新号 48h 限额]' : ''}`);
   if (data.maintenance) {
@@ -151,7 +152,7 @@ async function main() {
       token = await readStdinAll();
     }
     if (!token) {
-      console.error('请在网页「管理 → 个人访问令牌 (CLI)」生成一个令牌（推荐）。');
+      console.error('请在网页「管理 → CLI 令牌」生成一个令牌（推荐）。');
       token = await promptLine('请粘贴令牌: ');
     }
     if (!token) {
@@ -161,7 +162,7 @@ async function main() {
     const client = new WhutResourceClient({ baseUrl, token, persistCookies: true });
     const data = await client.getStatus();
     if (!token.startsWith('wrpat_')) {
-      console.error('提示：你导入的是网页 JWT（7 天过期且权限较大）。建议改用「个人访问令牌 (CLI)」，仅限只读检索与单文件下载且可随时吊销。');
+      console.error('提示：你导入的是网页 JWT（7 天过期且权限较大）。建议改用「CLI 令牌」，仅限只读检索与单文件下载且可随时吊销。');
     }
     saveConfig({ baseUrl: client.baseUrl, token, deviceCookie: client.deviceCookie });
     if (asJson) {

@@ -1493,7 +1493,11 @@ export function parseSignedUrlExpiry(raw) {
 }
 export const PAT_PREFIX = 'wrpat_';
 export const PAT_ALLOWED_SCOPES = ['read', 'download'];
+export const PAT_PERMANENT_EXPIRES_AT = '9999-12-31T23:59:59.000Z';
 const PAT_LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+export function isPatPermanentExpiresAt(value) {
+  return typeof value === 'string' && value.startsWith('9999-');
+}
 export function isPatToken(token) {
   return typeof token === 'string' && token.startsWith(PAT_PREFIX);
 }
@@ -1565,8 +1569,9 @@ export async function getUserFromRequest(request, env, options = {}) {
       throw e;
     }
     if (!row || row.pat_revoked_at) return null;
+    const isPermanent = isPatPermanentExpiresAt(row.pat_expires_at);
     const expiresMs = parseUtcTimestamp(row.pat_expires_at)?.getTime() || 0;
-    if (expiresMs <= Date.now()) return null;
+    if (!isPermanent && expiresMs <= Date.now()) return null;
     if (row.is_banned && !options.allowBanned) return null;
     const scopes = parsePatScopes(row.pat_scopes);
     if (options.requiredScope && !scopes.includes(options.requiredScope)) return null;
@@ -1598,7 +1603,8 @@ export async function getUserFromRequest(request, env, options = {}) {
         name: row.pat_name,
         prefix: row.pat_prefix,
         scopes,
-        expires_at: row.pat_expires_at
+        expires_at: isPermanent ? null : row.pat_expires_at,
+        is_permanent: isPermanent
       }
     };
   }

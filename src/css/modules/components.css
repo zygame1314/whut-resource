@@ -15662,6 +15662,281 @@ input#prompt-input {
     }
 }
 
+.pat-manage-modal .auth-box {
+    max-width: 720px;
+}
+
+.pat-intro-hint {
+    margin: 0 0 0.9rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    background: var(--background-alt);
+    border: 1px solid var(--border-color);
+    align-items: flex-start;
+}
+
+.pat-intro-hint strong {
+    color: var(--text-primary);
+}
+
+.pat-scope-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+.pat-scope-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.1);
+    border: 1px solid rgba(var(--primary-rgb), 0.22);
+    line-height: 1.5;
+}
+
+.pat-footer-count {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.pat-expire-options {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.pat-expire-btn--permanent:hover {
+    border-color: rgba(243, 156, 18, 0.55);
+    color: #e67e22;
+}
+
+.pat-expire-btn--permanent.active {
+    border-color: #f39c12;
+    background: rgba(243, 156, 18, 0.12);
+    color: #d68910;
+    box-shadow: 0 0 0 2px rgba(243, 156, 18, 0.18);
+}
+
+[data-theme="dark"] .pat-expire-btn--permanent.active {
+    color: #f5b041;
+}
+
+.pat-permanent-warning {
+    display: none;
+    margin: 0.65rem 0 0;
+}
+
+.pat-permanent-warning.show {
+    display: flex;
+}
+
+.pat-permanent-badge {
+    background: rgba(243, 156, 18, 0.12);
+    color: #d68910;
+    border: 1px solid rgba(243, 156, 18, 0.3);
+}
+
+[data-theme="dark"] .pat-permanent-badge {
+    color: #f5b041;
+}
+
+.pat-expire-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.6rem 0.4rem;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--background-alt);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.pat-expire-btn small {
+    font-size: 0.66rem;
+    font-weight: 500;
+    opacity: 0.8;
+}
+
+.pat-expire-btn:hover {
+    border-color: var(--primary-light);
+    color: var(--primary-color);
+}
+
+.pat-expire-btn.active {
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.1);
+    color: var(--primary-color);
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.16);
+}
+
+.pat-scope-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.pat-scope-card {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.75rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--background-alt);
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+    user-select: none;
+}
+
+.pat-scope-card input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pat-scope-card:hover {
+    border-color: var(--primary-light);
+}
+
+.pat-scope-card.checked {
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.08);
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.14);
+}
+
+.pat-scope-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--background);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.82rem;
+    transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.pat-scope-card.checked .pat-scope-card-icon {
+    color: var(--primary-color);
+    border-color: rgba(var(--primary-rgb), 0.3);
+    background: rgba(var(--primary-rgb), 0.12);
+}
+
+.pat-scope-card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.pat-scope-card-title {
+    display: block;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.3;
+}
+
+.pat-scope-card-desc {
+    display: block;
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    margin-top: 0.15rem;
+}
+
+.pat-scope-card-check {
+    color: var(--primary-color);
+    opacity: 0;
+    transform: scale(0.75);
+    transition: opacity var(--transition-fast), transform var(--transition-fast);
+    font-size: 0.85rem;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.pat-scope-card.checked .pat-scope-card-check {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.pat-cred-actions {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
+
+.pat-cred-actions > button {
+    flex: 1;
+    justify-content: center;
+}
+
+@media (max-width: 768px) {
+    .pat-manage-modal .auth-box {
+        width: 94%;
+        max-height: 88vh;
+        padding: 1.15rem;
+    }
+
+    .pat-manage-modal .oauth-manage-toolbar #pat-open-create-btn {
+        margin-right: auto;
+    }
+
+    .pat-manage-modal .oauth-client-header {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .pat-manage-modal .oauth-client-title {
+        flex: 1;
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .pat-manage-modal .oauth-client-actions {
+        width: auto;
+        align-self: center;
+    }
+
+    .pat-intro-hint {
+        padding: 0.55rem 0.75rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .pat-expire-options {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pat-expire-btn--permanent {
+        grid-column: span 2;
+    }
+
+    .pat-scope-options {
+        grid-template-columns: 1fr;
+    }
+
+    .pat-cred-actions {
+        flex-direction: column;
+    }
+}
+
 .requests-batch-toolbar {
     display: none;
     padding: 0.5rem 1rem;

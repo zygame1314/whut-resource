@@ -1374,82 +1374,222 @@ function showChangeAvatarModal() {
 }
 
 function showPersonalTokensModal() {
+    const formatPatTime = (value) => (
+        typeof formatServerDateTime === 'function'
+            ? formatServerDateTime(value, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : formatDateLocal(value)
+    );
+
+    const copyTextWithFeedback = async (text, label) => {
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+        }
+        showNotification(`${label}已复制`, 'success');
+    };
+
     const modal = document.createElement('div');
-    modal.className = 'auth-modal';
+    modal.className = 'auth-modal oauth-manage-modal pat-manage-modal';
     modal.innerHTML = `
-        <div class="auth-box" style="max-width:520px;">
-            <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
-            <h2 class="auth-title"><i class="fas fa-terminal"></i> 个人访问令牌 (CLI)</h2>
-            <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:0.9rem;line-height:1.5;">
-                供本地 CLI / MCP Server / AI Agent 使用。仅授予<strong>只读检索</strong>与<strong>单文件下载</strong>权限（不继承管理员权限），遵循每日下载配额与设备风控，可随时吊销。
-            </p>
-            <div id="pat-created-box" style="display:none;margin-bottom:1rem;padding:0.85rem;border:1px solid var(--primary-color);border-radius:8px;background:rgba(0,123,255,0.06);">
-                <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.4rem;">
-                    <i class="fas fa-exclamation-circle" style="color:var(--primary-color);"></i> 新令牌已创建（仅展示一次，请立即复制保存）
+        <div class="auth-box">
+            <div class="admin-modal-header">
+                <h2 class="auth-title"><i class="fas fa-terminal u-margin-right-small"></i>个人访问令牌</h2>
+                <div class="oauth-manage-toolbar">
+                    <button type="button" id="pat-open-create-btn" class="primary-btn small"><i class="fas fa-plus"></i> 新建</button>
+                    <button type="button" id="pat-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                 </div>
-                <div style="display:flex;gap:0.4rem;align-items:center;">
-                    <input type="text" id="pat-created-value" readonly class="form-control" style="font-family:monospace;font-size:0.82rem;padding:0.45rem 0.6rem;">
-                    <button type="button" id="pat-copy-btn" class="primary-btn" style="white-space:nowrap;padding:0.45rem 0.8rem;"><i class="fas fa-copy"></i> 复制</button>
-                </div>
+                <button type="button" id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
             </div>
-            <div id="pat-list-container" style="min-height:80px;margin-bottom:1rem;">
-                ${renderPrismLoaderMarkup({ icon: 'fas fa-terminal', text: '正在读取令牌列表', size: 'sm' })}
+            <div class="oauth-form-hint pat-intro-hint">
+                <i class="fas fa-shield-alt"></i>
+                <span>供本地 CLI / MCP Server / AI Agent 使用，仅授予<strong>只读检索</strong>与<strong>单文件下载</strong>权限（不继承管理员权限），遵循每日配额与设备风控，可随时吊销。</span>
             </div>
-            <form id="pat-create-form" style="border-top:1px dashed var(--border-color);padding-top:1rem;">
-                <div class="form-group" style="margin-bottom:0.7rem;">
-                    <label style="font-size:0.88rem;">令牌名称</label>
-                    <input type="text" id="pat-name-input" class="form-control" required maxlength="40" placeholder="例如：笔记本 Codex / 家用电脑">
-                </div>
-                <div style="display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;margin-bottom:0.8rem;">
-                    <div style="flex:1;min-width:140px;">
-                        <label style="font-size:0.85rem;display:block;margin-bottom:0.25rem;">有效期</label>
-                        <select id="pat-expire-select" class="form-control" style="padding:0.4rem 0.6rem;">
-                            <option value="30">30 天</option>
-                            <option value="90" selected>90 天（推荐）</option>
-                            <option value="180">180 天</option>
-                            <option value="365">365 天</option>
-                        </select>
-                    </div>
-                    <div style="flex:1;min-width:170px;">
-                        <label style="font-size:0.85rem;display:block;margin-bottom:0.25rem;">权限范围</label>
-                        <div style="display:flex;gap:0.8rem;font-size:0.85rem;align-items:center;padding-top:0.35rem;">
-                            <label style="display:inline-flex;align-items:center;gap:0.3rem;cursor:pointer;">
-                                <input type="checkbox" id="pat-scope-read" checked> 检索/查询
-                            </label>
-                            <label style="display:inline-flex;align-items:center;gap:0.3rem;cursor:pointer;">
-                                <input type="checkbox" id="pat-scope-download" checked> 单文件下载
-                            </label>
-                        </div>
-                    </div>
-                </div>
-                <button type="submit" id="pat-create-btn" class="primary-btn full-width">
-                    <i class="fas fa-plus"></i> 生成新令牌
-                </button>
-            </form>
+            <div id="pat-list-container" class="admin-scrollable-container oauth-clients-list"></div>
+            <div class="oauth-manage-footer">
+                <span id="pat-footer-count" class="pat-footer-count"></span>
+            </div>
         </div>
     `;
     document.body.appendChild(modal);
     modal.querySelector('#close-modal').onclick = () => closeAuthModal(modal);
 
-    const listContainer = modal.querySelector('#pat-list-container');
-    const createdBox = modal.querySelector('#pat-created-box');
-    const createdValue = modal.querySelector('#pat-created-value');
-    const copyBtn = modal.querySelector('#pat-copy-btn');
-    const form = modal.querySelector('#pat-create-form');
-    const createBtn = modal.querySelector('#pat-create-btn');
+    const listEl = modal.querySelector('#pat-list-container');
+    const footerCountEl = modal.querySelector('#pat-footer-count');
+    const openCreateBtn = modal.querySelector('#pat-open-create-btn');
+    const refreshBtn = modal.querySelector('#pat-refresh-btn');
 
-    copyBtn.onclick = async () => {
-        try {
-            await navigator.clipboard.writeText(createdValue.value);
-            showNotification('令牌已复制', 'success');
-        } catch {
-            createdValue.select();
-            document.execCommand('copy');
-            showNotification('令牌已复制', 'success');
-        }
-    };
+    function openTokenCreatedModal(tokenValue, tokenInfo) {
+        const loginCmd = `npx -y whut-resource-cli login --token ${tokenValue}`;
+        const secModal = document.createElement('div');
+        secModal.className = 'auth-modal';
+        secModal.innerHTML = `
+            <div class="auth-box oauth-edit-box">
+                <button type="button" id="close-pat-created" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <div class="oauth-success-header">
+                    <div class="oauth-success-icon"><i class="fas fa-check"></i></div>
+                    <h2 class="oauth-success-title">令牌创建成功</h2>
+                </div>
+                <div class="oauth-warning-box">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <p>${tokenInfo?.is_permanent
+                        ? '此令牌仅展示一次且<strong>永不过期</strong>，请仅在可信个人设备上使用；如怀疑泄露请立即吊销。'
+                        : '此令牌仅展示一次，关闭窗口后将无法再次查看，请立即复制并妥善保存。'}</p>
+                </div>
+                <div class="oauth-cred-result">
+                    <div class="oauth-cred-item">
+                        <div class="oauth-cred-label">${escapeHtml(tokenInfo?.name || '个人访问令牌')}</div>
+                        <div class="oauth-cred-value">${escapeHtml(tokenValue)}</div>
+                    </div>
+                    <div class="oauth-cred-item">
+                        <div class="oauth-cred-label">CLI 登录命令</div>
+                        <div class="oauth-cred-value">${escapeHtml(loginCmd)}</div>
+                    </div>
+                </div>
+                <div class="pat-cred-actions">
+                    <button type="button" id="copy-pat-token-btn" class="primary-btn"><i class="fas fa-copy"></i> 复制令牌</button>
+                    <button type="button" id="copy-pat-cmd-btn" class="secondary-btn"><i class="fas fa-terminal"></i> 复制命令</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(secModal);
+        secModal.querySelector('#close-pat-created').onclick = () => closeAuthModal(secModal);
+        secModal.querySelector('#copy-pat-token-btn').onclick = () => copyTextWithFeedback(tokenValue, '令牌');
+        secModal.querySelector('#copy-pat-cmd-btn').onclick = () => copyTextWithFeedback(loginCmd, '登录命令');
+    }
+
+    function openCreateTokenModal() {
+        const createModal = document.createElement('div');
+        createModal.className = 'auth-modal';
+        createModal.innerHTML = `
+            <div class="auth-box oauth-edit-box">
+                <button type="button" id="close-pat-create" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <h2 class="auth-title"><i class="fas fa-plus-circle"></i> 新建个人访问令牌</h2>
+                <form id="pat-create-form">
+                    <div class="form-group">
+                        <label for="pat-name-input">令牌名称 <span style="color:var(--accent-color);">*</span></label>
+                        <div class="input-with-icon">
+                            <i class="fas fa-tag"></i>
+                            <input type="text" id="pat-name-input" class="form-control" required maxlength="40" placeholder="如：笔记本 Codex、宿舍台式机">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>有效期</label>
+                        <div class="pat-expire-options" id="pat-expire-options">
+                            <button type="button" class="pat-expire-btn" data-days="30"><span>30 天</span></button>
+                            <button type="button" class="pat-expire-btn active" data-days="90"><span>90 天</span><small>推荐</small></button>
+                            <button type="button" class="pat-expire-btn" data-days="180"><span>180 天</span></button>
+                            <button type="button" class="pat-expire-btn" data-days="365"><span>365 天</span></button>
+                            <button type="button" class="pat-expire-btn pat-expire-btn--permanent" data-days="0"><span>永久</span><small>慎用</small></button>
+                        </div>
+                        <div class="oauth-warning-box pat-permanent-warning" id="pat-permanent-warning">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <p>永久令牌不会自动过期，一旦泄露将长期有效。请仅在可信的个人设备上使用，停用或怀疑泄露时请立即吊销。</p>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>权限范围</label>
+                        <div class="pat-scope-options">
+                            <label class="pat-scope-card checked">
+                                <input type="checkbox" id="pat-scope-read" checked>
+                                <span class="pat-scope-card-icon"><i class="fas fa-search"></i></span>
+                                <span class="pat-scope-card-body">
+                                    <span class="pat-scope-card-title">检索 / 查询</span>
+                                    <span class="pat-scope-card-desc">浏览目录、搜索、收藏与配额</span>
+                                </span>
+                                <i class="fas fa-check-circle pat-scope-card-check"></i>
+                            </label>
+                            <label class="pat-scope-card checked">
+                                <input type="checkbox" id="pat-scope-download" checked>
+                                <span class="pat-scope-card-icon"><i class="fas fa-download"></i></span>
+                                <span class="pat-scope-card-body">
+                                    <span class="pat-scope-card-title">单文件下载</span>
+                                    <span class="pat-scope-card-desc">按配额与风控下载单个文件</span>
+                                </span>
+                                <i class="fas fa-check-circle pat-scope-card-check"></i>
+                            </label>
+                        </div>
+                        <div class="oauth-form-hint"><i class="fas fa-lock"></i> 不包含上传、删除、留言或任何管理权限</div>
+                    </div>
+                    <button type="submit" id="pat-create-submit" class="primary-btn full-width">
+                        <i class="fas fa-key"></i> 生成令牌
+                    </button>
+                </form>
+            </div>
+        `;
+        document.body.appendChild(createModal);
+        createModal.querySelector('#close-pat-create').onclick = () => closeAuthModal(createModal);
+
+        let selectedDays = 90;
+        const expireBtns = createModal.querySelectorAll('.pat-expire-btn');
+        const permanentWarning = createModal.querySelector('#pat-permanent-warning');
+        expireBtns.forEach(btn => {
+            btn.onclick = () => {
+                selectedDays = Number(btn.getAttribute('data-days'));
+                expireBtns.forEach(b => b.classList.toggle('active', b === btn));
+                if (permanentWarning) {
+                    permanentWarning.classList.toggle('show', selectedDays === 0);
+                }
+            };
+        });
+
+        createModal.querySelectorAll('.pat-scope-card').forEach(card => {
+            const input = card.querySelector('input[type="checkbox"]');
+            input.addEventListener('change', () => {
+                card.classList.toggle('checked', input.checked);
+            });
+        });
+
+        const form = createModal.querySelector('#pat-create-form');
+        const submitBtn = createModal.querySelector('#pat-create-submit');
+        form.onsubmit = async (e) => {
+            e.preventDefault();
+            const name = createModal.querySelector('#pat-name-input').value.trim();
+            const scopes = [];
+            if (createModal.querySelector('#pat-scope-read').checked) scopes.push('read');
+            if (createModal.querySelector('#pat-scope-download').checked) scopes.push('download');
+            if (!name) {
+                showNotification('请输入令牌名称', 'error');
+                return;
+            }
+            if (scopes.length === 0) {
+                showNotification('请至少勾选一项权限', 'error');
+                return;
+            }
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 生成中...';
+            try {
+                const res = await fetch(API_ENDPOINTS.tokens, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ name, expiresInDays: selectedDays, scopes })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error || '生成失败');
+                closeAuthModal(createModal, () => {
+                    openTokenCreatedModal(data.token, data.token_info);
+                });
+                await loadTokens();
+            } catch (err) {
+                showNotification(err.message || '生成失败', 'error');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-key"></i> 生成令牌';
+            }
+        };
+    }
 
     async function loadTokens() {
+        listEl.innerHTML = renderPrismLoaderMarkup({ icon: 'fas fa-terminal', text: '正在读取个人访问令牌', size: 'sm' });
         try {
             const res = await fetch(API_ENDPOINTS.tokens, {
                 headers: { 'Authorization': `Bearer ${token}` }
@@ -1459,38 +1599,82 @@ function showPersonalTokensModal() {
                 throw new Error(data.error || '加载失败');
             }
             const tokens = data.tokens || [];
+            const activeCount = tokens.filter(t => !t.is_expired).length;
+            const maxActive = data.max_active || 5;
+            footerCountEl.textContent = `有效令牌 ${activeCount} / ${maxActive}`;
+
             if (tokens.length === 0) {
-                listContainer.innerHTML = '<div style="text-align:center;padding:1.2rem;color:var(--text-secondary);font-size:0.88rem;"><i class="fas fa-key" style="font-size:1.5rem;margin-bottom:0.4rem;display:block;opacity:0.6;"></i>暂无个人访问令牌</div>';
+                listEl.innerHTML = `
+                    <div class="oauth-empty-state">
+                        <i class="fas fa-terminal"></i>
+                        <p>暂无个人访问令牌</p>
+                        <span>点击右上角「新建」生成，即可接入 CLI 或本地 AI Agent</span>
+                    </div>
+                `;
                 return;
             }
-            listContainer.innerHTML = tokens.map(t => {
-                const scopesLabel = (t.scopes || []).map(s => s === 'download' ? '下载' : '只读').join(' / ');
-                const expiredBadge = t.is_expired ? '<span style="color:#e74c3c;font-size:0.75rem;margin-left:0.4rem;">已过期</span>' : '';
-                const lastUsed = t.last_used_at ? ` · 最近使用: ${formatDateLocal(t.last_used_at)}` : ' · 未使用';
+
+            listEl.innerHTML = tokens.map(t => {
+                const scopeChips = (t.scopes || []).map(s => (
+                    s === 'download'
+                        ? '<span class="pat-scope-chip"><i class="fas fa-download"></i>单文件下载</span>'
+                        : '<span class="pat-scope-chip"><i class="fas fa-search"></i>检索/查询</span>'
+                )).join('');
+                const statusBadge = t.is_expired
+                    ? '<span class="oauth-status-badge oauth-status-inactive">● 已过期</span>'
+                    : (t.is_permanent
+                        ? '<span class="oauth-status-badge pat-permanent-badge">● 永久</span>'
+                        : '<span class="oauth-status-badge oauth-status-active">● 有效</span>');
+                const expiryText = t.is_permanent || !t.expires_at
+                    ? '永不过期（请妥善保管）'
+                    : formatPatTime(t.expires_at);
+                const lastUsed = t.last_used_at ? `最近使用：${formatPatTime(t.last_used_at)}` : '尚未使用';
                 return `
-                    <div class="pat-item" style="display:flex;align-items:center;justify-content:space-between;padding:0.7rem 0.8rem;border:1px solid var(--border-color);border-radius:8px;margin-bottom:0.45rem;">
-                        <div style="flex:1;min-width:0;">
-                            <div style="font-weight:600;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                                ${escapeHtml(t.name)}${expiredBadge}
+                    <div class="oauth-client-card">
+                        <div class="oauth-client-main">
+                            <div class="oauth-client-header">
+                                <div class="oauth-client-title">
+                                    <strong class="oauth-client-name">${escapeHtml(t.name)}</strong>
+                                    ${statusBadge}
+                                </div>
+                                <div class="oauth-client-actions">
+                                    <button type="button" class="icon-btn danger oauth-action-btn pat-revoke-btn" data-id="${t.id}" data-name="${escapeHtml(t.name)}" title="吊销令牌">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div style="font-size:0.78rem;color:var(--text-secondary);font-family:monospace;margin-top:0.15rem;">
-                                ${escapeHtml(t.token_prefix)} · ${escapeHtml(scopesLabel)}
-                            </div>
-                            <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:0.15rem;">
-                                到期: ${formatDateLocal(t.expires_at)}${lastUsed}
+                            <div class="oauth-client-meta">
+                                <div class="oauth-meta-row" data-label="令牌前缀">
+                                    <i class="fas fa-fingerprint"></i>
+                                    <code class="oauth-code">${escapeHtml(t.token_prefix)}</code>
+                                </div>
+                                <div class="oauth-meta-row" data-label="权限范围">
+                                    <i class="fas fa-shield-alt"></i>
+                                    <span class="pat-scope-chips">${scopeChips}</span>
+                                </div>
+                                <div class="oauth-meta-row" data-label="使用状态">
+                                    <i class="fas fa-clock"></i>
+                                    <span>到期：${expiryText} · ${lastUsed}</span>
+                                </div>
                             </div>
                         </div>
-                        <button type="button" class="icon-btn pat-revoke-btn" data-id="${t.id}" data-name="${escapeHtml(t.name)}" title="吊销" style="color:var(--color-error,#e74c3c);margin-left:0.5rem;">
-                            <i class="fas fa-trash"></i>
-                        </button>
                     </div>
                 `;
             }).join('');
-            listContainer.querySelectorAll('.pat-revoke-btn').forEach(btn => {
+
+            listEl.querySelectorAll('.pat-revoke-btn').forEach(btn => {
                 btn.onclick = async () => {
                     const id = btn.getAttribute('data-id');
                     const name = btn.getAttribute('data-name');
-                    if (!confirm(`确定吊销令牌「${name}」吗？吊销后立即失效。`)) return;
+                    const confirmed = typeof showConfirmation === 'function'
+                        ? await showConfirmation({
+                            title: '吊销个人访问令牌',
+                            message: `确定吊销令牌「<strong>${escapeHtml(name)}</strong>」吗？<br><br>吊销后使用该令牌的 CLI / MCP 将立即失效。`,
+                            confirmText: '确认吊销',
+                            confirmClass: 'danger'
+                        })
+                        : confirm(`确定吊销令牌「${name}」吗？吊销后立即失效。`);
+                    if (!confirmed) return;
                     btn.disabled = true;
                     try {
                         const r = await fetch(`${API_ENDPOINTS.tokens}?id=${encodeURIComponent(id)}`, {
@@ -1508,50 +1692,17 @@ function showPersonalTokensModal() {
                 };
             });
         } catch (err) {
-            listContainer.innerHTML = `<div style="text-align:center;padding:1rem;color:var(--color-error,#e74c3c);font-size:0.85rem;">${escapeHtml(err.message || '加载失败')}</div>`;
+            footerCountEl.textContent = '';
+            listEl.innerHTML = `
+                <div class="oauth-error-state">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <p>${escapeHtml(err.message || '加载失败')}</p>
+                </div>
+            `;
         }
     }
 
-    form.onsubmit = async (e) => {
-        e.preventDefault();
-        const name = modal.querySelector('#pat-name-input').value.trim();
-        const expiresInDays = Number(modal.querySelector('#pat-expire-select').value);
-        const scopes = [];
-        if (modal.querySelector('#pat-scope-read').checked) scopes.push('read');
-        if (modal.querySelector('#pat-scope-download').checked) scopes.push('download');
-        if (!name) {
-            showNotification('请输入令牌名称', 'error');
-            return;
-        }
-        if (scopes.length === 0) {
-            showNotification('请至少勾选一项权限', 'error');
-            return;
-        }
-        createBtn.disabled = true;
-        createBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 生成中...';
-        try {
-            const res = await fetch(API_ENDPOINTS.tokens, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ name, expiresInDays, scopes })
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) throw new Error(data.error || '生成失败');
-            createdValue.value = data.token;
-            createdBox.style.display = 'block';
-            modal.querySelector('#pat-name-input').value = '';
-            showNotification('个人访问令牌已创建，请立即复制保存', 'success');
-            await loadTokens();
-        } catch (err) {
-            showNotification(err.message || '生成失败', 'error');
-        } finally {
-            createBtn.disabled = false;
-            createBtn.innerHTML = '<i class="fas fa-plus"></i> 生成新令牌';
-        }
-    };
-
+    openCreateBtn.onclick = openCreateTokenModal;
+    refreshBtn.onclick = loadTokens;
     loadTokens();
 }

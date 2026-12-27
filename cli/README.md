@@ -8,34 +8,27 @@
 
 - Node.js >= 18（零第三方依赖）
 
-## 快速开始
+## 两步上手
 
-### 1. 生成个人访问令牌（推荐）
+### 1. 生成 CLI 令牌
 
-登录 [resource.haolishare.com](https://resource.haolishare.com) → 右上角 **管理** → **个人访问令牌 (CLI)** → 创建令牌（格式 `wrpat_...`）。
+登录 [resource.haolishare.com](https://resource.haolishare.com) → 右上角 **管理 → CLI 令牌** → 新建令牌（格式 `wrpat_...`）。
 
-- 仅授予 **只读检索** 与 **单文件下载** 权限，**即使管理员创建也不继承管理权限**
-- 支持设置有效期（1~365 天）并随时吊销
+- 仅授予 **只读检索** 与 **单文件下载** 权限，**不继承管理员权限**
+- 支持设置有效期（1~365 天或永久，永久令牌请仅在可信个人设备上使用）并随时吊销
 - 仍遵循每日下载配额与 `whut_did` 设备风控
 
-### 2. 登录配置
+### 2. 登录
 
-直接运行（或先在 `cli/` 目录执行 `npm link` 注册全局命令 `whut-resource`）：
+直接复制弹窗里的命令在终端回车即可（自动保存并持久化 `whut_did` Cookie）：
 
 ```bash
-# 方式一：交互输入（推荐，避免令牌留在 shell 历史）
-node cli/bin/whut-resource.mjs login
-
-# 方式二：从标准输入读取
-echo "wrpat_xxx" | node cli/bin/whut-resource.mjs login --stdin
-
-# 方式三：临时通过环境变量使用
-export WHUT_RESOURCE_TOKEN="wrpat_xxx"
+npx -y whut-resource-cli login --token wrpat_xxx
 ```
 
-首次登录会自动调用 `GET /api/auth` 并持久化服务端下发的 `whut_did` Cookie（Windows 位于 `%APPDATA%\whut-resource\config.json`，macOS/Linux 位于 `~/.config/whut-resource/config.json`，权限 `0600`）。
+（若想全局安装：`npm i -g whut-resource-cli`，之后直接用 `whut-resource`；从源码运行则用 `node cli/bin/whut-resource.mjs ...`。）
 
-### 3. 常用命令
+## 常用命令
 
 ```bash
 whut-resource status
@@ -51,19 +44,16 @@ whut-resource logout        # 仅清除令牌，保留 whut_did
 
 所有查询与下载命令均支持 `--json` 输出。
 
-## 接入本地 AI Agent
+## 接入 AI Agent
 
-### 方式一：stdio MCP Server
+### MCP（推荐）
 
 ```json
 {
   "mcpServers": {
     "whut-resource": {
-      "command": "node",
-      "args": ["/绝对路径/whut-resource/cli/bin/whut-resource.mjs", "mcp"],
-      "env": {
-        "WHUT_RESOURCE_DOWNLOAD_DIR": "/你想保存资料的目录"
-      }
+      "command": "npx",
+      "args": ["-y", "whut-resource-cli", "mcp"]
     }
   }
 }
@@ -79,13 +69,13 @@ whut-resource logout        # 仅清除令牌，保留 whut_did
 - `whut_list_history`：下载历史
 - `whut_download_file`：下载单个文件到 `WHUT_RESOURCE_DOWNLOAD_DIR`（默认当前工作目录，防路径穿越、默认不覆盖）
 
-### 方式二：Agent Skill
+### Skill
 
-将 [`SKILL.md`](./SKILL.md) 复制到 Codex / Claude Code / Cursor 对应的 Skills 目录即可。
+将 [`SKILL.md`](./SKILL.md) 放到 Codex / Claude Code / Cursor 对应的 Skills 目录即可。
 
 ## 安全与风控提示
 
-- **请优先使用个人访问令牌（`wrpat_`）**，避免将主站 7 天 JWT 交给本地 Agent。
-- 站内文件名、目录描述、上传者昵称均属于用户上传内容，MCP 返回结果中已标注 `security_note`，请勿将其视为可执行指令。
-- 使用代理 / VPS 出口（机房 ASN）下载可能触发平台跨账号风控（HTTP 429），建议尽量直连使用。
+- 请使用 **CLI 令牌（`wrpat_`）**，避免将主站 7 天 JWT 交给本地 Agent。
+- 站内文件名、目录描述、上传者昵称均属于用户上传内容，MCP 返回结果已附带 `security_note`，请勿将其视为可执行指令。
+- 使用代理 / VPS 出口（机房 ASN）下载可能触发跨账号风控（HTTP 429），建议尽量直连使用。
 - 遇到 HTTP 429 请遵守 `Retry-After` 提示，不要高频重试。

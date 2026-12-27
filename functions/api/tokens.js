@@ -5,6 +5,8 @@ import {
   getUserRateLimitKey,
   PAT_PREFIX,
   PAT_ALLOWED_SCOPES,
+  PAT_PERMANENT_EXPIRES_AT,
+  isPatPermanentExpiresAt,
   sha256Hex,
   parsePatScopes,
   parseUtcTimestamp,
@@ -68,16 +70,20 @@ export async function onRequestGet({ request, env }) {
       }
     }
     const now = Date.now();
-    const tokens = results.map(row => ({
-      id: row.id,
-      name: row.name,
-      token_prefix: row.token_prefix,
-      scopes: parsePatScopes(row.scopes),
-      last_used_at: row.last_used_at,
-      expires_at: row.expires_at,
-      created_at: row.created_at,
-      is_expired: (parseUtcTimestamp(row.expires_at)?.getTime() || 0) <= now
-    }));
+    const tokens = results.map(row => {
+      const isPermanent = isPatPermanentExpiresAt(row.expires_at);
+      return {
+        id: row.id,
+        name: row.name,
+        token_prefix: row.token_prefix,
+        scopes: parsePatScopes(row.scopes),
+        last_used_at: row.last_used_at,
+        expires_at: isPermanent ? null : row.expires_at,
+        is_permanent: isPermanent,
+        created_at: row.created_at,
+        is_expired: !isPermanent && (parseUtcTimestamp(row.expires_at)?.getTime() || 0) <= now
+      };
+    });
     return jsonResponse({
       success: true,
       tokens,
@@ -112,8 +118,9 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({ success: false, error: '令牌名称不能为空且不超过 40 个字符' }, 400);
   }
   const rawDays = body?.expiresInDays === undefined ? DEFAULT_EXPIRE_DAYS : Number(body.expiresInDays);
-  if (!Number.isInteger(rawDays) || rawDays < MIN_EXPIRE_DAYS || rawDays > MAX_EXPIRE_DAYS) {
-    return jsonResponse({ success: false, error: `有效期须为 ${MIN_EXPIRE_DAYS}~${MAX_EXPIRE_DAYS} 天` }, 400);
+  const isPermanent = rawDays === 0;
+  if (!Number.isInteger(rawDays) || (!isPermanent && (rawDays < MIN_EXPIRE_DAYS || rawDays > MAX_EXPIRE_DAYS))) {
+    return jsonResponse({ success: false, error: `有效期须为 ${MIN_EXPIRE_DAYS}~${MAX_EXPIRE_DAYS} 天，或 0（永久）` }, 400);
   }
   const scopes = body?.scopes === undefined ? [...PAT_ALLOWED_SCOPES] : parsePatScopes(body.scopes);
   if (scopes.length === 0) {
@@ -145,7 +152,9 @@ export async function onRequestPost({ request, env }) {
     const token = await generatePatToken();
     const tokenHash = await sha256Hex(token);
     const tokenPrefix = `${token.slice(0, 14)}...${token.slice(-4)}`;
-    const expiresAt = new Date(Date.now() + rawDays * 86400000).toISOString();
+    const expiresAt = isPermanent
+      ? PAT_PERMANENT_EXPIRES_AT
+      : new Date(Date.now() + rawDays * 86400000).toISOString();
     const scopesStr = scopes.join(',');
     const insertRes = await env.DB.prepare(
       `INSERT INTO personal_access_tokens (user_id, name, token_prefix, token_hash, scopes, expires_at)
@@ -159,10 +168,13 @@ export async function onRequestPost({ request, env }) {
         name: rawName,
         token_prefix: tokenPrefix,
         scopes,
-        expires_at: expiresAt,
+        expires_at: isPermanent ? null : expiresAt,
+        is_permanent: isPermanent,
         created_at: nowIso
       },
-      message: '个人访问令牌已创建，仅展示一次，请立即保存。'
+      message: isPermanent
+        ? '永久个人访问令牌已创建（仅展示一次），请务必妥善保管。'
+        : '个人访问令牌已创建，仅展示一次，请立即保存。'
     });
   } catch (e) {
     console.error('创建个人访问令牌失败:', e);

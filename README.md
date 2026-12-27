@@ -460,7 +460,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 | OAuth 授权流水（含 IP、User-Agent） | D1 `oauth_authorizations` | 90 天 |
 | 站内通知 | D1 `notifications` | 60 天 |
 | 收藏与文件夹订阅 | D1 `favorites` / `folder_subscriptions` | 账号存续期间 |
-| 个人访问令牌（仅存 SHA-256 哈希、前缀、权限与到期时间） | D1 `personal_access_tokens` | 1~365 天，或用户吊销为止 |
+| 个人访问令牌（仅存 SHA-256 哈希、前缀、权限与到期时间） | D1 `personal_access_tokens` | 1~365 天或永久，直至过期或用户吊销 |
 | 上传文件 | R2 `resource` 桶 | 直至删除 |
 | 匿名设备标识（`whut_did`） | 浏览器 `HttpOnly` Cookie（HMAC 签名） | 180 天 |
 | 登录令牌与偏好 | 浏览器 localStorage | 令牌 7 天，其余手动清除 |

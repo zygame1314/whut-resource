@@ -78,7 +78,7 @@ export class WhutResourceClient {
 
   requireToken() {
     if (!this.token) {
-      throw new Error('尚未登录。请先在网页「管理 → 个人访问令牌 (CLI)」生成令牌，然后运行 `whut-resource login` 或设置环境变量 WHUT_RESOURCE_TOKEN。');
+      throw new Error('尚未登录。请先在网页「管理 → CLI 令牌」生成令牌，然后运行 `whut-resource login` 或设置环境变量 WHUT_RESOURCE_TOKEN。');
     }
   }
 
