@@ -1582,11 +1582,12 @@ export async function getUserFromRequest(request, env, options = {}) {
       ).bind(row.pat_id).run().catch(() => {});
       if (typeof options.waitUntil === 'function') options.waitUntil(updateTask);
     }
+    const isOriginalAdmin = row.role === 'admin' || row.role === 'super_admin';
     return {
       id: row.id,
       email: row.email,
       nickname: row.nickname,
-      // 个人访问令牌遵循最小权限原则，不继承管理员/超管权限
+      // 个人访问令牌遵循最小权限原则，不继承管理员/超管权限（仅通过 unlimited_quota 保留无限下载配额）
       role: 'user',
       quota_limit: row.quota_limit,
       quota_used: row.quota_used,
@@ -1604,7 +1605,8 @@ export async function getUserFromRequest(request, env, options = {}) {
         prefix: row.pat_prefix,
         scopes,
         expires_at: isPermanent ? null : row.pat_expires_at,
-        is_permanent: isPermanent
+        is_permanent: isPermanent,
+        unlimited_quota: isOriginalAdmin
       }
     };
   }

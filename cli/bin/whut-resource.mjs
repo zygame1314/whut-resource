@@ -120,7 +120,11 @@ function formatStatus(data) {
     const expiryLabel = data.token_info.is_permanent || !data.token_info.expires_at ? '永不过期' : data.token_info.expires_at;
     lines.push(`令牌权限: ${(data.token_info.scopes || []).join(', ')} · 到期: ${expiryLabel}`);
   }
-  lines.push(`今日配额: 已用 ${u.quota_used ?? 0} / ${u.quota_limit ?? 0}（剩余 ${u.quota_remaining ?? 0}）${u.quota_capped ? ' [新号 48h 限额]' : ''}`);
+  if (data.token_info?.unlimited_quota) {
+    lines.push('今日配额: 无限（管理员令牌，接口限流仍生效）');
+  } else {
+    lines.push(`今日配额: 已用 ${u.quota_used ?? 0} / ${u.quota_limit ?? 0}（剩余 ${u.quota_remaining ?? 0}）${u.quota_capped ? ' [新号 48h 限额]' : ''}`);
+  }
   if (data.maintenance) {
     lines.push(`维护状态: 维护中 (${data.maintenance_message || ''})`);
   }

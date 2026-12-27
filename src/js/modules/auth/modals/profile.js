@@ -1410,7 +1410,7 @@ function showPersonalTokensModal() {
             </div>
             <div class="oauth-form-hint pat-intro-hint">
                 <i class="fas fa-shield-alt"></i>
-                <span>供本地 CLI / MCP Server / AI Agent 使用，仅授予<strong>只读检索</strong>与<strong>单文件下载</strong>权限（不继承管理员权限），遵循每日配额与设备风控，可随时吊销。</span>
+                <span>供本地 CLI / MCP Server / AI Agent 使用，仅授予<strong>只读检索</strong>与<strong>单文件下载</strong>权限（不继承管理与写权限；管理员令牌保留无限下载配额，接口限流仍生效）。</span>
             </div>
             <div id="pat-list-container" class="admin-scrollable-container oauth-clients-list"></div>
             <div class="oauth-manage-footer">

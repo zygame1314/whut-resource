@@ -163,7 +163,8 @@ async function recordAndGuardDownload(context, { user, key, fileSize, effectiveD
       return { allowed: true };
     }
 
-    if (!isAdmin(user)) {
+    const hasUnlimitedQuota = isAdmin(user) || Boolean(user._auth?.unlimited_quota);
+    if (!hasUnlimitedQuota) {
       if (!isOfficeSignedPath) {
         const riskCheck = await checkDownloadRiskGuards(env, {
           request,

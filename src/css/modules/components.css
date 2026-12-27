@@ -15911,8 +15911,18 @@ input#prompt-input {
     }
 
     .pat-manage-modal .oauth-client-actions {
+        display: flex;
+        grid-template-columns: none;
         width: auto;
         align-self: center;
+        flex-shrink: 0;
+    }
+
+    .pat-manage-modal .oauth-action-btn {
+        width: 34px !important;
+        height: 34px !important;
+        border-radius: 10px !important;
+        flex-shrink: 0;
     }
 
     .pat-intro-hint {
