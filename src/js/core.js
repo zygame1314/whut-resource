@@ -1622,6 +1622,68 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1, shou
                         files: [...(receivedData.files || [])]
                     };
                     let processedData = sortData(currentRawData, currentSortOption);
+                    if (highlightKey) {
+                        const findKeyIndex = (data) => {
+                            const dirs = data.directories || [];
+                            const files = data.files || [];
+                            const dirIdx = dirs.findIndex(d => d.key === highlightKey);
+                            if (dirIdx >= 0) return dirIdx;
+                            const fileIdx = files.findIndex(f => f.key === highlightKey);
+                            return fileIdx >= 0 ? dirs.length + fileIdx : -1;
+                        };
+                        let foundIdx = findKeyIndex(processedData);
+                        const MAX_HIGHLIGHT_FETCHES = 9;
+                        let fetches = 0;
+                        while (foundIdx === -1 && currentHasMore && currentCursor && fetches < MAX_HIGHLIGHT_FETCHES) {
+                            fetches++;
+                            try {
+                                const moreParams = new URLSearchParams();
+                                moreParams.append('prefix', prefix);
+                                moreParams.append('c_is_dir', currentCursor.is_dir);
+                                moreParams.append('c_is_link', currentCursor.is_link);
+                                moreParams.append('c_name', currentCursor.name);
+                                moreParams.append('c_key', currentCursor.key);
+                                const moreResp = await fetch(`${FILES_API_URL}?${moreParams.toString()}`, {
+                                    method: 'GET',
+                                    headers: { 'Authorization': `Bearer ${token}` },
+                                });
+                                const moreResult = await moreResp.json();
+                                if (!moreResp.ok || !moreResult.success) break;
+                                const moreDirs = moreResult.directories || [];
+                                const moreFiles = moreResult.files || [];
+                                if (moreDirs.length === 0 && moreFiles.length === 0) break;
+                                receivedData.directories.push(...moreDirs);
+                                receivedData.files.push(...moreFiles);
+                                currentRawData.directories.push(...moreDirs);
+                                currentRawData.files.push(...moreFiles);
+                                currentCursor = moreResult.cursor || null;
+                                currentHasMore = moreResult.hasMore || false;
+                                if (directoryCache[prefix]) {
+                                    directoryCache[prefix].cursor = currentCursor;
+                                    directoryCache[prefix].hasMore = currentHasMore;
+                                }
+                                processedData = sortData(currentRawData, currentSortOption);
+                                foundIdx = findKeyIndex(processedData);
+                            } catch (locErr) {
+                                console.warn('自动翻页定位分享文件失败:', locErr);
+                                break;
+                            }
+                        }
+                        if (foundIdx >= 0) {
+                            const targetPage = Math.floor(foundIdx / itemsPerPage) + 1;
+                            if (currentPage !== targetPage) {
+                                currentPage = targetPage;
+                                try {
+                                    const pageUrl = new URL(window.location);
+                                    if (targetPage > 1) pageUrl.searchParams.set('page', targetPage);
+                                    else pageUrl.searchParams.delete('page');
+                                    window.history.replaceState({ prefix, searchTerm: '', page: targetPage }, '', pageUrl.toString());
+                                } catch (_) { }
+                            }
+                        } else if (!currentHasMore || fetches >= MAX_HIGHLIGHT_FETCHES) {
+                            highlightKey = null;
+                        }
+                    }
                     const allDirs = processedData.directories || [];
                     const allFiles = processedData.files || [];
                     const totalFilesAndDirs = allDirs.length + allFiles.length;

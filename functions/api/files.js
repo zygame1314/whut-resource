@@ -369,7 +369,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
             let stmt, params;
             if (cursor) {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
+                    SELECT f.id, f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            d.downloaded_at
                     FROM downloads d
                     JOIN files f ON d.file_key = f.key
@@ -380,7 +380,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
                 params = [user.id, cursor, limit + 1];
             } else {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
+                    SELECT f.id, f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            d.downloaded_at
                     FROM downloads d
                     JOIN files f ON d.file_key = f.key
@@ -413,7 +413,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
             let stmt, params;
             if (cursor) {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
+                    SELECT f.id, f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            fav.created_at AS favorited_at
                     FROM favorites fav
                     JOIN files f ON fav.file_key = f.key
@@ -424,7 +424,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
                 params = [user.id, cursor, limit + 1];
             } else {
                 stmt = DB.prepare(`
-                    SELECT f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
+                    SELECT f.id, f.key, f.name, f.parent_path, f.is_directory, f.is_link, f.link_url, f.size, f.downloads, f.contentType, f.uploader_id,
                            fav.created_at AS favorited_at
                     FROM favorites fav
                     JOIN files f ON fav.file_key = f.key
