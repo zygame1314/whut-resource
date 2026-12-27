@@ -1,6 +1,6 @@
 {
   "name": "whut-resource-cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local CLI and stdio MCP server for WHUT Resource (personal use)",
   "type": "module",
   "license": "AGPL-3.0-or-later",

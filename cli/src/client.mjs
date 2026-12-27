@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { loadConfig, saveConfig, USER_AGENT } from './config.mjs';
+import { loadConfig, saveConfig, getConfigPath, USER_AGENT } from './config.mjs';
 
 const AI_SEARCH_MIN_INTERVAL_MS = 3000;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -68,15 +68,42 @@ export function formatBytes(bytes) {
 
 export class WhutResourceClient {
   constructor(overrides = {}) {
+    this._overrides = {
+      baseUrl: overrides.baseUrl ? overrides.baseUrl.replace(/\/+$/, '') : undefined,
+      token: overrides.token !== undefined ? overrides.token : undefined
+    };
+    this.persistCookies = overrides.persistCookies !== false;
+    this._configStamp = null;
+    this.baseUrl = '';
+    this.token = '';
+    this.deviceCookie = '';
+    this.lastAiSearchAt = 0;
+    this.reloadConfig({ force: true });
+  }
+
+  _readConfigStamp() {
+    try {
+      const stat = fs.statSync(getConfigPath());
+      return `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return 'missing';
+    }
+  }
+
+  reloadConfig({ force = false } = {}) {
+    const stamp = this._readConfigStamp();
+    if (!force && stamp === this._configStamp) return false;
     const cfg = loadConfig();
-    this.baseUrl = overrides.baseUrl ? overrides.baseUrl.replace(/\/+$/, '') : cfg.baseUrl;
-    this.token = overrides.token !== undefined ? overrides.token : cfg.token;
+    this.baseUrl = this._overrides.baseUrl || cfg.baseUrl;
+    this.token = this._overrides.token !== undefined ? this._overrides.token : cfg.token;
     this.deviceCookie = cfg.deviceCookie || '';
     this.lastAiSearchAt = cfg.lastAiSearchAt || 0;
-    this.persistCookies = overrides.persistCookies !== false;
+    this._configStamp = stamp;
+    return true;
   }
 
   requireToken() {
+    this.reloadConfig();
     if (!this.token) {
       throw new Error('尚未登录。请先在网页「管理 → CLI 令牌」生成令牌，然后运行 `whut-resource login` 或设置环境变量 WHUT_RESOURCE_TOKEN。');
     }
@@ -103,6 +130,7 @@ export class WhutResourceClient {
       this.deviceCookie = did;
       if (this.persistCookies) {
         saveConfig({ deviceCookie: did });
+        this._configStamp = this._readConfigStamp();
       }
     }
   }
@@ -191,6 +219,7 @@ export class WhutResourceClient {
     const q = String(query || '').trim();
     if (!q) throw new Error('搜索描述不能为空');
     const safeTopK = Math.min(Math.max(parseInt(String(topK), 10) || 15, 1), 50);
+    this.reloadConfig();
     if (!skipThrottle) {
       const elapsed = Date.now() - this.lastAiSearchAt;
       if (this.lastAiSearchAt > 0 && elapsed < AI_SEARCH_MIN_INTERVAL_MS) {
@@ -201,6 +230,7 @@ export class WhutResourceClient {
     this.lastAiSearchAt = Date.now();
     if (this.persistCookies) {
       saveConfig({ lastAiSearchAt: this.lastAiSearchAt });
+      this._configStamp = this._readConfigStamp();
     }
     return await this.fetchJson('/api/ai-search', { query: { query: q, topK: safeTopK } });
   }
