@@ -62,6 +62,7 @@ function updateAuthUI() {
                     <button id="change-pwd-btn" class="dropdown-item"><i class="fas fa-key"></i> 修改密码</button>
                     <button id="change-email-btn" class="dropdown-item"><i class="fas fa-envelope"></i> 修改邮箱</button>
                     <button id="manage-passkeys-btn" class="dropdown-item"><i class="fas fa-fingerprint"></i> 通行密钥管理</button>
+                    <button id="manage-tokens-btn" class="dropdown-item"><i class="fas fa-terminal"></i> 个人访问令牌 (CLI)</button>
                     <a href="terms.html" class="dropdown-item" target="_blank" rel="noopener"><i class="fas fa-file-signature"></i> 用户协议</a>
                     <a href="privacy.html" class="dropdown-item" target="_blank" rel="noopener"><i class="fas fa-user-shield"></i> 隐私政策</a>
             `;
@@ -141,6 +142,8 @@ function updateAuthUI() {
                 if (changeEmailBtn) changeEmailBtn.addEventListener('click', showChangeEmailModal);
                 const managePasskeysBtn = document.getElementById('manage-passkeys-btn');
                 if (managePasskeysBtn) managePasskeysBtn.addEventListener('click', showPasskeyManageModal);
+                const manageTokensBtn = document.getElementById('manage-tokens-btn');
+                if (manageTokensBtn && typeof showPersonalTokensModal === 'function') manageTokensBtn.addEventListener('click', showPersonalTokensModal);
                 if (isAdmin(currentUser)) {
                     const adminLogsBtn = document.getElementById('admin-logs-btn');
                     if (adminLogsBtn) adminLogsBtn.addEventListener('click', showAdminLogsModal);

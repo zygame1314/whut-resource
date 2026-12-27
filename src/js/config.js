@@ -35,6 +35,7 @@ const API_ENDPOINTS = {
     maintenance: `${API_BASE}/api/maintenance`,
     urlSafety: `${API_BASE}/api/url-safety`,
     passkey: `${API_BASE}/api/passkey`,
+    tokens: `${API_BASE}/api/tokens`,
     siteStats: `${API_BASE}/api/site-stats`,
     userRole: `${API_BASE}/api/admin-management`,
     oauth: `${API_BASE}/api/oauth`,

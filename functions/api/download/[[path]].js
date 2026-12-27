@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, isPatToken, getUserFromRequest, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
@@ -361,13 +361,27 @@ export async function onRequest(context) {
     if (!token) {
       return new Response(JSON.stringify({ success: false, error: '未授权：缺少令牌。' }), { status: 401, headers: addCorsHeaders() });
     }
-    const userPayload = await verifyToken(token, requireJwtSecret(env));
-    if (!userPayload) {
-      return new Response(JSON.stringify({ success: false, error: '未授权：令牌无效。' }), { status: 401, headers: addCorsHeaders() });
-    }
-    const user = await env.DB.prepare('SELECT id, role, is_banned, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userPayload.id).first();
-    if (!user) {
-      return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders() });
+    let user = null;
+    if (isPatToken(token)) {
+      user = await getUserFromRequest(request, env, {
+        allowPat: true,
+        requiredScope: 'download',
+        allowQueryToken: true,
+        allowBanned: true,
+        waitUntil: context.waitUntil
+      });
+      if (!user) {
+        return new Response(JSON.stringify({ success: false, error: '未授权：个人访问令牌无效、已过期或缺少下载权限。' }), { status: 401, headers: addCorsHeaders() });
+      }
+    } else {
+      const userPayload = await verifyToken(token, requireJwtSecret(env));
+      if (!userPayload) {
+        return new Response(JSON.stringify({ success: false, error: '未授权：令牌无效。' }), { status: 401, headers: addCorsHeaders() });
+      }
+      user = await env.DB.prepare('SELECT id, role, is_banned, school_id, created_at, quota_limit, quota_used, last_download_date FROM users WHERE id = ?').bind(userPayload.id).first();
+      if (!user) {
+        return new Response(JSON.stringify({ success: false, error: '用户未找到。' }), { status: 401, headers: addCorsHeaders() });
+      }
     }
     if (user.is_banned) {
       return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });

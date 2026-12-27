@@ -589,3 +589,19 @@ CREATE TABLE IF NOT EXISTS folder_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_folder_subs_folder ON folder_subscriptions(folder_key);
 CREATE INDEX IF NOT EXISTS idx_folder_subs_user_time ON folder_subscriptions(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS personal_access_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    token_prefix TEXT NOT NULL,
+    token_hash TEXT UNIQUE NOT NULL,
+    scopes TEXT NOT NULL DEFAULT 'read,download',
+    last_used_at DATETIME DEFAULT NULL,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME DEFAULT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_pat_user_active ON personal_access_tokens(user_id, revoked_at, expires_at);
+CREATE INDEX IF NOT EXISTS idx_pat_expires ON personal_access_tokens(expires_at);

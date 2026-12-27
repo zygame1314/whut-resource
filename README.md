@@ -55,6 +55,7 @@
 - 仅限 `@whut.edu.cn` 邮箱注册 + 邮箱验证
 - 武汉理工统一认证 (CAS/SSO) 登录
 - **Passkey / WebAuthn** 无密码登录
+- **个人访问令牌（PAT）与本地 CLI / MCP Server**：仅授予只读检索与单文件下载权限（不继承管理员权限），支持哈希存储、有效期设置与随时吊销；配套零依赖 `cli/` 工具、stdio MCP Server 与 `SKILL.md`
 - **统一人机验证网关**：PoW + 触发式原生 SVG 验证码，注册/重置/登录防刷
 - 隐私浏览器 / 无 GPU 环境可走“加强人机验证”降级
 - JWT 认证 + 角色权限（user / admin / super_admin）
@@ -237,6 +238,7 @@
 │       ├── file-boosts.js      # 文件助推/评论 + AI 审核
 │       ├── notifications.js    # 站内通知
 │       ├── passkey.js          # Passkey/WebAuthn
+│       ├── tokens.js           # 个人访问令牌（PAT）管理
 │       ├── reindex.js          # 向量索引重建 / 文件任务重试
 │       ├── site-stats.js       # 站点统计
 │       ├── sso-utils.js        # SSO/CAS 工具（RSA 验签）
@@ -265,14 +267,19 @@
 ├── lib/                        # 第三方库（由 sync-deps.js 同步，pdfjs 手动维护）
 ├── docs/
 │   └── SSO集成教程.md           # OAuth2/OIDC 接入文档
+├── cli/                        # 本地 CLI、stdio MCP Server 与 SKILL.md（零第三方依赖）
+│   ├── bin/whut-resource.mjs   # CLI 入口
+│   ├── src/                    # config / client / mcp
+│   ├── SKILL.md                # AI Agent 技能说明
+│   └── README.md               # CLI 与 MCP 接入指南
 ├── dist/                       # 生产构建产物（npm run build 输出）
-├── schema.sql                  # D1 数据库 Schema（30 张表 + files_fts 虚拟表）
+├── schema.sql                  # D1 数据库 Schema（31 张表 + files_fts 虚拟表）
 └── build.js                    # 构建入口
 ```
 
 ### 数据库表（schema.sql）
 
-`users` `files` `files_fts`(FTS5 虚拟表) `downloads` `announcements` `guestbook` `guestbook_likes` `file_reactions` `pending_registrations` `pending_resets` `pending_email_changes` `system_stats` `admin_logs` `system_cache` `admin_requests` `login_attempts` `file_boosts` `vector_sync_failures` `file_task_failures` `maintenance_jobs` `user_passkeys` `oauth_clients` `oauth_authorization_codes` `oauth_access_tokens` `oauth_authorizations` `pow_challenges` `todos` `todo_guestbook` `favorites` `folder_subscriptions` `notifications`
+`users` `files` `files_fts`(FTS5 虚拟表) `downloads` `announcements` `guestbook` `guestbook_likes` `file_reactions` `pending_registrations` `pending_resets` `pending_email_changes` `system_stats` `admin_logs` `system_cache` `admin_requests` `login_attempts` `file_boosts` `vector_sync_failures` `file_task_failures` `maintenance_jobs` `user_passkeys` `personal_access_tokens` `oauth_clients` `oauth_authorization_codes` `oauth_access_tokens` `oauth_authorizations` `pow_challenges` `todos` `todo_guestbook` `favorites` `folder_subscriptions` `notifications`
 
 > **时间约定**：D1 中的所有时间统一为 UTC。字符串存在两种来源——SQLite 默认 `CURRENT_TIMESTAMP` 写入 `YYYY-MM-DD HH:MM:SS`（无时区标记），业务代码写入 `toISOString()` 得到 `...T...Z`。
 > - 后端统一用 `parseUtcTimestamp`（[functions/utils.js](functions/utils.js)）解析，数据库内比较保持同格式或用 `julianday()`/`datetime()`，不要让两种格式直接比较。
@@ -381,7 +388,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 
 > **失败兜底**：队列消费失败会记录到 `file_task_failures` 表（写入时自动清理 7 天前已解决记录），可通过 `/api/reindex` 的 `action=retryFileTasks` 重试、`action=fileTaskFailures` 查询、`action=clearFileTaskFailures` 清理；向量同步失败记录在 `vector_sync_failures`，通过 `action=retryFailed` / `action=clearFailures` 处理。
 
-> **数据库初始化**：调用 `/api/sync`（`action=init`）会执行 `ensureSchema`，自动创建缺失的表（含 `oauth_authorizations` 授权流水表及其索引）并将 `maintenance_jobs` 索引迁移为 `(created_at DESC)`、删除废弃索引 `idx_vector_sync_file_id`。
+> **数据库初始化**：调用 `/api/sync`（`action=init`）会执行 `ensureSchema`，自动创建缺失的表（含 `oauth_authorizations`、`personal_access_tokens` 及其索引）并将 `maintenance_jobs` 索引迁移为 `(created_at DESC)`、删除废弃索引 `idx_vector_sync_file_id`。
 
 ### 环境变量 / Secret
 
@@ -425,6 +432,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 | `/api/file-boosts` | GET/POST | 文件助推/评论（含 AI 审核） |
 | `/api/notifications` | GET/POST/DELETE | 站内通知（列表 / 已读 / 删除） |
 | `/api/passkey` | POST/DELETE | Passkey/WebAuthn 凭证 |
+| `/api/tokens` | GET/POST/DELETE | 个人访问令牌（PAT，仅网页 JWT 可管理；令牌仅限只读检索与单文件下载） |
 | `/api/reindex` | POST | 向量索引重建；`action=reindexAsync` 异步任务、`action=jobStatus` 查询进度、`action=retryFailed`/`clearFailures` 处理向量失败、`action=retryFileTasks`/`fileTaskFailures`/`clearFileTaskFailures` 处理文件任务失败 |
 | `/api/site-stats` | GET | 站点统计 |
 | `/api/sync` | POST | R2/D1/Vectorize 数据同步；`action=startSync`/`startCleanup` 提交异步分片任务（返回 jobId）、`action=jobStatus` 查询进度、`action=init` 初始化表与索引、`action=repair` 修复目录 |
@@ -452,6 +460,7 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 | OAuth 授权流水（含 IP、User-Agent） | D1 `oauth_authorizations` | 90 天 |
 | 站内通知 | D1 `notifications` | 60 天 |
 | 收藏与文件夹订阅 | D1 `favorites` / `folder_subscriptions` | 账号存续期间 |
+| 个人访问令牌（仅存 SHA-256 哈希、前缀、权限与到期时间） | D1 `personal_access_tokens` | 1~365 天，或用户吊销为止 |
 | 上传文件 | R2 `resource` 桶 | 直至删除 |
 | 匿名设备标识（`whut_did`） | 浏览器 `HttpOnly` Cookie（HMAC 签名） | 180 天 |
 | 登录令牌与偏好 | 浏览器 localStorage | 令牌 7 天，其余手动清除 |

@@ -233,6 +233,32 @@ async function ensureSchema(DB) {
             console.error('Failed to create oauth_authorizations:', createError);
         }
     }
+    try {
+        await DB.prepare('SELECT 1 FROM personal_access_tokens LIMIT 1').run();
+    } catch (e) {
+        console.log('Creating personal_access_tokens table...');
+        try {
+            await DB.prepare(`CREATE TABLE IF NOT EXISTS personal_access_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                token_prefix TEXT NOT NULL,
+                token_hash TEXT UNIQUE NOT NULL,
+                scopes TEXT NOT NULL DEFAULT 'read,download',
+                last_used_at DATETIME DEFAULT NULL,
+                expires_at DATETIME NOT NULL,
+                revoked_at DATETIME DEFAULT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )`).run();
+            await DB.batch([
+                DB.prepare('CREATE INDEX IF NOT EXISTS idx_pat_user_active ON personal_access_tokens(user_id, revoked_at, expires_at)'),
+                DB.prepare('CREATE INDEX IF NOT EXISTS idx_pat_expires ON personal_access_tokens(expires_at)')
+            ]);
+        } catch (createError) {
+            console.error('Failed to create personal_access_tokens:', createError);
+        }
+    }
     await migrateIndexes(DB);
 }
 async function migrateIndexes(DB) {

@@ -79,7 +79,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
         if (env.AI_BOT_TOKEN && token === env.AI_BOT_TOKEN) {
             user = { id: 0, role: 'bot', username: 'AI_BOT' };
         } else {
-            user = await getUserFromRequest(request, env);
+            user = await getUserFromRequest(request, env, { allowPat: true, requiredScope: 'read', waitUntil });
         }
     }
     if (!user) {
@@ -97,6 +97,21 @@ export async function onRequestGet({ request, env, waitUntil }) {
     }
     const url = new URL(request.url);
     const action = url.searchParams.get('action');
+    if (user._auth?.type === 'pat') {
+        if (!checkRateLimit(getUserRateLimitKey(user, 'files-pat'), 60)) {
+            return new Response(JSON.stringify({ success: false, error: '请求过于频繁，请稍后再试' }), {
+                status: 429,
+                headers: { ...addCorsHeaders({ 'Content-Type': 'application/json' }), 'Retry-After': '60' },
+            });
+        }
+        const patAllowedActions = new Set([null, '', 'stats', 'recentUploads', 'downloadHistory', 'favorites', 'getHotFolders', 'getById']);
+        if (!patAllowedActions.has(action)) {
+            return new Response(JSON.stringify({ success: false, error: '个人访问令牌不允许执行该操作' }), {
+                status: 403,
+                headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+            });
+        }
+    }
     try {
         if (action === 'stats') {
             const stmt = DB.prepare('SELECT total_files as fileCount, total_size as totalSize FROM system_stats WHERE id = 1');

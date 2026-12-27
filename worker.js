@@ -27,6 +27,7 @@ import * as reindexMod from './functions/api/reindex.js';
 import * as siteStatsMod from './functions/api/site-stats.js';
 import * as syncMod from './functions/api/sync.js';
 import * as todosMod from './functions/api/todos.js';
+import * as tokensMod from './functions/api/tokens.js';
 import * as uploadMod from './functions/api/upload.js';
 import * as urlSafetyMod from './functions/api/url-safety.js';
 import * as wsMod from './functions/api/ws.js';
@@ -62,6 +63,7 @@ const API_ROUTES = {
   '/api/site-stats': siteStatsMod,
   '/api/sync': syncMod,
   '/api/todos': todosMod,
+  '/api/tokens': tokensMod,
   '/api/upload': uploadMod,
   '/api/url-safety': urlSafetyMod,
   '/api/ws': wsMod,

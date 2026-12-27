@@ -1,0 +1,24 @@
+{
+  "name": "whut-resource-cli",
+  "version": "0.1.0",
+  "description": "Local CLI and stdio MCP server for WHUT Resource (personal use)",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "bin": {
+    "whut-resource": "./bin/whut-resource.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "SKILL.md",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zygame1314/whut-resource.git",
+    "directory": "cli"
+  }
+}

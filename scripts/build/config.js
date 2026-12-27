@@ -16,7 +16,8 @@ const excludeDirs = [
     '.idea',
     'src',
     'scripts',
-    'lib'
+    'lib',
+    'cli'
 ];
 const scriptModules = [
     'globals.js',

@@ -62,7 +62,7 @@
                     及全体管理员、贡献者共同维护的非商业项目。我们只想安心分享学习资料，不想也不需要拿你的个人信息做别的事。本政策用大白话说明：我们收集什么、为什么收集、保存多久、会给谁看，以及你能怎么管。
                 </p>
                 <p class="text-secondary" style="font-size: 0.9em;">
-                    <i class="fas fa-clock"></i> 最后更新：2026 年 12 月 13 日 · 生效日期：2026 年 12 月 13 日
+                    <i class="fas fa-clock"></i> 最后更新：2026 年 12 月 27 日 · 生效日期：2026 年 12 月 27 日
                 </p>
 
                 <div class="rule-item">
@@ -100,6 +100,7 @@
                             <li><strong>网络属性即时判定</strong>：下载与批量下载时会在请求当次读取来源网络 ASN 编号，仅用于实时识别机房/代理出口并触发人机验证或防刷保护，不会在业务数据库中长期单独建档保存。</li>
                             <li><strong>登录与安全记录</strong>：IP 地址、登录失败次数（15 分钟窗口）、人机验证（PoW/验证码）结果、OAuth 授权流水（含 IP 与浏览器 User-Agent，保留 90 天）、管理员操作日志（操作人、对象与原因，保留 3 天）。</li>
                             <li><strong>通行密钥（Passkey）</strong>：公钥、凭据 ID、设备名称、创建与使用时间。<strong>本站不会接触指纹、面容等生物特征原始数据</strong>，这些数据始终留在你的设备上。</li>
+                            <li><strong>个人访问令牌（CLI）</strong>：令牌名称、展示前缀、权限范围、SHA-256 哈希、有效期与最近使用时间（<strong>不保存明文</strong>）。仅用于只读检索与单文件下载，可随时吊销。</li>
                             <li><strong>服务器与平台日志</strong>：作为基础设施提供商的 Cloudflare 可能记录访问 IP、时间、User-Agent 与错误信息，用于安全防护与故障排查。</li>
                         </ul>
                         <p style="margin-top: 0.8rem;"><strong>3. 我们不会收集的信息</strong></p>
@@ -155,6 +156,7 @@
                             <li><strong>管理员操作日志</strong>：3 天；</li>
                             <li><strong>OAuth 授权流水</strong>：90 天；</li>
                             <li><strong>站内通知</strong>：60 天；</li>
+                            <li><strong>个人访问令牌（PAT）</strong>：你选择的有效期（1~365 天）内有效，可随时手动吊销；</li>
                             <li><strong>上传的文件与留言</strong>：直至你或管理员删除、或账号注销；</li>
                             <li><strong>Cloudflare 平台侧日志</strong>：由 Cloudflare 按其自身策略保留，本站无法单独控制。</li>
                         </ul>
@@ -167,7 +169,7 @@
                         <ul style="margin-left: 1.2rem; padding-left: 0; list-style-type: disc; color: var(--text-secondary);">
                             <li>全站强制 HTTPS 并启用 HSTS，配置内容安全策略（CSP）与防嵌入限制；</li>
                             <li>密码采用加盐 PBKDF2-SHA256 哈希存储；登录状态使用 7 天有效的 JWT 令牌；</li>
-                            <li>提供通行密钥（Passkey）登录，减少密码泄露风险；</li>
+                            <li>提供通行密钥（Passkey）登录与最小权限个人访问令牌（仅存哈希、不继承管理员权限、支持随时吊销），减少凭据泄露风险；</li>
                             <li>接口限流、人机验证（PoW / 验证码）、下载额度与封禁机制；</li>
                             <li>管理员权限最小化，关键操作留痕审计。</li>
                         </ul>

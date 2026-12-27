@@ -1491,10 +1491,120 @@ export function parseSignedUrlExpiry(raw) {
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed;
 }
+export const PAT_PREFIX = 'wrpat_';
+export const PAT_ALLOWED_SCOPES = ['read', 'download'];
+const PAT_LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+export function isPatToken(token) {
+  return typeof token === 'string' && token.startsWith(PAT_PREFIX);
+}
+export async function sha256Hex(value) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+export function parsePatScopes(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : String(raw || '').split(',').map(s => s.trim()).filter(Boolean);
+  return [...new Set(list.filter(s => PAT_ALLOWED_SCOPES.includes(s)))];
+}
+export async function ensurePersonalAccessTokensTable(DB) {
+  if (!DB) return;
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS personal_access_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    token_prefix TEXT NOT NULL,
+    token_hash TEXT UNIQUE NOT NULL,
+    scopes TEXT NOT NULL DEFAULT 'read,download',
+    last_used_at DATETIME DEFAULT NULL,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME DEFAULT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )`).run();
+  await DB.batch([
+    DB.prepare('CREATE INDEX IF NOT EXISTS idx_pat_user_active ON personal_access_tokens(user_id, revoked_at, expires_at)'),
+    DB.prepare('CREATE INDEX IF NOT EXISTS idx_pat_expires ON personal_access_tokens(expires_at)')
+  ]);
+}
+export function isPatUser(user) {
+  return Boolean(user && user._auth && user._auth.type === 'pat');
+}
 export async function getUserFromRequest(request, env, options = {}) {
+  let token = null;
   const authHeader = request.headers.get('Authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.split(' ')[1];
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice(7).trim();
+  } else if (options.allowQueryToken) {
+    try {
+      token = new URL(request.url).searchParams.get('token');
+    } catch {
+      token = null;
+    }
+  }
+  if (!token) return null;
+  if (isPatToken(token)) {
+    if (!options.allowPat) return null;
+    if (!/^wrpat_[a-f0-9]{64}$/i.test(token)) return null;
+    if (!env?.DB) return null;
+    let row = null;
+    try {
+      const tokenHash = await sha256Hex(token);
+      row = await env.DB.prepare(
+        `SELECT t.id AS pat_id, t.name AS pat_name, t.token_prefix AS pat_prefix,
+                t.scopes AS pat_scopes, t.expires_at AS pat_expires_at,
+                t.last_used_at AS pat_last_used_at, t.revoked_at AS pat_revoked_at,
+                u.id, u.email, u.nickname, u.role, u.quota_limit, u.quota_used,
+                u.last_download_date, u.is_banned, u.school_id, u.avatar_key,
+                u.avatar_updated_at, u.avatar_banned, u.created_at
+         FROM personal_access_tokens t
+         JOIN users u ON u.id = t.user_id
+         WHERE t.token_hash = ?`
+      ).bind(tokenHash).first();
+    } catch (e) {
+      if (/no such table:\s*personal_access_tokens/i.test(String(e?.message || e))) {
+        return null;
+      }
+      throw e;
+    }
+    if (!row || row.pat_revoked_at) return null;
+    const expiresMs = parseUtcTimestamp(row.pat_expires_at)?.getTime() || 0;
+    if (expiresMs <= Date.now()) return null;
+    if (row.is_banned && !options.allowBanned) return null;
+    const scopes = parsePatScopes(row.pat_scopes);
+    if (options.requiredScope && !scopes.includes(options.requiredScope)) return null;
+    const lastUsedMs = parseUtcTimestamp(row.pat_last_used_at)?.getTime() || 0;
+    if (!lastUsedMs || (Date.now() - lastUsedMs) > PAT_LAST_USED_THROTTLE_MS) {
+      const updateTask = env.DB.prepare(
+        'UPDATE personal_access_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?'
+      ).bind(row.pat_id).run().catch(() => {});
+      if (typeof options.waitUntil === 'function') options.waitUntil(updateTask);
+    }
+    return {
+      id: row.id,
+      email: row.email,
+      nickname: row.nickname,
+      // 个人访问令牌遵循最小权限原则，不继承管理员/超管权限
+      role: 'user',
+      quota_limit: row.quota_limit,
+      quota_used: row.quota_used,
+      last_download_date: row.last_download_date,
+      is_banned: row.is_banned,
+      school_id: row.school_id,
+      avatar_key: row.avatar_key,
+      avatar_updated_at: row.avatar_updated_at,
+      avatar_banned: row.avatar_banned,
+      created_at: row.created_at,
+      _auth: {
+        type: 'pat',
+        id: row.pat_id,
+        name: row.pat_name,
+        prefix: row.pat_prefix,
+        scopes,
+        expires_at: row.pat_expires_at
+      }
+    };
+  }
   const payload = await verifyToken(token, requireJwtSecret(env));
   if (!payload) return null;
   const user = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(payload.id).first();

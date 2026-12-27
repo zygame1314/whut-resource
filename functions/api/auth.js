@@ -722,42 +722,67 @@ export async function onRequestPost({ request, env }) {
     return new Response(JSON.stringify({ success: false, error: '服务器内部错误，请稍后重试。' }), { status: 500, headers: addCorsHeaders() });
   }
 }
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
   const authHeader = request.headers.get('Authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return new Response(JSON.stringify({ success: false, error: '未授权' }), { status: 401, headers: addCorsHeaders() });
   }
-  const token = authHeader.substring(7);
-  const payload = await verifyToken(token, requireJwtSecret(env));
-  if (!payload) {
+  const user = await getUserFromRequest(request, env, {
+    allowPat: true,
+    requiredScope: 'read',
+    allowBanned: true,
+    waitUntil
+  });
+  if (!user) {
     return new Response(JSON.stringify({ success: false, error: '令牌无效' }), { status: 401, headers: addCorsHeaders() });
   }
-  const [user, maintenanceRow] = await Promise.all([
-    env.DB.prepare('SELECT id, email, nickname, role, school_id, avatar_key, avatar_updated_at, avatar_banned, created_at, quota_limit, quota_used, last_download_date, is_banned FROM users WHERE id = ?').bind(payload.id).first(),
-    env.DB.prepare('SELECT maintenance_mode, maintenance_msg FROM system_stats WHERE id = 1').first().catch(() => null)
-  ]);
-  if (user) {
-    const today = getBeijingToday();
-    if (user.last_download_date !== today) {
-      user.quota_used = 0;
-    }
-    const effectiveLimit = getEffectiveQuotaLimit(user);
-    user.base_quota_limit = user.quota_limit;
-    user.quota_limit = effectiveLimit;
-    user.quota_capped = isNewUserQuotaCapped(user);
-    user.quota_remaining = Math.max(0, effectiveLimit - user.quota_used);
+  const authMeta = user._auth || { type: 'jwt' };
+  const safeUser = {
+    id: user.id,
+    email: user.email,
+    nickname: user.nickname,
+    role: user.role,
+    school_id: user.school_id,
+    avatar_key: user.avatar_key || null,
+    avatar_updated_at: user.avatar_updated_at || null,
+    avatar_banned: user.avatar_banned,
+    created_at: user.created_at,
+    quota_limit: user.quota_limit,
+    quota_used: user.quota_used,
+    last_download_date: user.last_download_date,
+    is_banned: user.is_banned
+  };
+  const maintenanceRow = await env.DB.prepare('SELECT maintenance_mode, maintenance_msg FROM system_stats WHERE id = 1').first().catch(() => null);
+  const today = getBeijingToday();
+  if (safeUser.last_download_date !== today) {
+    safeUser.quota_used = 0;
   }
+  const effectiveLimit = getEffectiveQuotaLimit(safeUser);
+  safeUser.base_quota_limit = safeUser.quota_limit;
+  safeUser.quota_limit = effectiveLimit;
+  safeUser.quota_capped = isNewUserQuotaCapped(safeUser);
+  safeUser.quota_remaining = Math.max(0, effectiveLimit - safeUser.quota_used);
   const { setCookie } = await ensureDeviceCookie(request, env);
   const realMaintenance = maintenanceRow?.maintenance_mode === 1 || maintenanceRow?.maintenance_mode === true;
-  const maintenance = realMaintenance && !(user && isAdmin(user));
+  const maintenance = realMaintenance && !isAdmin(safeUser);
   const maintenanceMessage = maintenanceRow?.maintenance_msg || '系统正在进行升级维护，请稍候访问...';
-  return new Response(JSON.stringify({
+  const payload = {
     success: true,
-    user,
+    user: safeUser,
+    auth_type: authMeta.type,
     maintenance,
     real_maintenance: realMaintenance,
     maintenance_message: maintenanceMessage
-  }), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
+  };
+  if (authMeta.type === 'pat') {
+    payload.token_info = {
+      name: authMeta.name,
+      prefix: authMeta.prefix,
+      scopes: authMeta.scopes,
+      expires_at: authMeta.expires_at
+    };
+  }
+  return new Response(JSON.stringify(payload), { status: 200, headers: withDeviceCookieHeader(addCorsHeaders(), setCookie) });
 }
 export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: addCorsHeaders() });

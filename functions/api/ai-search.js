@@ -9,7 +9,7 @@ constraint：附加限定词，只做原样提取，不要换算年份或学期�
 这学期的形势与政策 → {"keywords":"形势与政策","constraint":"这学期","unrelated":false}
 张老师的线代课件 → {"keywords":"线代","constraint":"张","unrelated":false}
 今天好烦 → {"keywords":"","constraint":"","unrelated":true}`;
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, waitUntil }) {
     const authHeader = request.headers.get('Authorization');
     let user = null;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -17,7 +17,7 @@ export async function onRequestGet({ request, env }) {
         if (env.AI_BOT_TOKEN && token === env.AI_BOT_TOKEN) {
             user = { id: 0, role: 'bot', username: 'AI_BOT' };
         } else {
-            user = await getUserFromRequest(request, env);
+            user = await getUserFromRequest(request, env, { allowPat: true, requiredScope: 'read', waitUntil });
         }
     }
     if (!user) {
