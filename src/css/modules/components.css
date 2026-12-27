@@ -5594,10 +5594,6 @@
     word-break: break-all;
 }
 
-.reject-reason i {
-    margin-right: 0.4rem;
-}
-
 .resolve-note {
     margin-top: 0.6rem;
     padding: 0.65rem 0.9rem;
