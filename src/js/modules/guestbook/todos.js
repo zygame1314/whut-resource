@@ -353,43 +353,116 @@ function buildDupGroupHtml(g, key) {
     `;
 }
 
+function getDupVisibleItems(modal) {
+    const statusFilter = modal?.querySelector('#todo-status-filter')?.value || 'pending';
+    if (statusFilter !== 'pending' && statusFilter !== 'all') return [];
+    return todosDuplicateGroups
+        .map(g => ({ g, key: getDupGroupKey(g) }))
+        .filter(x => !todosDismissedDupKeys.has(x.key));
+}
+
+function getDupRenderedSig(visible) {
+    return `${visible.length}:${visible.slice(0, 5).map(x => x.key).join('|')}`;
+}
+
+function finishRemoveDupContainer(container, wrapper) {
+    if (!container || !wrapper || container.querySelector('.todo-dup-wrapper') !== wrapper) return;
+    container.classList.remove('is-entering', 'is-removing');
+    container.style.display = 'none';
+    container.innerHTML = '';
+}
+
+function dismissDuplicatePanel(container, wrapper) {
+    if (!container) return;
+    if (!wrapper) {
+        container.classList.remove('is-entering', 'is-removing');
+        container.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+    if (wrapper.classList.contains('is-removing')) return;
+
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+        finishRemoveDupContainer(container, wrapper);
+        return;
+    }
+
+    container.classList.remove('is-entering');
+    wrapper.classList.remove('is-entering');
+    container.classList.add('is-removing');
+    wrapper.classList.add('is-removing');
+
+    let finished = false;
+    const done = () => {
+        if (finished) return;
+        finished = true;
+        wrapper.removeEventListener('transitionend', onEnd);
+        finishRemoveDupContainer(container, wrapper);
+    };
+    const onEnd = (e) => {
+        if (e.target === wrapper && e.propertyName === 'grid-template-rows') {
+            done();
+        }
+    };
+    wrapper.addEventListener('transitionend', onEnd);
+    setTimeout(done, 420);
+}
+
 function animateRemoveDupGroup(groupEl, modal, onCommit) {
     if (!groupEl) {
         onCommit();
         renderDuplicatePanel(modal);
         return;
     }
+    if (groupEl.dataset.removing === '1') return;
+    groupEl.dataset.removing = '1';
+
+    onCommit();
+
+    const container = modal.querySelector('#todos-dup-container');
+    if (!container) return;
+    const wrapper = container.querySelector('.todo-dup-wrapper');
+    const visible = getDupVisibleItems(modal);
+    const remainingCount = visible.length;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (remainingCount === 0) {
+        dismissDuplicatePanel(container, wrapper);
+        return;
+    }
+
+    if (wrapper) {
+        wrapper.dataset.renderedSig = getDupRenderedSig(visible);
+    }
+
+    const titleSpan = container.querySelector('.todo-dup-title-text');
+    if (titleSpan) {
+        titleSpan.textContent = `发现 ${remainingCount} 组疑似重复待办${remainingCount > 5 ? '（前 5 组）' : ''}`;
+    }
+
     groupEl.classList.add('is-removing');
-    setTimeout(() => {
-        onCommit();
+    let groupFinished = false;
+    const finishGroup = () => {
+        if (groupFinished) return;
+        groupFinished = true;
+        groupEl.removeEventListener('transitionend', onGroupEnd);
+        if (!groupEl.isConnected) return;
+        if (wrapper && wrapper.classList.contains('is-removing')) return;
         groupEl.remove();
-        const container = modal.querySelector('#todos-dup-container');
-        if (!container) return;
-        const visible = todosDuplicateGroups
-            .map(g => ({ g, key: getDupGroupKey(g) }))
-            .filter(x => !todosDismissedDupKeys.has(x.key));
-        const remainingCount = visible.length;
-        const titleSpan = container.querySelector('.todo-dup-title-text');
-        if (remainingCount === 0) {
-            const panel = container.querySelector('.todo-dup-panel');
-            if (panel) panel.classList.add('is-collapsed');
-            setTimeout(() => {
-                container.style.display = 'none';
-                container.innerHTML = '';
-            }, 260);
-            return;
-        }
-        if (titleSpan) {
-            titleSpan.textContent = `发现 ${remainingCount} 组疑似重复待办${remainingCount > 5 ? '（前 5 组）' : ''}`;
-        }
+
         const bodyInner = container.querySelector('.todo-dup-body-inner');
         if (!bodyInner) return;
+        const currentVisible = getDupVisibleItems(modal);
+        if (wrapper) {
+            wrapper.dataset.renderedSig = getDupRenderedSig(currentVisible);
+        }
         const renderedKeys = new Set(
             [...bodyInner.querySelectorAll('.todo-dup-group')].map(el => el.dataset.groupKey)
         );
-        const needCount = Math.min(5, remainingCount) - renderedKeys.size;
+        const needCount = Math.min(5, currentVisible.length) - renderedKeys.size;
         if (needCount > 0) {
-            const nextItems = visible.filter(x => !renderedKeys.has(x.key)).slice(0, needCount);
+            const nextItems = currentVisible.filter(x => !renderedKeys.has(x.key)).slice(0, needCount);
             for (const { g, key } of nextItems) {
                 const wrap = document.createElement('div');
                 wrap.innerHTML = buildDupGroupHtml(g, key);
@@ -402,7 +475,18 @@ function animateRemoveDupGroup(groupEl, modal, onCommit) {
                 });
             }
         }
-    }, 250);
+    };
+    const onGroupEnd = (e) => {
+        if (e.target === groupEl && e.propertyName === 'grid-template-rows') {
+            finishGroup();
+        }
+    };
+    if (prefersReduced) {
+        finishGroup();
+    } else {
+        groupEl.addEventListener('transitionend', onGroupEnd);
+        setTimeout(finishGroup, 340);
+    }
 }
 
 async function refreshDuplicateSuggestions(modal) {
@@ -411,21 +495,9 @@ async function refreshDuplicateSuggestions(modal) {
     renderDuplicatePanel(modal);
 }
 
-function renderDuplicatePanel(modal) {
-    const container = modal.querySelector('#todos-dup-container');
-    if (!container) return;
-    const statusFilter = modal.querySelector('#todo-status-filter')?.value || 'pending';
-    const visible = (statusFilter === 'pending' || statusFilter === 'all')
-        ? todosDuplicateGroups.map(g => ({ g, key: getDupGroupKey(g) })).filter(x => !todosDismissedDupKeys.has(x.key))
-        : [];
-    if (visible.length === 0) {
-        container.style.display = 'none';
-        container.innerHTML = '';
-        return;
-    }
+function buildDupPanelInnerHtml(visible) {
     const groupsHtml = visible.slice(0, 5).map(({ g, key }) => buildDupGroupHtml(g, key)).join('');
-    container.style.display = 'block';
-    container.innerHTML = `
+    return `
         <div class="todo-dup-panel${todosDupCollapsed ? ' is-collapsed' : ''}">
             <div class="todo-dup-header">
                 <button type="button" class="todo-dup-header-btn" aria-expanded="${!todosDupCollapsed}">
@@ -441,6 +513,85 @@ function renderDuplicatePanel(modal) {
             </div>
         </div>
     `;
+}
+
+function renderDuplicatePanel(modal) {
+    const container = modal.querySelector('#todos-dup-container');
+    if (!container) return;
+    const visible = getDupVisibleItems(modal);
+    const existingWrapper = container.querySelector('.todo-dup-wrapper');
+
+    if (visible.length === 0) {
+        if (existingWrapper && container.style.display !== 'none') {
+            dismissDuplicatePanel(container, existingWrapper);
+        } else {
+            container.classList.remove('is-entering', 'is-removing');
+            container.style.display = 'none';
+            container.innerHTML = '';
+        }
+        return;
+    }
+
+    const nextSig = getDupRenderedSig(visible);
+    const isVisibleAndActive = existingWrapper && !existingWrapper.classList.contains('is-removing') && container.style.display !== 'none';
+
+    if (isVisibleAndActive) {
+        if (existingWrapper.dataset.renderedSig === nextSig) {
+            return;
+        }
+        const wrapperInner = existingWrapper.querySelector('.todo-dup-wrapper-inner');
+        if (wrapperInner) {
+            existingWrapper.dataset.renderedSig = nextSig;
+            wrapperInner.innerHTML = buildDupPanelInnerHtml(visible);
+            return;
+        }
+    }
+
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    container.classList.remove('is-removing');
+    container.classList.toggle('is-entering', !prefersReduced);
+    container.style.display = 'block';
+    container.innerHTML = `
+        <div class="todo-dup-wrapper${prefersReduced ? '' : ' is-entering'}" data-rendered-sig="${nextSig}">
+            <div class="todo-dup-wrapper-inner">
+                ${buildDupPanelInnerHtml(visible)}
+            </div>
+        </div>
+    `;
+
+    if (prefersReduced) {
+        return;
+    }
+
+    const wrapper = container.querySelector('.todo-dup-wrapper');
+    if (!wrapper) return;
+
+    let entered = false;
+    const finishEnter = () => {
+        if (entered) return;
+        entered = true;
+        wrapper.removeEventListener('transitionend', onEnterEnd);
+        if (container.querySelector('.todo-dup-wrapper') === wrapper && !wrapper.classList.contains('is-removing')) {
+            container.classList.remove('is-entering');
+        }
+    };
+    const onEnterEnd = (e) => {
+        if (e.target === wrapper && e.propertyName === 'grid-template-rows') {
+            finishEnter();
+        }
+    };
+    wrapper.addEventListener('transitionend', onEnterEnd);
+    setTimeout(finishEnter, 450);
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            if (container.querySelector('.todo-dup-wrapper') !== wrapper || wrapper.classList.contains('is-removing')) {
+                return;
+            }
+            container.classList.remove('is-entering');
+            wrapper.classList.remove('is-entering');
+        });
+    });
 }
 
 async function mergeDuplicateGroup(groupKey, groupEl, modal, btn) {

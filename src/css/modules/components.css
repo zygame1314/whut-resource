@@ -10361,12 +10361,39 @@ textarea.form-input {
     box-shadow: none;
 }
 
+.todo-dup-wrapper {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+}
+
+.todo-dup-wrapper-inner {
+    overflow: hidden;
+    min-height: 0;
+    display: flow-root;
+}
+
+.todo-dup-wrapper.is-entering,
+.todo-dup-wrapper.is-removing {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+}
+
 .todo-dup-panel {
     margin-bottom: 0.85rem;
     padding: 0.75rem 0.9rem;
     border-radius: 12px;
     border: 1px solid rgba(102, 126, 234, 0.35);
     background: linear-gradient(135deg, rgba(102, 126, 234, 0.06) 0%, rgba(118, 75, 162, 0.08) 100%);
+    transform-origin: top center;
+    transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.todo-dup-wrapper.is-entering .todo-dup-panel,
+.todo-dup-wrapper.is-removing .todo-dup-panel {
+    transform: scale(0.985);
 }
 
 [data-theme="dark"] .todo-dup-panel {
@@ -10413,7 +10440,7 @@ textarea.form-input {
     display: grid;
     grid-template-rows: 1fr;
     opacity: 1;
-    transition: grid-template-rows 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, padding 0.25s ease, border-color 0.2s ease;
+    transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-color 0.2s ease;
     border-top: 1px dashed rgba(102, 126, 234, 0.25);
 }
 
@@ -10426,6 +10453,7 @@ textarea.form-input {
     flex-wrap: wrap;
     gap: 0.5rem;
     padding: 0.5rem 0;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .todo-dup-group.is-removing {
@@ -10439,6 +10467,11 @@ textarea.form-input {
     grid-template-rows: 0fr;
     opacity: 0;
     border-top-color: transparent;
+}
+
+.todo-dup-group.is-removing .todo-dup-group-inner,
+.todo-dup-group.is-entering .todo-dup-group-inner {
+    transform: translateY(-4px);
 }
 
 .todo-dup-items {
@@ -10544,6 +10577,24 @@ textarea.form-input {
     max-height: 30vh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    transition: margin-bottom 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#todos-dup-container.is-entering,
+#todos-dup-container.is-removing {
+    overflow: hidden;
+    margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .todo-dup-wrapper,
+    .todo-dup-panel,
+    .todo-dup-body,
+    .todo-dup-group,
+    .todo-dup-group-inner,
+    #todos-dup-container {
+        transition: none;
+    }
 }
 
 .todo-dup-header-btn {
@@ -10631,6 +10682,11 @@ textarea.form-input {
     #todos-dup-container {
         max-height: 32vh;
         margin-bottom: 0.6rem;
+    }
+
+    #todos-dup-container.is-entering,
+    #todos-dup-container.is-removing {
+        margin-bottom: 0;
     }
 
     .todo-dup-panel {
