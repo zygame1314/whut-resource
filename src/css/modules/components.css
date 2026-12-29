@@ -17550,6 +17550,107 @@ input#prompt-input {
     font-size: 100%;
 }
 
+/* 浅色系主题覆盖动态加载的 github-dark.min.css，避免亮底浅字看不清；暗色主题（dark/cyberpunk/terminal/volcano）保留原配色 */
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .markdown-body pre {
+    background-color: var(--background-alt, #f6f8fa);
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs {
+    color: #24292f;
+    background: var(--background-alt, #f6f8fa);
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) pre code.hljs {
+    background-color: transparent;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-doctag,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-keyword,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-meta .hljs-keyword,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-template-tag,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-template-variable,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-type,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-variable.language_ {
+    color: #cf222e;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-title,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-title.class_,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-title.class_.inherited__,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-title.function_ {
+    color: #6f42c1;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-attr,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-attribute,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-literal,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-meta,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-number,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-operator,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-selector-attr,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-selector-class,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-selector-id,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-variable {
+    color: #0550ae;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-meta .hljs-string,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-regexp,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-string {
+    color: #0a3069;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-built_in,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-symbol {
+    color: #953800;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-code,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-comment,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-formula {
+    color: #57606a;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-name,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-quote,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-selector-pseudo,
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-selector-tag {
+    color: #116329;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-subst {
+    color: #24292f;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-section {
+    color: #0550ae;
+    font-weight: 700;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-bullet {
+    color: #735c0f;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-emphasis {
+    color: #24292f;
+    font-style: italic;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-strong {
+    color: #24292f;
+    font-weight: 700;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-addition {
+    color: #116329;
+    background-color: #dafbe1;
+}
+
+:root:not([data-theme="dark"]):not([data-theme="cyberpunk"]):not([data-theme="terminal"]):not([data-theme="volcano"]) .hljs-deletion {
+    color: #82071e;
+    background-color: #ffebe9;
+}
+
 .markdown-body table {
     display: block;
     width: 100%;
