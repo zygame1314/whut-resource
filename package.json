@@ -13,6 +13,7 @@
         "test:search": "node scripts/search-smoke.mjs",
         "test:hybrid": "node scripts/hybrid-search-test.mjs",
         "test:watermark": "node scripts/watermark-smoke.mjs",
+        "test:oauth": "node scripts/oauth-smoke.mjs",
         "context": "node scripts/export-context.mjs",
         "context:readable": "node scripts/export-context.mjs --compress none",
         "context:code": "node scripts/export-context.mjs --mode code",
