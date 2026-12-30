@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import {
+    deriveDownloadTraceCode,
+    appendPdfDownloadTrace,
+    shouldTracePdfDownload
+} from '../functions/pdf-trace.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const handlersPath = path.resolve(__dirname, '../src/js/modules/upload/handlers.js');
@@ -361,6 +366,130 @@ await test('injectTraceCode 端到端跳过 mp4/zip，处理 txt 与 webp', asyn
     assert.equal(webpOut._webkitRelativePath, 'pics/img.webp');
     const chunks = parseRiffChunks(new Uint8Array(await webpOut.arrayBuffer()));
     assert.ok(chunks.some(c => c.fourCC === 'XMP '));
+});
+
+await test('PDF XMP 元数据构造含 XML 转义与防倒卖字段', () => {
+    const ctx = loadHandlers();
+    const xmp = ctx.buildPdfAntiResellXmp('A&B<测试>.pdf', 'U-abc-123');
+    assert.ok(xmp.includes('dc:title="A&amp;B&lt;测试&gt;"'));
+    assert.ok(xmp.includes('wut:uploadTrace="U-abc-123"'));
+    assert.ok(xmp.includes('pdf:Producer="wut-share-platform-hidden-trace"'));
+});
+
+await test('烘焙边角视觉暗水印在模拟 JPEG 压缩噪声(±4)下仍 100% 精确解码', () => {
+    const ctx = loadHandlers();
+    const width = 480;
+    const height = 120;
+    const rgba = new Uint8Array(width * height * 4);
+    rgba.fill(255);
+    const payload = ctx.computeUploadFingerprintBytes('数分真题.pdf', 123456, 1735555200000);
+    assert.equal(ctx.encodeVisualDotMatrix(rgba, width, height, payload), true);
+
+    // 模拟有损压缩/截图扰动：每个 RGB 分量叠加 [-4, +4] 噪声
+    for (let i = 0; i < rgba.length; i += 4) {
+        const noise = ((i * 7) % 9) - 4;
+        for (let c = 0; c < 3; c++) {
+            rgba[i + c] = Math.max(0, Math.min(255, rgba[i + c] + noise));
+        }
+    }
+    const decoded = ctx.decodeVisualDotMatrix(rgba, width, height);
+    assert.ok(decoded, '应能稳定解码视觉暗水印');
+    assert.deepEqual(Array.from(decoded), Array.from(payload));
+
+    // 宽度不足时安全返回 false / null
+    assert.equal(ctx.encodeVisualDotMatrix(new Uint8Array(100 * 20 * 4), 100, 20, payload), false);
+    assert.equal(ctx.decodeVisualDotMatrix(new Uint8Array(100 * 20 * 4), 100, 20), null);
+});
+
+await test('下载端 HMAC 动态短码唯一稳定，且增量更新保留原有 Info 并写入 XMP', async () => {
+    const secret = 'test-preview-secret-at-least-16';
+    const c1 = await deriveDownloadTraceCode(secret, 1001, 'a/test.pdf');
+    const c1Again = await deriveDownloadTraceCode(secret, 1001, 'a/test.pdf');
+    const c2 = await deriveDownloadTraceCode(secret, 1002, 'a/test.pdf');
+    const c3 = await deriveDownloadTraceCode(secret, 1001, 'b/test.pdf');
+    assert.match(c1, /^WUT-[0-9A-F]{12}$/);
+    assert.equal(c1, c1Again);
+    assert.notEqual(c1, c2);
+    assert.notEqual(c1, c3);
+
+    // 构造最小合规传统 xref PDF（含现有 /Info）
+    const obj1 = '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n';
+    const obj2 = '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n';
+    const obj3 = '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\n';
+    const obj4 = '4 0 obj\n<< /Title (OrigTitle) /Author (WHUT-Resource-Share) /Keywords (FREE-SHARE) >>\nendobj\n';
+    const head = '%PDF-1.4\n';
+    const off1 = head.length;
+    const off2 = off1 + obj1.length;
+    const off3 = off2 + obj2.length;
+    const off4 = off3 + obj3.length;
+    const xrefOff = off4 + obj4.length;
+    const pad10 = (n) => String(n).padStart(10, '0');
+    const classicPdf = new TextEncoder().encode(
+        head + obj1 + obj2 + obj3 + obj4 +
+        'xref\n0 5\n0000000000 65535 f \n' +
+        `${pad10(off1)} 00000 n \n${pad10(off2)} 00000 n \n${pad10(off3)} 00000 n \n${pad10(off4)} 00000 n \n` +
+        `trailer\n<< /Size 5 /Root 1 0 R /Info 4 0 R >>\nstartxref\n${xrefOff}\n%%EOF\n`
+    );
+
+    const traced = appendPdfDownloadTrace(classicPdf, c1);
+    const outText = new TextDecoder('latin1').decode(traced);
+    assert.ok(outText.includes('/Title (OrigTitle)'), '应保留原 Info 字典字段');
+    assert.ok(outText.includes(`/Keywords (FREE-SHARE ${c1})`), '应将短码追加进 Keywords');
+    assert.ok(outText.includes(`/WUTTrace (${c1})`));
+    assert.ok(outText.includes(`wut:trace="${c1}"`));
+    assert.ok(outText.includes(`/Prev ${xrefOff}`));
+    assert.ok(outText.includes(`%WUT-DL-TRACE:${c1}\n`));
+
+    // 非传统 xref (如 XRef Stream) 安全回退为注释追加
+    const fakeStreamPdf = new TextEncoder().encode('%PDF-1.5\n1 0 obj<< /Type /XRef >>endobj\nstartxref\n9\n%%EOF\n');
+    const fallbackOut = new TextDecoder('latin1').decode(appendPdfDownloadTrace(fakeStreamPdf, c2));
+    assert.ok(fallbackOut.includes(`%WUT-DL-TRACE:${c2}\n%%EOF`));
+    assert.ok(!fallbackOut.includes('/Prev '));
+
+    // UTF-16BE 中文 Keywords 也能追加短码
+    const utf16Obj4 = '4 0 obj\n<< /Title (T) /Keywords <FEFF005700550054> >>\nendobj\n';
+    const utf16XrefOff = head.length + obj1.length + obj2.length + obj3.length + utf16Obj4.length;
+    const utf16Pdf = new TextEncoder().encode(
+        head + obj1 + obj2 + obj3 + utf16Obj4 +
+        'xref\n0 5\n0000000000 65535 f \n' +
+        `${pad10(off1)} 00000 n \n${pad10(off2)} 00000 n \n${pad10(off3)} 00000 n \n${pad10(off4)} 00000 n \n` +
+        `trailer\n<< /Size 5 /Root 1 0 R /Info 4 0 R >>\nstartxref\n${utf16XrefOff}\n%%EOF\n`
+    );
+    const utf16Out = new TextDecoder('latin1').decode(appendPdfDownloadTrace(utf16Pdf, c1));
+    const expectedCodeHex = Array.from(` ${c1}`, (ch) => ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')).join('');
+    assert.ok(utf16Out.includes(`<FEFF005700550054${expectedCodeHex}>`));
+
+    // shouldTracePdfDownload 边界控制
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: false, isInline: false, rangeHeader: null, isOfficeSignedPath: false, userId: 1, contentLength: 1024 }), true);
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: false, isInline: true, rangeHeader: null, isOfficeSignedPath: false, userId: 1, contentLength: 1024 }), true);
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: true, isInline: false, rangeHeader: null, isOfficeSignedPath: false, userId: 1, contentLength: 1024 }), false);
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: false, isInline: false, rangeHeader: 'bytes=0-99', isOfficeSignedPath: false, userId: 1, contentLength: 1024 }), false);
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: false, isInline: false, rangeHeader: null, isOfficeSignedPath: true, userId: 1, contentLength: 1024 }), false);
+    assert.equal(shouldTracePdfDownload({ key: 'x.pdf', isHeadRequest: false, isInline: false, rangeHeader: null, isOfficeSignedPath: false, userId: 1, contentLength: 20 * 1024 * 1024 }), false);
+    assert.equal(shouldTracePdfDownload({ key: 'x.zip', isHeadRequest: false, isInline: false, rangeHeader: null, isOfficeSignedPath: false, userId: 1, contentLength: 1024 }), false);
+});
+
+await test('drawTiledWatermarkOnPage 平铺水印覆盖全页且透明度克制', () => {
+    const ctx = loadHandlers({
+        PDFLib: { PDFDocument, degrees: (d) => ({ type: 'degrees', angle: d }) }
+    });
+    const drawn = [];
+    const mockPage = {
+        getSize: () => ({ width: 595, height: 842 }),
+        drawImage: (img, opts) => drawn.push({ img, opts })
+    };
+    ctx.drawTiledWatermarkOnPage(mockPage, { id: 'tile' }, 140, 24, 0);
+    assert.ok(drawn.length >= 12, `应铺满多行多列，实际 ${drawn.length}`);
+    for (const d of drawn) {
+        assert.equal(d.opts.opacity, 0.07);
+        assert.deepEqual(d.opts.rotate, { type: 'degrees', angle: 28 });
+    }
+    const drawnPage2 = [];
+    ctx.drawTiledWatermarkOnPage({
+        getSize: () => ({ width: 595, height: 842 }),
+        drawImage: (img, opts) => drawnPage2.push({ img, opts })
+    }, { id: 'tile' }, 140, 24, 1);
+    assert.notEqual(drawn[0].opts.x, drawnPage2[0].opts.x, '不同页应有偏移避免位置完全重合');
 });
 
 console.log(`watermark-smoke: ${passed} passed, ${failures.length} failed`);

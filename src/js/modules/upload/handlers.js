@@ -9,6 +9,15 @@ function preserveRelativePath(source, target) {
 
 const TRACE_TEXT_EXTS = new Set(['txt', 'md', 'log', 'csv', 'srt', 'lrc']);
 const TRACE_LSB_MAGIC = [0x57, 0x55, 0x54, 0x31]; // "WUT1"
+const DOT_MATRIX_MAGIC = [0x57, 0x32]; // "W2"
+const DOT_MATRIX_PAYLOAD_LEN = 8;
+const DOT_MATRIX_BLOCK_SIZE = 4;
+const DOT_MATRIX_DARK = 244;
+const DOT_MATRIX_LIGHT = 255;
+const DOT_MATRIX_THRESHOLD = 249.5;
+const ANTI_RESELL_FOOTER_TEXT = '武理资源共享平台无偿分享 · 付费购买即为被骗';
+const WATERMARK_TILE_OPACITY = 0.07;
+const WATERMARK_CENTER_OPACITY = 0.18;
 
 function getFileExt(fileName) {
     const dotIdx = (fileName || '').lastIndexOf('.');
@@ -25,7 +34,25 @@ function getTraceMode(file) {
     return null;
 }
 
-function applyAntiResellMetadata(pdfDoc, fileName) {
+function buildPdfAntiResellXmp(fileName, traceId) {
+    const title = escapeXml((fileName || '').replace(/\.[^/.]+$/, ''));
+    const traceAttr = traceId ? ` wut:uploadTrace="${escapeXml(traceId)}"` : '';
+    return (
+        '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>' +
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+        '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+        '<rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" ' +
+        'xmlns:pdf="http://ns.adobe.com/pdf/1.3/" ' +
+        'xmlns:wut="https://resource.haolishare.com/ns/trace/1.0/" ' +
+        `dc:creator="WHUT-Resource-Share" dc:title="${title}" ` +
+        `dc:description="本资料为武理无偿分享，如果你是花钱购买的，说明你已被骗，请立刻退款并反手举报！" ` +
+        `pdf:Keywords="WUT,资源共享,无偿,严禁倒卖,FREE-SHARE" ` +
+        `pdf:Producer="wut-share-platform-hidden-trace"${traceAttr}/>` +
+        '</rdf:RDF></x:xmpmeta><?xpacket end="w"?>'
+    );
+}
+
+function applyAntiResellMetadata(pdfDoc, fileName, traceId) {
     try {
         pdfDoc.setTitle((fileName || '').replace(/\.[^/.]+$/, ''));
         pdfDoc.setAuthor('WHUT-Resource-Share');
@@ -36,6 +63,118 @@ function applyAntiResellMetadata(pdfDoc, fileName) {
     } catch (e) {
         console.warn('写入元数据警告信息异常', e);
     }
+    try {
+        if (pdfDoc.context && pdfDoc.catalog && typeof PDFLib !== 'undefined' && PDFLib.PDFName) {
+            const xmpBytes = new TextEncoder().encode(buildPdfAntiResellXmp(fileName, traceId));
+            const xmpStream = pdfDoc.context.stream(xmpBytes, {
+                Type: PDFLib.PDFName.of('Metadata'),
+                Subtype: PDFLib.PDFName.of('XML')
+            });
+            const xmpRef = pdfDoc.context.register(xmpStream);
+            pdfDoc.catalog.set(PDFLib.PDFName.of('Metadata'), xmpRef);
+        }
+    } catch (e) {
+        console.warn('写入 XMP 元数据流异常', e);
+    }
+}
+
+function computeUploadFingerprintBytes(fileName, fileSize, timestampMs) {
+    const input = `${fileName || ''}|${fileSize || 0}|${Math.floor((timestampMs || Date.now()) / 1000)}`;
+    const bytes = new TextEncoder().encode(input);
+    // 简单轻量的双 32-bit FNV-1a，输出稳定 8 字节用于边角视觉暗水印
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    for (let i = 0; i < bytes.length; i++) {
+        h1 ^= bytes[i];
+        h1 = Math.imul(h1, 0x01000193) >>> 0;
+        h2 ^= bytes[bytes.length - 1 - i];
+        h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+    }
+    const out = new Uint8Array(DOT_MATRIX_PAYLOAD_LEN);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, h1 >>> 0, false);
+    view.setUint32(4, h2 >>> 0, false);
+    return out;
+}
+
+function encodeVisualDotMatrix(rgba, width, height, payloadBytes) {
+    if (!payloadBytes || payloadBytes.byteLength !== DOT_MATRIX_PAYLOAD_LEN) return false;
+    const frameLen = DOT_MATRIX_MAGIC.length + DOT_MATRIX_PAYLOAD_LEN;
+    const frame = new Uint8Array(frameLen);
+    frame.set(DOT_MATRIX_MAGIC, 0);
+    frame.set(payloadBytes, DOT_MATRIX_MAGIC.length);
+    const totalBits = frameLen * 8;
+    const b = DOT_MATRIX_BLOCK_SIZE;
+    const stripWidth = totalBits * b;
+    const startX = Math.floor((width - stripWidth) / 2);
+    const startY = height - b - 2;
+    if (startX < 4 || startY < 0 || startX + stripWidth > width) return false;
+
+    for (let dy = -2; dy < b + 2; dy++) {
+        const y = startY + dy;
+        if (y < 0 || y >= height) continue;
+        const rowStart = (y * width + Math.max(0, startX - 2)) * 4;
+        const rowEnd = (y * width + Math.min(width, startX + stripWidth + 2)) * 4;
+        for (let p = rowStart; p < rowEnd; p += 4) {
+            rgba[p] = DOT_MATRIX_LIGHT;
+            rgba[p + 1] = DOT_MATRIX_LIGHT;
+            rgba[p + 2] = DOT_MATRIX_LIGHT;
+        }
+    }
+    for (let i = 0; i < frameLen; i++) {
+        for (let bitPos = 7; bitPos >= 0; bitPos--) {
+            const bit = (frame[i] >> bitPos) & 1;
+            const val = bit ? DOT_MATRIX_DARK : DOT_MATRIX_LIGHT;
+            const bitIdx = i * 8 + (7 - bitPos);
+            const bx = startX + bitIdx * b;
+            for (let dy = 0; dy < b; dy++) {
+                const rowOffset = ((startY + dy) * width + bx) * 4;
+                for (let dx = 0; dx < b; dx++) {
+                    const p = rowOffset + dx * 4;
+                    rgba[p] = val;
+                    rgba[p + 1] = val;
+                    rgba[p + 2] = val;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+function decodeVisualDotMatrix(rgba, width, height) {
+    const frameLen = DOT_MATRIX_MAGIC.length + DOT_MATRIX_PAYLOAD_LEN;
+    const totalBits = frameLen * 8;
+    const b = DOT_MATRIX_BLOCK_SIZE;
+    const stripWidth = totalBits * b;
+    const startX = Math.floor((width - stripWidth) / 2);
+    const startY = height - b - 2;
+    if (startX < 4 || startY < 0 || startX + stripWidth > width) return null;
+
+    const frame = new Uint8Array(frameLen);
+    for (let i = 0; i < frameLen; i++) {
+        let value = 0;
+        for (let bitPos = 0; bitPos < 8; bitPos++) {
+            const bitIdx = i * 8 + bitPos;
+            const bx = startX + bitIdx * b;
+            let sum = 0;
+            let count = 0;
+            for (let dy = 0; dy < b; dy++) {
+                const rowOffset = ((startY + dy) * width + bx) * 4;
+                for (let dx = 0; dx < b; dx++) {
+                    const p = rowOffset + dx * 4;
+                    sum += (rgba[p] + rgba[p + 1] + rgba[p + 2]) / 3;
+                    count++;
+                }
+            }
+            const bit = (sum / count) < DOT_MATRIX_THRESHOLD ? 1 : 0;
+            value = (value << 1) | bit;
+        }
+        frame[i] = value;
+    }
+    for (let i = 0; i < DOT_MATRIX_MAGIC.length; i++) {
+        if (frame[i] !== DOT_MATRIX_MAGIC[i]) return null;
+    }
+    return frame.subarray(DOT_MATRIX_MAGIC.length);
 }
 
 function compressImage(file, quality = 0.8) {
@@ -97,6 +236,78 @@ function validateFile(file) {
     }
     return { valid: true };
 }
+function canvasToPngBytes(canvas, errMsg) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (!blob) {
+                reject(new Error(errMsg));
+                return;
+            }
+            blob.arrayBuffer().then(resolve, reject);
+        }, 'image/png');
+    });
+}
+
+function buildTiledWatermarkCanvas(text, fontStack, scale) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const fontSize = 13 * scale;
+    ctx.font = `normal ${fontSize}px ${fontStack}`;
+    const textW = Math.ceil(ctx.measureText(text).width);
+    const padX = 12 * scale;
+    const padY = 8 * scale;
+    canvas.width = textW + padX * 2;
+    canvas.height = Math.ceil(fontSize * 1.4) + padY * 2;
+    ctx.font = `normal ${fontSize}px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#444444';
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    return canvas;
+}
+
+function buildFooterHintCanvas(text, fontStack, scale) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const fontSize = 8 * scale;
+    ctx.font = `normal ${fontSize}px ${fontStack}`;
+    const textW = Math.ceil(ctx.measureText(text).width);
+    const padX = 10 * scale;
+    const padY = 4 * scale;
+    canvas.width = textW + padX * 2;
+    canvas.height = Math.ceil(fontSize * 1.4) + padY * 2;
+    ctx.font = `normal ${fontSize}px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#999999';
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    return canvas;
+}
+
+function drawTiledWatermarkOnPage(page, tileImage, tileW, tileH, pageIndex) {
+    const { width, height } = page.getSize();
+    const stepX = Math.max(tileW * 1.55, 190);
+    const stepY = Math.max(tileH * 4.2, 170);
+    const shiftX = ((pageIndex * 37) % 60) - 30;
+    const shiftY = ((pageIndex * 29) % 50) - 25;
+    const degrees = PDFLib && typeof PDFLib.degrees === 'function' ? PDFLib.degrees : null;
+    const rotate = degrees ? degrees(28) : undefined;
+    for (let y = -stepY * 0.5 + shiftY; y < height + stepY * 0.5; y += stepY) {
+        const rowOffset = Math.floor(y / stepY) % 2 === 0 ? 0 : stepX * 0.5;
+        for (let x = -stepX * 0.5 + shiftX + rowOffset; x < width + stepX * 0.5; x += stepX) {
+            const opts = {
+                x,
+                y,
+                width: tileW,
+                height: tileH,
+                opacity: WATERMARK_TILE_OPACITY
+            };
+            if (rotate) opts.rotate = rotate;
+            page.drawImage(tileImage, opts);
+        }
+    }
+}
+
 async function addWatermarkToPDF(file, onProgress) {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
         return file;
@@ -107,15 +318,18 @@ async function addWatermarkToPDF(file, onProgress) {
     const bracketText = match ? match[1] : '';
     const subText = bracketText ? (bracketText + "无偿") : "无偿分享";
     const mainText = "武理资源共享平台";
+    const uploadTs = Date.now();
+    const uploadTraceId = `U-${uploadTs.toString(36)}-${(file.size || 0).toString(36)}`;
+    const dotPayload = computeUploadFingerprintBytes(file.name, file.size, uploadTs);
+    let logoBitmap = null;
     try {
         await window.LazyLoader.loadPDFLib();
         showNotification(`正在为 "${file.name}" 添加水印...`, 'info');
         const arrayBuffer = await file.arrayBuffer();
         const { PDFDocument } = PDFLib;
         const pdfDoc = await PDFDocument.load(arrayBuffer);
-        applyAntiResellMetadata(pdfDoc, file.name);
+        applyAntiResellMetadata(pdfDoc, file.name, uploadTraceId);
         const pages = pdfDoc.getPages();
-        let logoBitmap = null;
         try {
             const logoRes = await fetch('/favicon.webp');
             if (logoRes.ok) {
@@ -176,27 +390,41 @@ async function addWatermarkToPDF(file, onProgress) {
         ctx.font = `normal ${subFontSize}px ${fontStack}`;
         ctx.fillStyle = '#666666';
         ctx.fillText(subText, currentX, centerY + (2 * scale));
-        const imageBytes = await new Promise((resolve, reject) => {
-            canvas.toBlob((blob) => {
-                if (!blob) {
-                    reject(new Error('水印图片生成失败'));
-                    return;
-                }
-                blob.arrayBuffer().then(resolve, reject);
-            }, 'image/png');
-        });
+
+        const imageBytes = await canvasToPngBytes(canvas, '水印图片生成失败');
         const watermarkImage = await pdfDoc.embedPng(imageBytes);
         const watermarkDims = watermarkImage.scale(1 / scale);
-        const tileW = watermarkDims.width;
-        const tileH = watermarkDims.height;
-        pages.forEach((page) => {
+        const centerW = watermarkDims.width;
+        const centerH = watermarkDims.height;
+
+        const tileCanvas = buildTiledWatermarkCanvas(`${mainText} · ${subText}`, fontStack, 2);
+        const tileImage = await pdfDoc.embedPng(await canvasToPngBytes(tileCanvas, '平铺水印生成失败'));
+        const tileDims = tileImage.scale(0.5);
+
+        const footerCanvas = buildFooterHintCanvas(ANTI_RESELL_FOOTER_TEXT, fontStack, 2);
+        const footerImage = await pdfDoc.embedPng(await canvasToPngBytes(footerCanvas, '页脚水印生成失败'));
+        const footerDims = footerImage.scale(0.5);
+
+        pages.forEach((page, pageIndex) => {
             const { width, height } = page.getSize();
+            drawTiledWatermarkOnPage(page, tileImage, tileDims.width, tileDims.height, pageIndex);
             page.drawImage(watermarkImage, {
-                x: (width - tileW) / 2,
-                y: (height - tileH) / 2,
-                width: tileW,
-                height: tileH,
-                opacity: 0.25,
+                x: (width - centerW) / 2,
+                y: (height - centerH) / 2,
+                width: centerW,
+                height: centerH,
+                opacity: WATERMARK_CENTER_OPACITY,
+            });
+            const maxFooterW = Math.max(width - 24, 40);
+            const footerScale = footerDims.width > maxFooterW ? (maxFooterW / footerDims.width) : 1;
+            const fw = footerDims.width * footerScale;
+            const fh = footerDims.height * footerScale;
+            page.drawImage(footerImage, {
+                x: (width - fw) / 2,
+                y: 12,
+                width: fw,
+                height: fh,
+                opacity: 0.72,
             });
         });
         let pdfBytes = await pdfDoc.save();
@@ -205,7 +433,7 @@ async function addWatermarkToPDF(file, onProgress) {
                 notify({ stage: 'bake', file: file.name, page: 0, totalPages: null });
                 const bakedBytes = await bakeWatermarkIntoPages(pdfBytes, (page, totalPages) => {
                     notify({ stage: 'bake', file: file.name, page, totalPages });
-                }, file.name);
+                }, file.name, uploadTraceId, dotPayload);
                 if (bakedBytes) pdfBytes = bakedBytes;
             } catch (e) {
                 console.warn('像素烘焙水印跳过（不影响常规水印）:', e);
@@ -220,9 +448,11 @@ async function addWatermarkToPDF(file, onProgress) {
         console.error('添加水印失败:', error);
         showNotification(`添加水印失败: ${error.message}，将上传原文件`, 'error');
         return file;
+    } finally {
+        if (logoBitmap && typeof logoBitmap.close === 'function') logoBitmap.close();
     }
 }
-async function bakeWatermarkIntoPages(pdfBytes, onProgress, fileName) {
+async function bakeWatermarkIntoPages(pdfBytes, onProgress, fileName, traceId, dotPayload) {
     const pdfjsLib = await window.LazyLoader.loadPDFJS();
     if (!pdfjsLib) return null;
     const srcData = new Uint8Array(pdfBytes);
@@ -230,7 +460,7 @@ async function bakeWatermarkIntoPages(pdfBytes, onProgress, fileName) {
     const pdfjsDoc = await loadingTask.promise;
     const { PDFDocument } = PDFLib;
     const outDoc = await PDFDocument.create();
-    applyAntiResellMetadata(outDoc, fileName);
+    applyAntiResellMetadata(outDoc, fileName, traceId);
     const toBytes = (canvas, type, q) => new Promise((resolve, reject) => {
         canvas.toBlob((blob) => {
             if (!blob) {
@@ -262,6 +492,14 @@ async function bakeWatermarkIntoPages(pdfBytes, onProgress, fileName) {
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 await page.render({ canvasContext: ctx, viewport }).promise;
+                if (dotPayload && typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function') {
+                    try {
+                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        if (encodeVisualDotMatrix(imgData.data, canvas.width, canvas.height, dotPayload)) {
+                            ctx.putImageData(imgData, 0, 0);
+                        }
+                    } catch (e) { }
+                }
                 const candidates = [
                     { type: 'image/png', q: undefined },
                     { type: 'image/jpeg', q: 0.72 },

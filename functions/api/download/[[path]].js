@@ -1,4 +1,5 @@
 import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, isPatToken, getUserFromRequest, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
+import { deriveDownloadTraceCode, appendPdfDownloadTrace, shouldTracePdfDownload } from '../../pdf-trace.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
@@ -254,6 +255,7 @@ export async function onRequest(context) {
   let key;
   let isSignedUrl = false;
   let isOfficeSignedPath = false;
+  let downloadUserId = null;
   let signature, expires;
   if (Array.isArray(path) && path.length >= 5 && path[0] === 'o') {
     const potentialExpires = parseInt(path[2]);
@@ -332,6 +334,7 @@ export async function onRequest(context) {
       if (user.is_banned) {
         return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
       }
+      downloadUserId = user.id ?? userId;
       if (!isHeadRequest) {
         const fileInfo = await env.DB.prepare('SELECT size FROM files WHERE key = ?').bind(key).first();
         const fileSize = fileInfo ? fileInfo.size : 0;
@@ -387,6 +390,7 @@ export async function onRequest(context) {
     if (user.is_banned) {
       return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法下载文件。' }), { status: 403, headers: addCorsHeaders() });
     }
+    downloadUserId = user.id;
     const effectiveDeviceId = (await readDeviceId(request, env)) || 'no_cookie';
     if (Array.isArray(path)) {
       key = decodeURIComponent(path.join('/'));
@@ -463,6 +467,38 @@ export async function onRequest(context) {
       headers.set('Content-Length', String(end - start + 1));
       return new Response(rangeObject.body, { status: 206, headers });
     }
+    const traceSecret = (env && typeof env.TRACE_SECRET === 'string' && env.TRACE_SECRET.length >= 16)
+      ? env.TRACE_SECRET
+      : getSignedUrlSecret(env);
+    const buildTracedResponse = async (rawBody, baseHeaders, status) => {
+      const rawBytes = new Uint8Array(await new Response(rawBody).arrayBuffer());
+      let outputBytes = rawBytes;
+      let wasTraced = false;
+      try {
+        const traceCode = await deriveDownloadTraceCode(traceSecret, downloadUserId, key);
+        if (traceCode) {
+          const traced = appendPdfDownloadTrace(rawBytes, traceCode);
+          if (traced && traced !== rawBytes) {
+            outputBytes = traced;
+            wasTraced = true;
+          }
+        }
+      } catch (e) {
+        console.error(`为文件 "${key}" 注入下载追踪码失败，回退原文件:`, e);
+      }
+      const outHeaders = new Headers(baseHeaders);
+      applyCommonFileHeaders(outHeaders, {
+        key,
+        filename,
+        isInline,
+        cacheControl: wasTraced ? 'private, no-store' : clientCacheControl
+      });
+      if (wasTraced) {
+        outHeaders.delete('etag');
+        outHeaders.set('Content-Length', String(outputBytes.byteLength));
+      }
+      return new Response(outputBytes, { status, headers: outHeaders });
+    };
     const cache = caches.default;
     const cacheKeyUrl = new URL(`https://whut-resource-r2-cache.internal/file/${encodeURIComponent(key)}${isInline ? '?inline=1' : ''}`);
     const cacheKey = new Request(cacheKeyUrl.toString(), {
@@ -472,6 +508,23 @@ export async function onRequest(context) {
     let cachedResponse = await cache.match(cacheKey);
     if (cachedResponse) {
       const responseHeaders = new Headers(cachedResponse.headers);
+      const cachedLen = Number(responseHeaders.get('Content-Length'));
+      const knownLen = Number.isFinite(cachedLen) && cachedLen > 0 ? cachedLen : undefined;
+      if (
+        cachedResponse.body &&
+        traceSecret &&
+        shouldTracePdfDownload({
+          key,
+          isHeadRequest,
+          isInline,
+          rangeHeader,
+          isOfficeSignedPath,
+          userId: downloadUserId,
+          contentLength: knownLen
+        })
+      ) {
+        return await buildTracedResponse(cachedResponse.body, responseHeaders, cachedResponse.status);
+      }
       applyCommonFileHeaders(responseHeaders, { key, filename, isInline, cacheControl: clientCacheControl });
       return new Response(cachedResponse.body, {
         status: cachedResponse.status,
@@ -498,6 +551,21 @@ export async function onRequest(context) {
       edgeHeaders.set('Cache-Control', 'public, max-age=3600');
       const edgeResponse = new Response(cacheStream, { headers: edgeHeaders });
       context.waitUntil(cache.put(cacheKey, edgeResponse).catch(() => {}));
+    }
+    if (
+      clientStream &&
+      traceSecret &&
+      shouldTracePdfDownload({
+        key,
+        isHeadRequest,
+        isInline,
+        rangeHeader,
+        isOfficeSignedPath,
+        userId: downloadUserId,
+        contentLength: typeof object.size === 'number' ? object.size : undefined
+      })
+    ) {
+      return await buildTracedResponse(clientStream, headers, 200);
     }
     return new Response(clientStream, {
       headers,
