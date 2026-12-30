@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, isPatToken, getUserFromRequest, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, getSignedUrlSecret, computeDownloadSignature, timingSafeEqualString, parseSignedUrlExpiry, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, getQuotaExceededMessage, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin, isPatToken, getUserFromRequest, OFFICE_PREVIEW_DEVICE_ID } from '../../utils.js';
 import { deriveDownloadTraceCode, appendPdfDownloadTrace, shouldTracePdfDownload } from '../../pdf-trace.js';
 const INLINE_CONTENT_TYPES = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
@@ -190,7 +190,7 @@ async function recordAndGuardDownload(context, { user, key, fileSize, effectiveD
         }
       }
       if (!quotaUpdated) {
-        return { allowed: false, status: 403, error: '今日下载次数已达上限。' };
+        return { allowed: false, status: 403, error: getQuotaExceededMessage(user) };
       }
     }
 

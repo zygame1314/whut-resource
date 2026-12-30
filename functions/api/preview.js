@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, getSignedUrlSecret, computeDownloadSignature, clampSignedUrlTtl, getClientIp, readDeviceId, getBeijingToday, getEffectiveQuotaLimit, getQuotaExceededMessage, checkDownloadRiskGuards, tryInsertDownloadRecordIfNotRecent, broadcastDownloadEvent, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -114,7 +114,7 @@ export async function onRequest(context) {
           }
         }
         if (!quotaUpdated) {
-          return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+          return new Response(JSON.stringify({ success: false, error: getQuotaExceededMessage(userInfo) }), { status: 403, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
       }
       if (shouldCountThisDownload) {

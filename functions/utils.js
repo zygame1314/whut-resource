@@ -2693,11 +2693,10 @@ export function extractParentPath(key) {
 }
 export function isNewUserQuotaCapped(user) {
   if (!user || isAdmin(user)) return false;
-  if (user.school_id && String(user.school_id).trim().length > 0) return false;
-  const created = parseUtcTimestamp(user.created_at);
-  if (!created) return false;
-  const ageMs = Date.now() - created.getTime();
-  return ageMs >= 0 && ageMs < NEW_USER_WINDOW_HOURS * 3600 * 1000;
+  const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : DEFAULT_USER_QUOTA_LIMIT;
+  // 管理员手动发放的高额特例账号（如测试号/协作者）不受未绑 SSO 限额影响
+  if (base > 100) return false;
+  return !(user.school_id && String(user.school_id).trim().length > 0);
 }
 export function getEffectiveQuotaLimit(user) {
   const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : DEFAULT_USER_QUOTA_LIMIT;
@@ -2706,6 +2705,12 @@ export function getEffectiveQuotaLimit(user) {
     return Math.min(base, NEW_USER_UNVERIFIED_QUOTA_CAP);
   }
   return base;
+}
+export function getQuotaExceededMessage(user) {
+  if (isNewUserQuotaCapped(user)) {
+    return `今日下载次数已达上限（未绑定智慧理工大 SSO 限 ${NEW_USER_UNVERIFIED_QUOTA_CAP} 次/日，使用 SSO 登录核验一次即可解锁 ${DEFAULT_USER_QUOTA_LIMIT} 次/日）。`;
+  }
+  return '今日下载次数已达上限。';
 }
 function getDeviceSecret(env) {
   return requireJwtSecret(env);

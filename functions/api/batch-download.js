@@ -1,4 +1,4 @@
-import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature, readDeviceId, ensureDeviceCookie, withDeviceCookieHeader, getBeijingToday, getEffectiveQuotaLimit, checkDownloadRiskGuards, isDatacenterRequest, DATACENTER_POW_MIN_BITS, verifyPowGatewayToken, isAdmin } from '../utils.js';
+import { getUserFromRequest, checkRateLimit, getUserRateLimitKey, checkContentLength, getSignedUrlSecret, computeDownloadSignature, readDeviceId, ensureDeviceCookie, withDeviceCookieHeader, getBeijingToday, getEffectiveQuotaLimit, getQuotaExceededMessage, checkDownloadRiskGuards, isDatacenterRequest, DATACENTER_POW_MIN_BITS, verifyPowGatewayToken, isAdmin } from '../utils.js';
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -129,7 +129,7 @@ export async function onRequestPost({ request, env }) {
       const effectiveLimit = getEffectiveQuotaLimit(user);
       const remainingQuota = Math.max(0, effectiveLimit - usedToday);
       if (remainingQuota <= 0) {
-        return new Response(JSON.stringify({ success: false, error: '今日下载次数已达上限。' }), {
+        return new Response(JSON.stringify({ success: false, error: getQuotaExceededMessage(user) }), {
           status: 403,
           headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });
