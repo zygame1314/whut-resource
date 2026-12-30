@@ -16,10 +16,10 @@ export async function onRequest(context) {
             headers: addCorsHeaders({ 'Content-Type': 'application/json' })
         });
     }
-    if (context.waitUntil) context.waitUntil(runMaintenanceSweep(env));
     if (url.pathname.startsWith('/api/maintenance') || url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/api/site-stats') || url.pathname.startsWith('/api/oauth')) {
         return next();
     }
+    if (context.waitUntil) context.waitUntil(runMaintenanceSweep(env));
     try {
         const DB = env.DB;
         if (!DB) return next();
