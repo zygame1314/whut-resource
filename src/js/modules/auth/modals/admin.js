@@ -14,7 +14,7 @@ async function showMaintenanceModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box maintenance-modal-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             <h2 class="auth-title"><i class="fas fa-hard-hat"></i> 维护模式管理</h2>
@@ -41,7 +41,11 @@ async function showMaintenanceModal() {
     `;
     document.body.appendChild(modal);
     const closeBtn = modal.querySelector('#close-modal');
-    closeBtn.onclick = () => closeAuthModal(modal);
+    const closeMaintenanceModal = () => closeAuthModal(modal);
+    closeBtn.onclick = closeMaintenanceModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeMaintenanceModal });
+    }
     const loadingDiv = modal.querySelector('#maintenance-loading');
     const contentDiv = modal.querySelector('#maintenance-content');
     const statusDiv = modal.querySelector('#current-status');
@@ -168,7 +172,7 @@ async function showAdminLogsModal() {
                      <button id="logs-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                      ${currentUser && currentUser.role === 'super_admin' ? '<button id="logs-cleanup-btn" class="admin-log-cleanup-btn" title="清理3天前的日志"><i class="fas fa-trash-alt"></i></button>' : ''}
                 </div>
-                <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div id="logs-container" class="admin-scrollable-container">
                 ${renderPrismLoaderMarkup({ icon: 'fas fa-clipboard-list', text: '正在加载操作日志', ghostRows: 2 })}
@@ -178,7 +182,11 @@ async function showAdminLogsModal() {
     `;
     document.body.appendChild(modal);
     const closeBtn = modal.querySelector('#close-modal');
-    closeBtn.onclick = () => closeAuthModal(modal);
+    const closeLogsModal = () => closeAuthModal(modal);
+    closeBtn.onclick = closeLogsModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeLogsModal });
+    }
     let currentPage = 1;
     let allLogsCache = [];
     let allLogsCursor = null;
@@ -518,7 +526,7 @@ async function showAdminManagementModal(initialTab = 'roles') {
         <div class="auth-box">
             <div class="admin-modal-header">
                 <h2 class="auth-title"><i class="fas fa-user-shield u-margin-right-small"></i>用户管理</h2>
-                <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div class="admin-tabs">
                 <button class="admin-tab${initialTab === 'roles' ? ' active' : ''}" data-tab="roles"><i class="fas fa-user-shield"></i> 权限管理</button>
@@ -528,7 +536,11 @@ async function showAdminManagementModal(initialTab = 'roles') {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-modal').onclick = () => closeAuthModal(modal);
+    const closeAdminMgmtModal = () => closeAuthModal(modal);
+    modal.querySelector('#close-modal').onclick = closeAdminMgmtModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeAdminMgmtModal });
+    }
     const tabContent = modal.querySelector('#admin-tab-content');
     const tabs = modal.querySelectorAll('.admin-tab');
     let loadedTabs = {};
@@ -1089,7 +1101,7 @@ async function showAdminRequestsModal(mode = 'all') {
     `;
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-requests-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+            <button id="close-requests-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             <h2 class="auth-title"><i class="fas fa-clipboard-check"></i> ${title}</h2>
             <div class="requests-header">
                 ${statusFilter}
@@ -1166,6 +1178,9 @@ async function showAdminRequestsModal(mode = 'all') {
     }
     const closeModal = () => closeAuthModal(modal);
     modal.querySelector('#close-requests-modal').addEventListener('click', closeModal);
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeModal });
+    }
     const batchToolbar = modal.querySelector('#requests-batch-toolbar');
     const selectAllCheckbox = modal.querySelector('#select-all-requests');
     const selectedCountSpan = modal.querySelector('#batch-selected-count');
@@ -1433,7 +1448,7 @@ async function showOauthClientsModal() {
                     <button id="oauth-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                     <button id="oauth-cleanup-btn" class="admin-log-cleanup-btn" title="清理过期数据"><i class="fas fa-broom"></i></button>
                 </div>
-                <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div id="oauth-clients-list" class="admin-scrollable-container oauth-clients-list"></div>
             <div class="oauth-manage-footer">
@@ -1442,7 +1457,11 @@ async function showOauthClientsModal() {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-modal').onclick = () => closeAuthModal(modal);
+    const closeOauthModal = () => closeAuthModal(modal);
+    modal.querySelector('#close-modal').onclick = closeOauthModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeOauthModal });
+    }
     const listEl = modal.querySelector('#oauth-clients-list');
     const loadMoreBtn = modal.querySelector('#oauth-load-more-btn');
     let currentCursor = null;
@@ -1483,7 +1502,7 @@ async function showOauthClientsModal() {
         editModal.className = 'auth-modal';
         editModal.innerHTML = `
             <div class="auth-box oauth-edit-box">
-                <button id="close-edit-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-edit-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
                 <h2 class="auth-title"><i class="fas fa-pen"></i> 编辑客户端</h2>
                 <form id="oauth-edit-form">
                     <div class="form-group">
@@ -1500,7 +1519,11 @@ async function showOauthClientsModal() {
             </div>
         `;
         document.body.appendChild(editModal);
-        editModal.querySelector('#close-edit-modal').onclick = () => closeAuthModal(editModal);
+        const closeEditModal = () => closeAuthModal(editModal);
+        editModal.querySelector('#close-edit-modal').onclick = closeEditModal;
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(editModal, { onClose: closeEditModal });
+        }
         const form = editModal.querySelector('#oauth-edit-form');
         const submitBtn = editModal.querySelector('#oauth-edit-submit');
         const nameInput = editModal.querySelector('#oauth-edit-name');
@@ -1587,7 +1610,7 @@ async function showOauthClientsModal() {
                         detailModal.className = 'auth-modal';
                         detailModal.innerHTML = `
                             <div class="auth-box oauth-detail-box">
-                                <button id="close-detail-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                                <button id="close-detail-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
                                 <div class="oauth-detail-header">
                                     <h2 class="auth-title"><i class="fas fa-info-circle"></i> ${escapeHtml(clientName)}</h2>
                                     <span id="oauth-detail-status"></span>
@@ -1598,7 +1621,11 @@ async function showOauthClientsModal() {
                             </div>
                         `;
                         document.body.appendChild(detailModal);
-                        detailModal.querySelector('#close-detail-modal').onclick = () => closeAuthModal(detailModal);
+                        const closeDetailModal = () => closeAuthModal(detailModal);
+                        detailModal.querySelector('#close-detail-modal').onclick = closeDetailModal;
+                        if (window.AccessibleModal) {
+                            window.AccessibleModal.open(detailModal, { onClose: closeDetailModal });
+                        }
                         const bodyEl = detailModal.querySelector('#oauth-detail-body');
                         try {
                             const res = await fetch(`${API_ENDPOINTS.oauthAdmin}?action=detail&client_id=${encodeURIComponent(clientId)}`, {
@@ -1700,9 +1727,13 @@ async function showOauthClientsModal() {
                             if (d.success) {
                                 const secModal = document.createElement('div');
                                 secModal.className = 'auth-modal';
-                                secModal.innerHTML = `<div class="auth-box" style="max-width:520px;"><button id="close-sec-modal" class="close-modal-btn"><i class="fas fa-times"></i></button><h2 class="auth-title"><i class="fas fa-key"></i> 新密钥</h2><div class="oauth-warning-box"><i class="fas fa-exclamation-triangle"></i><p>请立即复制并妥善保管，此密钥仅展示一次！</p></div><div class="oauth-cred-box"><code class="oauth-secret-code">${escapeHtml(d.client_secret)}</code></div><button id="copy-sec-btn" class="primary-btn full-width"><i class="fas fa-copy"></i> 复制密钥</button></div></div>`;
+                                secModal.innerHTML = `<div class="auth-box" style="max-width:520px;"><button id="close-sec-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button><h2 class="auth-title"><i class="fas fa-key"></i> 新密钥</h2><div class="oauth-warning-box"><i class="fas fa-exclamation-triangle"></i><p>请立即复制并妥善保管，此密钥仅展示一次！</p></div><div class="oauth-cred-box"><code class="oauth-secret-code">${escapeHtml(d.client_secret)}</code></div><button id="copy-sec-btn" class="primary-btn full-width"><i class="fas fa-copy"></i> 复制密钥</button></div></div>`;
                                 document.body.appendChild(secModal);
-                                secModal.querySelector('#close-sec-modal').onclick = () => closeAuthModal(secModal);
+                                const closeSecModal = () => closeAuthModal(secModal);
+                                secModal.querySelector('#close-sec-modal').onclick = closeSecModal;
+                                if (window.AccessibleModal) {
+                                    window.AccessibleModal.open(secModal, { onClose: closeSecModal });
+                                }
                                 secModal.querySelector('#copy-sec-btn').onclick = () => { navigator.clipboard.writeText(d.client_secret); showNotification('已复制', 'success'); };
                             } else { showNotification(d.error, 'error'); }
                         } catch (e) { showNotification('操作失败: ' + e.message, 'error'); }
@@ -1809,7 +1840,7 @@ async function showOauthClientsModal() {
         createModal.className = 'auth-modal';
         createModal.innerHTML = `
             <div class="auth-box oauth-form-box">
-                <button id="close-create-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-create-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
                 <h2 class="auth-title"><i class="fas fa-plus"></i> 新建客户端</h2>
                 <form id="oauth-create-form">
                     <div class="form-group"><label>客户端名称 <span style="color:var(--accent-color);">*</span></label><div class="input-with-icon"><i class="fas fa-tag"></i><input type="text" id="oauth-client-name" class="form-control" placeholder="如：XX社区、XX助手" required></div></div>
@@ -1820,7 +1851,11 @@ async function showOauthClientsModal() {
                 </form>
             </div>`;
         document.body.appendChild(createModal);
-        createModal.querySelector('#close-create-modal').onclick = () => closeAuthModal(createModal);
+        const closeCreateModal = () => closeAuthModal(createModal);
+        createModal.querySelector('#close-create-modal').onclick = closeCreateModal;
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(createModal, { onClose: closeCreateModal });
+        }
         createModal.querySelector('#oauth-create-form').onsubmit = async (e) => {
             e.preventDefault();
             const name = createModal.querySelector('#oauth-client-name').value.trim();
@@ -1840,10 +1875,14 @@ async function showOauthClientsModal() {
                     closeAuthModal(createModal);
                     const resultModal = document.createElement('div');
                     resultModal.className = 'auth-modal';
-                    resultModal.innerHTML = `<div class="auth-box" style="max-width:520px;"><button id="close-result" class="close-modal-btn"><i class="fas fa-times"></i></button><div class="oauth-success-header"><div class="oauth-success-icon"><i class="fas fa-check"></i></div><h2 class="oauth-success-title">客户端创建成功</h2></div><div class="oauth-warning-box"><i class="fas fa-exclamation-triangle"></i><p>请立即复制并妥善保管，client_secret 仅此一次展示！</p></div><div class="oauth-cred-result"><div class="oauth-cred-item"><div class="oauth-cred-label">Client ID</div><div class="oauth-cred-value">${escapeHtml(d.client.client_id)}</div></div><div class="oauth-cred-item"><div class="oauth-cred-label">Client Secret</div><div class="oauth-cred-value">${escapeHtml(d.client.client_secret)}</div></div></div><div class="oauth-cred-actions"><button id="copy-oauth-cred-btn" class="primary-btn full-width"><i class="fas fa-copy"></i> 复制凭证</button><button id="close-result2" class="secondary-btn full-width" style="margin-top:0.5rem;">关闭</button></div></div>`;
+                    resultModal.innerHTML = `<div class="auth-box" style="max-width:520px;"><button id="close-result" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button><div class="oauth-success-header"><div class="oauth-success-icon"><i class="fas fa-check"></i></div><h2 class="oauth-success-title">客户端创建成功</h2></div><div class="oauth-warning-box"><i class="fas fa-exclamation-triangle"></i><p>请立即复制并妥善保管，client_secret 仅此一次展示！</p></div><div class="oauth-cred-result"><div class="oauth-cred-item"><div class="oauth-cred-label">Client ID</div><div class="oauth-cred-value">${escapeHtml(d.client.client_id)}</div></div><div class="oauth-cred-item"><div class="oauth-cred-label">Client Secret</div><div class="oauth-cred-value">${escapeHtml(d.client.client_secret)}</div></div></div><div class="oauth-cred-actions"><button id="copy-oauth-cred-btn" class="primary-btn full-width"><i class="fas fa-copy"></i> 复制凭证</button><button id="close-result2" class="secondary-btn full-width" style="margin-top:0.5rem;">关闭</button></div></div>`;
                     document.body.appendChild(resultModal);
-                    resultModal.querySelector('#close-result').onclick = () => closeAuthModal(resultModal);
-                    resultModal.querySelector('#close-result2').onclick = () => closeAuthModal(resultModal);
+                    const closeResultModal = () => closeAuthModal(resultModal);
+                    resultModal.querySelector('#close-result').onclick = closeResultModal;
+                    resultModal.querySelector('#close-result2').onclick = closeResultModal;
+                    if (window.AccessibleModal) {
+                        window.AccessibleModal.open(resultModal, { onClose: closeResultModal });
+                    }
                     resultModal.querySelector('#copy-oauth-cred-btn').onclick = () => {
                         const cred = `Client ID: ${d.client.client_id}\nClient Secret: ${d.client.client_secret}`;
                         navigator.clipboard.writeText(cred);
@@ -1884,7 +1923,7 @@ async function showAdminRiskModal() {
                     <button type="button" id="risk-refresh-btn" class="risk-icon-btn" title="刷新数据">
                         <i class="fas fa-sync-alt"></i>
                     </button>
-                    <button type="button" id="close-risk-modal" class="close-modal-btn" title="关闭">
+                    <button type="button" id="close-risk-modal" class="close-modal-btn" title="关闭" aria-label="关闭">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -1919,7 +1958,11 @@ async function showAdminRiskModal() {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-risk-modal').onclick = () => closeAuthModal(modal);
+    const closeRiskModal = () => closeAuthModal(modal);
+    modal.querySelector('#close-risk-modal').onclick = closeRiskModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeRiskModal });
+    }
 
     let currentWindow = '24h';
     let currentTab = 'devices';

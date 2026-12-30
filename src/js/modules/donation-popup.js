@@ -66,16 +66,25 @@
     }
 
     function closeModal(overlay) {
+        if (!overlay || overlay.classList.contains('closing')) return;
         const hideCheckbox = overlay.querySelector('#donation-hide-checkbox');
         if (hideCheckbox && hideCheckbox.checked) {
             localStorage.setItem(STORAGE_HIDE_UNTIL, String(getNow() + daysMs(HIDE_DAYS)));
         }
+        if (window.AccessibleModal) {
+            window.AccessibleModal.close(overlay);
+        }
         overlay.classList.add('closing');
-        overlay.addEventListener('animationend', () => {
+        let finalized = false;
+        const finalize = () => {
+            if (finalized) return;
+            finalized = true;
             if (overlay.parentNode) {
                 document.body.removeChild(overlay);
             }
-        }, { once: true });
+        };
+        overlay.addEventListener('animationend', finalize, { once: true });
+        setTimeout(finalize, 400);
     }
 
     function showDonationPopup() {
@@ -87,12 +96,11 @@
         overlay.addEventListener('mousedown', (e) => {
             if (e.target === overlay) closeModal(overlay);
         });
-        document.addEventListener('keydown', function onKey(e) {
-            if (e.key === 'Escape') {
-                document.removeEventListener('keydown', onKey);
-                closeModal(overlay);
-            }
-        });
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(overlay, {
+                onClose: () => closeModal(overlay)
+            });
+        }
     }
 
     function init() {

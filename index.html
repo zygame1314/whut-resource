@@ -876,11 +876,11 @@
         </div>
     </footer>
 
-    <div id="preview-modal" class="modal-overlay">
+    <div id="preview-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="preview-title">
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="preview-title" class="modal-title">文件预览</h3>
-                <button id="close-preview" class="close-btn">&times;</button>
+                <button id="close-preview" class="close-btn" aria-label="关闭">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="preview-loader" data-preview-kind="default" style="--loader-progress: 24%;">
@@ -968,16 +968,16 @@
                         </div>
                     </div>
                 </div>
-                <iframe id="preview-iframe" src="" frameborder="0"></iframe>
+                <iframe id="preview-iframe" src="" frameborder="0" title="文件预览内容"></iframe>
             </div>
         </div>
     </div>
 
-    <div id="announcement-modal" class="modal-overlay">
+    <div id="announcement-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="announcement-modal-title">
         <div class="modal-content">
             <div class="modal-header">
-                <h3 class="modal-title">管理公告</h3>
-                <button id="close-announcement-modal" class="close-btn">&times;</button>
+                <h3 id="announcement-modal-title" class="modal-title">管理公告</h3>
+                <button id="close-announcement-modal" class="close-btn" aria-label="关闭">&times;</button>
             </div>
             <div class="modal-body">
                 <div id="announcement-list" class="announcement-list">
@@ -1032,11 +1032,11 @@
         </div>
     </div>
 
-    <div id="announcement-view-modal" class="modal-overlay">
+    <div id="announcement-view-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="announcement-view-title">
         <div class="modal-content announcement-view-modal-content">
             <div class="modal-header">
                 <h3 id="announcement-view-title" class="modal-title">网站公告</h3>
-                <button id="close-announcement-view-modal" class="close-btn">&times;</button>
+                <button id="close-announcement-view-modal" class="close-btn" aria-label="关闭">&times;</button>
             </div>
             <div class="modal-body">
                 <div id="announcement-view-content" class="announcement-view-content markdown-body"></div>

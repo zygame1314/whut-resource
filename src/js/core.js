@@ -233,7 +233,7 @@ window.showDownloadHistoryModal = function () {
         <div class="auth-box" style="max-width:520px;">
             <div class="admin-modal-header">
                 <h2 class="auth-title"><i class="fas fa-history u-margin-right-small"></i>下载历史</h2>
-                <button id="close-download-history-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-download-history-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div class="download-history-modal-hint">
                 <i class="fas fa-hand-pointer"></i> 点击条目定位到所在目录
@@ -242,11 +242,15 @@ window.showDownloadHistoryModal = function () {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-download-history-modal').addEventListener('click', () => {
+    const closeHistoryModal = () => {
         closeAuthModal(modal);
-        downloadHistoryModal = null;
-        window._currentDownloadHistoryModal = null;
-    });
+        if (downloadHistoryModal === modal) downloadHistoryModal = null;
+        if (window._currentDownloadHistoryModal === modal) window._currentDownloadHistoryModal = null;
+    };
+    modal.querySelector('#close-download-history-modal').addEventListener('click', closeHistoryModal);
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeHistoryModal });
+    }
     fetchAndRenderDownloadHistory(modal.querySelector('#download-history-modal-content'));
 };
 
@@ -404,7 +408,7 @@ window.showFavoritesModal = function () {
         <div class="auth-box" style="max-width:520px;">
             <div class="admin-modal-header">
                 <h2 class="auth-title"><i class="fas fa-star u-margin-right-small"></i>我的收藏</h2>
-                <button id="close-favorites-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-favorites-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div class="download-history-modal-hint">
                 <i class="fas fa-hand-pointer"></i> 点击条目定位到所在目录
@@ -413,11 +417,15 @@ window.showFavoritesModal = function () {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-favorites-modal').addEventListener('click', () => {
+    const closeFavoritesModal = () => {
         closeAuthModal(modal);
-        favoritesModal = null;
-        window._currentFavoritesModal = null;
-    });
+        if (favoritesModal === modal) favoritesModal = null;
+        if (window._currentFavoritesModal === modal) window._currentFavoritesModal = null;
+    };
+    modal.querySelector('#close-favorites-modal').addEventListener('click', closeFavoritesModal);
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeFavoritesModal });
+    }
     fetchAndRenderFavorites(modal.querySelector('#favorites-modal-content'));
 };
 function initFavoritesPanel() {
@@ -566,7 +574,7 @@ window.showSubscriptionsModal = function () {
         <div class="auth-box" style="max-width:520px;">
             <div class="admin-modal-header">
                 <h2 class="auth-title"><i class="fas fa-bell u-margin-right-small"></i>我的订阅</h2>
-                <button id="close-subscriptions-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-subscriptions-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div class="download-history-modal-hint">
                 <i class="fas fa-hand-pointer"></i> 点击条目定位到文件夹
@@ -575,11 +583,15 @@ window.showSubscriptionsModal = function () {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-subscriptions-modal').addEventListener('click', () => {
+    const closeSubscriptionsModal = () => {
         closeAuthModal(modal);
-        subscriptionsModal = null;
-        window._currentSubscriptionsModal = null;
-    });
+        if (subscriptionsModal === modal) subscriptionsModal = null;
+        if (window._currentSubscriptionsModal === modal) window._currentSubscriptionsModal = null;
+    };
+    modal.querySelector('#close-subscriptions-modal').addEventListener('click', closeSubscriptionsModal);
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeSubscriptionsModal });
+    }
     fetchAndRenderSubscriptions(modal.querySelector('#subscriptions-modal-content'));
 };
 function formatHistoryTime(dateStr) {

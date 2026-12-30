@@ -301,8 +301,13 @@ function initAnnouncementManager() {
         manageAnnouncementsBtn.addEventListener('click', openAnnouncementModal);
     }
     if (closeAnnouncementModalBtn) {
-        closeAnnouncementModalBtn.addEventListener('click', () => {
-            announcementModal.classList.remove('visible');
+        closeAnnouncementModalBtn.addEventListener('click', closeAnnouncementModal);
+    }
+    if (announcementModal) {
+        announcementModal.addEventListener('click', (event) => {
+            if (event.target === announcementModal) {
+                closeAnnouncementModal();
+            }
         });
     }
     if (addAnnouncementBtn) {
@@ -425,6 +430,12 @@ function openAnnouncementViewModal(announcement, options = {}) {
     updateAnnouncementViewNavState();
     announcementViewModal.dataset.fromEntry = fromEntry ? '1' : '0';
     announcementViewModal.classList.add('visible');
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(announcementViewModal, {
+            onClose: handleAnnouncementViewConfirm,
+            labelledBy: 'announcement-view-title'
+        });
+    }
     markAnnouncementInteracted();
     if (typeof renderMarkdown === 'function') {
         renderMarkdown(announcement.content || '').then(html => {
@@ -500,11 +511,7 @@ function handleAnnouncementViewJumpChange() {
 }
 function handleAnnouncementViewKeydown(event) {
     if (!announcementViewModal || !announcementViewModal.classList.contains('visible')) return;
-    if (event.key === 'Escape') {
-        event.preventDefault();
-        handleAnnouncementViewConfirm();
-        return;
-    }
+    if (window.AccessibleModal && !window.AccessibleModal.isTop(announcementViewModal)) return;
     const targetTag = event.target && event.target.tagName ? event.target.tagName.toLowerCase() : '';
     const isInputLike = targetTag === 'input' || targetTag === 'textarea' || (event.target && event.target.isContentEditable);
     if (isInputLike) return;
@@ -539,6 +546,9 @@ function closeAnnouncementViewModal() {
         modalContent.classList.remove('height-animating');
     }
     announcementViewModal.classList.remove('visible');
+    if (window.AccessibleModal) {
+        window.AccessibleModal.close(announcementViewModal);
+    }
 }
 function bindAnnouncementInteractionEvents() {
     if (announcementInteractionBound || !announcementSection) return;
@@ -689,10 +699,23 @@ function switchTab(mode) {
         }
     }
 }
+function closeAnnouncementModal() {
+    if (!announcementModal) return;
+    announcementModal.classList.remove('visible');
+    if (window.AccessibleModal) {
+        window.AccessibleModal.close(announcementModal);
+    }
+}
 function openAnnouncementModal() {
     announcementModal.classList.add('visible');
     renderAdminAnnouncementList();
     hideAnnouncementForm();
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(announcementModal, {
+            onClose: closeAnnouncementModal,
+            labelledBy: 'announcement-modal-title'
+        });
+    }
 }
 function renderAdminAnnouncementList() {
     let html = allAnnouncements.map(a => `

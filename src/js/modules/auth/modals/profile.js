@@ -3,7 +3,7 @@ function showChangeNicknameModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             <h2 class="auth-title">修改昵称</h2>
@@ -21,7 +21,11 @@ function showChangeNicknameModal() {
     `;
     document.body.appendChild(modal);
     const closeBtn = modal.querySelector('#close-modal');
-    closeBtn.onclick = () => closeAuthModal(modal);
+    const closeNicknameModal = () => closeAuthModal(modal);
+    closeBtn.onclick = closeNicknameModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeNicknameModal });
+    }
     const form = modal.querySelector('#change-nickname-form');
     form.onsubmit = async (e) => {
         e.preventDefault();
@@ -66,7 +70,7 @@ function showForgotPasswordModal(prefillEmail = '') {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             <h2 class="auth-title">找回密码</h2>
@@ -214,12 +218,16 @@ function showForgotPasswordModal(prefillEmail = '') {
     ]) : null;
     const closeBtn = modal.querySelector('#close-modal');
     const backToLoginLink = modal.querySelector('#back-to-login');
-    closeBtn.onclick = () => {
+    const closeForgotModal = () => {
         if (window.resetPollingTimer) {
             clearInterval(window.resetPollingTimer);
         }
         closeAuthModal(modal);
     };
+    closeBtn.onclick = closeForgotModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeForgotModal });
+    }
     backToLoginLink.onclick = (e) => {
         e.preventDefault();
         if (window.resetPollingTimer) {
@@ -402,7 +410,7 @@ function showChangePasswordModal(onClose) {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             <h2 class="auth-title">修改密码</h2>
@@ -433,7 +441,11 @@ function showChangePasswordModal(onClose) {
     `;
     document.body.appendChild(modal);
     const closeBtn = modal.querySelector('#close-modal');
-    closeBtn.onclick = () => closeAuthModal(modal, onClose);
+    const closePwdModal = () => closeAuthModal(modal, onClose);
+    closeBtn.onclick = closePwdModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closePwdModal });
+    }
     initPasswordToggles(modal);
     const form = modal.querySelector('#change-pwd-form');
     form.onsubmit = async (e) => {
@@ -476,7 +488,7 @@ function showChangeEmailModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             <h2 class="auth-title">修改邮箱</h2>
@@ -598,10 +610,14 @@ function showChangeEmailModal() {
         document.getElementById('new-email-input').value.trim()
     ]) : null;
     const closeBtn = modal.querySelector('#close-modal');
-    closeBtn.onclick = () => {
+    const closeEmailModal = () => {
         if (window.changePollingTimer) clearInterval(window.changePollingTimer);
         closeAuthModal(modal);
     };
+    closeBtn.onclick = closeEmailModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeEmailModal });
+    }
     const step1Form = modal.querySelector('#change-email-form-step1');
     const step1Div = modal.querySelector('#change-email-step-1');
     const step2Div = modal.querySelector('#change-email-step-2');
@@ -756,7 +772,7 @@ function showPasskeyManageModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             <h2 class="auth-title"><i class="fas fa-fingerprint"></i> 通行密钥管理</h2>
             <div id="passkey-list-container" style="min-height:100px;">
                 ${renderPrismLoaderMarkup({ icon: 'fas fa-fingerprint', text: '正在读取通行密钥', size: 'sm' })}
@@ -770,7 +786,11 @@ function showPasskeyManageModal() {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-modal').onclick = () => closeAuthModal(modal);
+    const closePasskeyModal = () => closeAuthModal(modal);
+    modal.querySelector('#close-modal').onclick = closePasskeyModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closePasskeyModal });
+    }
 
     async function loadPasskeys() {
         const container = modal.querySelector('#passkey-list-container');
@@ -1141,6 +1161,9 @@ function showChangeAvatarModal() {
     };
     closeBtn.onclick = doClose;
     if (cancelBtn) cancelBtn.onclick = doClose;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: doClose });
+    }
 
     if (pickBtn) {
         pickBtn.onclick = () => {
@@ -1406,7 +1429,7 @@ function showPersonalTokensModal() {
                     <button type="button" id="pat-open-create-btn" class="primary-btn small"><i class="fas fa-plus"></i> 新建</button>
                     <button type="button" id="pat-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                 </div>
-                <button type="button" id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div class="oauth-form-hint pat-intro-hint">
                 <i class="fas fa-shield-alt"></i>
@@ -1419,7 +1442,11 @@ function showPersonalTokensModal() {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-modal').onclick = () => closeAuthModal(modal);
+    const closePatModal = () => closeAuthModal(modal);
+    modal.querySelector('#close-modal').onclick = closePatModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closePatModal });
+    }
 
     const listEl = modal.querySelector('#pat-list-container');
     const footerCountEl = modal.querySelector('#pat-footer-count');
@@ -1432,7 +1459,7 @@ function showPersonalTokensModal() {
         secModal.className = 'auth-modal';
         secModal.innerHTML = `
             <div class="auth-box oauth-edit-box">
-                <button type="button" id="close-pat-created" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-pat-created" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
                 <div class="oauth-success-header">
                     <div class="oauth-success-icon"><i class="fas fa-check"></i></div>
                     <h2 class="oauth-success-title">令牌创建成功</h2>
@@ -1460,7 +1487,11 @@ function showPersonalTokensModal() {
             </div>
         `;
         document.body.appendChild(secModal);
-        secModal.querySelector('#close-pat-created').onclick = () => closeAuthModal(secModal);
+        const closeSecModal = () => closeAuthModal(secModal);
+        secModal.querySelector('#close-pat-created').onclick = closeSecModal;
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(secModal, { onClose: closeSecModal });
+        }
         secModal.querySelector('#copy-pat-token-btn').onclick = () => copyTextWithFeedback(tokenValue, '令牌');
         secModal.querySelector('#copy-pat-cmd-btn').onclick = () => copyTextWithFeedback(loginCmd, '登录命令');
     }
@@ -1470,7 +1501,7 @@ function showPersonalTokensModal() {
         createModal.className = 'auth-modal';
         createModal.innerHTML = `
             <div class="auth-box oauth-edit-box">
-                <button type="button" id="close-pat-create" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-pat-create" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
                 <h2 class="auth-title"><i class="fas fa-plus-circle"></i> 新建个人访问令牌</h2>
                 <form id="pat-create-form">
                     <div class="form-group">
@@ -1525,7 +1556,11 @@ function showPersonalTokensModal() {
             </div>
         `;
         document.body.appendChild(createModal);
-        createModal.querySelector('#close-pat-create').onclick = () => closeAuthModal(createModal);
+        const closeCreateModal = () => closeAuthModal(createModal);
+        createModal.querySelector('#close-pat-create').onclick = closeCreateModal;
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(createModal, { onClose: closeCreateModal });
+        }
 
         let selectedDays = 90;
         const expireBtns = createModal.querySelectorAll('.pat-expire-btn');

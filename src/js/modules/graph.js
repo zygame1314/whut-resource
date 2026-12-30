@@ -47,7 +47,7 @@ class KnowledgeGraph {
             <div class="graph-container">
                 <div class="graph-header">
                     <div class="graph-header-left">
-                        <div class="graph-title">
+                        <div class="graph-title" id="graph-modal-title">
                             <i class="fas fa-project-diagram"></i>
                             <span>知识图谱</span>
                         </div>
@@ -64,7 +64,7 @@ class KnowledgeGraph {
                         <button class="graph-btn" id="graph-fullscreen-btn" title="全屏">
                             <i class="fas fa-expand"></i>
                         </button>
-                        <button class="graph-btn graph-close-btn" id="graph-close-btn" title="关闭">
+                        <button class="graph-btn graph-close-btn" id="graph-close-btn" title="关闭" aria-label="关闭">
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
@@ -127,11 +127,6 @@ class KnowledgeGraph {
     }
     bindEvents() {
         document.getElementById('graph-close-btn').addEventListener('click', () => this.close());
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && this.modal.classList.contains('visible')) {
-                this.close();
-            }
-        });
         let mouseDownTarget = null;
         this.modal.addEventListener('mousedown', (e) => {
             mouseDownTarget = e.target;
@@ -161,6 +156,12 @@ class KnowledgeGraph {
     async open() {
         this.modal.classList.add('visible');
         document.body.style.overflow = 'hidden';
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(this.modal, {
+                onClose: () => this.close(),
+                labelledBy: 'graph-modal-title'
+            });
+        }
         if (this.nodes.length === 0) {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             await this.loadData();
@@ -175,6 +176,9 @@ class KnowledgeGraph {
     }
     close() {
         this.modal.classList.remove('visible');
+        if (window.AccessibleModal) {
+            window.AccessibleModal.close(this.modal);
+        }
         document.body.style.overflow = '';
         this.hideTooltip();
         this.stopSimulation();

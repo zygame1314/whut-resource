@@ -358,55 +358,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (closePreviewBtn && previewModal) {
         const closeAndCleanup = () => {
-            previewModal._previewSession = (previewModal._previewSession || 0) + 1;
-            const previewLoader = previewModal.querySelector('.preview-loader');
-            if (typeof hidePreviewLoader === 'function' && previewLoader) {
-                hidePreviewLoader(previewLoader, previewModal._previewSession, true);
+            if (typeof closePreviewModal === 'function') {
+                closePreviewModal();
+                return;
             }
             previewModal.classList.remove('visible');
-            document.body.style.overflow = '';
-            previewIframe.src = '';
-            previewIframe.removeAttribute('srcdoc');
-            const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
-            if (existingImageWrapper) {
-                existingImageWrapper.remove();
-            }
-            const existingVideoWrapper = previewModal.querySelector('.preview-video-wrapper');
-            if (existingVideoWrapper) {
-                const video = existingVideoWrapper.querySelector('video');
-                if (video) {
-                    video.onerror = null;
-                    video.pause();
-                    video.src = '';
-                }
-                existingVideoWrapper.remove();
-            }
-            const existingAudioWrapper = previewModal.querySelector('.preview-audio-wrapper');
-            if (existingAudioWrapper) {
-                const audio = existingAudioWrapper.querySelector('audio');
-                if (audio) {
-                    audio.onerror = null;
-                    audio.pause();
-                    audio.src = '';
-                }
-                existingAudioWrapper.remove();
-            }
-            const existingTextWrapper = previewModal.querySelector('.preview-text-wrapper');
-            if (existingTextWrapper) {
-                existingTextWrapper.remove();
-            }
-            const existingZipWrapper = previewModal.querySelector('.preview-zip-wrapper');
-            if (existingZipWrapper) {
-                existingZipWrapper.remove();
-            }
-            const existingHtmlWrapper = previewModal.querySelector('.preview-html-wrapper');
-            if (existingHtmlWrapper) {
-                existingHtmlWrapper.remove();
-            }
-            const existingPdfWrapper = previewModal.querySelector('.preview-pdf-wrapper');
-            if (existingPdfWrapper) {
-                if (typeof existingPdfWrapper._cleanup === 'function') existingPdfWrapper._cleanup();
-                existingPdfWrapper.remove();
+            if (window.AccessibleModal) {
+                window.AccessibleModal.close(previewModal);
             }
         };
         closePreviewBtn.addEventListener('click', closeAndCleanup);

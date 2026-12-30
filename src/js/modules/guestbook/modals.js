@@ -33,7 +33,6 @@ window.showRejectPrompt = function (options = {}) {
         const textarea = modalOverlay.querySelector('#reject-reason-input');
         const charCount = modalOverlay.querySelector('#reject-char-count');
         const presetBtns = modalOverlay.querySelectorAll('.reject-preset-btn');
-        textarea.focus();
         textarea.addEventListener('input', () => {
             charCount.textContent = textarea.value.length;
         });
@@ -48,9 +47,18 @@ window.showRejectPrompt = function (options = {}) {
                 });
             });
         }
+        let closed = false;
         const closeModal = (value) => {
+            if (closed) return;
+            closed = true;
+            if (window.AccessibleModal) {
+                window.AccessibleModal.close(modalOverlay);
+            }
             modalOverlay.classList.add('closing');
-            modalOverlay.addEventListener('animationend', () => {
+            let finalized = false;
+            const finalize = () => {
+                if (finalized) return;
+                finalized = true;
                 if (modalOverlay.parentNode) {
                     document.body.removeChild(modalOverlay);
                 }
@@ -59,15 +67,20 @@ window.showRejectPrompt = function (options = {}) {
                 } else {
                     reject(new Error('User cancelled'));
                 }
-            }, { once: true });
+            };
+            modalOverlay.addEventListener('animationend', finalize, { once: true });
+            setTimeout(finalize, 400);
         };
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(modalOverlay, {
+                onClose: () => closeModal(null),
+                initialFocus: textarea
+            });
+        } else {
+            textarea.focus();
+        }
         modalOverlay.querySelector('.confirm-btn').addEventListener('click', () => closeModal(textarea.value));
         modalOverlay.querySelector('.confirm-btn-cancel').addEventListener('click', () => closeModal(null));
-        textarea.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                closeModal(null);
-            }
-        });
         modalOverlay.addEventListener('mousedown', (e) => {
             if (e.target === modalOverlay) {
                 closeModal(null);
@@ -260,15 +273,21 @@ async function showResolvePrompt() {
                 }
             });
         }
-        if (!isMobileViewport()) {
-            noteInput.focus();
-        }
+        let closed = false;
         const closeModal = (value) => {
+            if (closed) return;
+            closed = true;
+            if (window.AccessibleModal) {
+                window.AccessibleModal.close(modalOverlay);
+            }
             if (window.visualViewport) {
                 window.visualViewport.removeEventListener('resize', syncDropdownViewportHeight);
             }
             modalOverlay.classList.add('closing');
-            modalOverlay.addEventListener('animationend', () => {
+            let finalized = false;
+            const finalize = () => {
+                if (finalized) return;
+                finalized = true;
                 if (modalOverlay.parentNode) {
                     document.body.removeChild(modalOverlay);
                 }
@@ -277,8 +296,25 @@ async function showResolvePrompt() {
                 } else {
                     reject(new Error('User cancelled'));
                 }
-            }, { once: true });
+            };
+            modalOverlay.addEventListener('animationend', finalize, { once: true });
+            setTimeout(finalize, 400);
         };
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(modalOverlay, {
+                onClose: () => {
+                    if (pathDropdown?.classList.contains('open')) {
+                        closePathDropdown();
+                        pathBtn?.focus();
+                        return;
+                    }
+                    closeModal(null);
+                },
+                initialFocus: isMobileViewport() ? null : noteInput
+            });
+        } else if (!isMobileViewport()) {
+            noteInput.focus();
+        }
         modalOverlay.querySelector('.confirm-btn').addEventListener('click', () => {
             const paths = selectedPaths.map(p => p.trim()).filter(p => p);
             const dedupPaths = [...new Set(paths)];
@@ -290,11 +326,6 @@ async function showResolvePrompt() {
             }
         });
         modalOverlay.querySelector('.confirm-btn-cancel').addEventListener('click', () => closeModal(null));
-        noteInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                closeModal(null);
-            }
-        });
         modalOverlay.addEventListener('mousedown', (e) => {
             if (e.target === modalOverlay && !pathDropdown?.classList.contains('open')) {
                 closeModal(null);

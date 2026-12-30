@@ -9,7 +9,7 @@ function showAuthModal(mode = 'login') {
     if (isLogin || isSso) {
         modal.innerHTML = `
             <div class="auth-box ${isSso ? 'sso-box' : ''}">
-            <button id="close-modal" class="close-modal-btn">
+            <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
             ${isSso ? `
@@ -141,7 +141,7 @@ function showAuthModal(mode = 'login') {
     } else {
         modal.innerHTML = `
             <div class="auth-box">
-                <button id="close-modal" class="close-modal-btn">
+                <button id="close-modal" class="close-modal-btn" aria-label="关闭">
                     <i class="fas fa-times"></i>
                 </button>
                 <h2 class="auth-title">${title}</h2>
@@ -324,12 +324,19 @@ function showAuthModal(mode = 'login') {
     document.body.appendChild(modal);
     const closeBtn = modal.querySelector('#close-modal');
     const switchLink = modal.querySelector('#switch-mode');
-    closeBtn.onclick = () => {
+    const closeCurrentAuthModal = () => {
         if (window.registerPollingTimer) {
             clearInterval(window.registerPollingTimer);
         }
         closeAuthModal(modal);
     };
+    closeBtn.onclick = closeCurrentAuthModal;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, {
+            onClose: closeCurrentAuthModal,
+            initialFocus: '#auth-email'
+        });
+    }
     if (switchLink) {
         switchLink.onclick = (e) => {
             e.preventDefault();
@@ -468,10 +475,16 @@ function showAuthModal(mode = 'login') {
                             </div>
                         `;
                         document.body.appendChild(welcomeModal);
-                        welcomeModal.querySelector('#skip-welcome-btn').onclick = () => {
-                             closeAuthModal(welcomeModal);
-                             document.dispatchEvent(new Event('authSuccess'));
+                        const closeWelcomeModal = () => {
+                            closeAuthModal(welcomeModal);
+                            document.dispatchEvent(new Event('authSuccess'));
                         };
+                        welcomeModal.querySelector('#skip-welcome-btn').onclick = closeWelcomeModal;
+                        if (window.AccessibleModal) {
+                            window.AccessibleModal.open(welcomeModal, {
+                                onClose: closeWelcomeModal
+                            });
+                        }
                         welcomeModal.querySelector('#go-activate-btn').onclick = () => {
                             closeAuthModal(welcomeModal, () => { showChangePasswordModal(() => { document.dispatchEvent(new Event('authSuccess')); }); });
                         };

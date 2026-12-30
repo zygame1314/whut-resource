@@ -848,7 +848,10 @@ button,
 
 button:focus-visible,
 input:focus-visible,
-a:focus-visible {
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible,
+[role="dialog"]:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
 }
