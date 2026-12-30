@@ -287,6 +287,7 @@
     font-weight: 600;
     color: var(--text-primary, #333);
     margin-bottom: 3px;
+    padding-right: 28px;
     word-break: break-word;
 }
 
@@ -314,10 +315,12 @@
 
 .notification-item-del {
     position: absolute;
-    top: 8px;
-    right: 10px;
-    width: 22px;
-    height: 22px;
+    top: 6px;
+    right: 8px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
     border: none;
     background: transparent;
     color: var(--text-secondary, #aaa);
@@ -331,7 +334,9 @@
     font-size: 0.7rem;
 }
 
-.notification-item:hover .notification-item-del {
+.notification-item:hover .notification-item-del,
+.notification-item:focus-within .notification-item-del,
+.notification-item-del:focus-visible {
     opacity: 1;
 }
 

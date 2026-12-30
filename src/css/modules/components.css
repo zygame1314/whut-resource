@@ -10500,14 +10500,16 @@ textarea.form-input {
 }
 
 .todo-dup-choice .request-checkbox {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
+    border-radius: 5px;
     flex-shrink: 0;
 }
 
 .todo-dup-choice .request-checkbox:checked::before {
-    font-size: 10px;
+    font-size: 12px;
 }
 
 .todo-dup-label-text {
@@ -11463,19 +11465,21 @@ textarea.form-input {
 
 .notification-close {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: 6px;
+    right: 6px;
     border: none;
     background: transparent;
     color: var(--text-muted);
-    width: 20px;
-    height: 20px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 0.65rem;
+    font-size: 0.7rem;
     transition: background 0.2s ease, color 0.2s ease;
 }
 
@@ -13137,7 +13141,6 @@ input#prompt-input {
     max-width: 450px;
     height: 48px;
     border-radius: 25px;
-    outline: none;
     margin-top: 10px;
 }
 
@@ -13832,11 +13835,14 @@ input#prompt-input {
     color: var(--text-muted);
 }
 
-.pow-svg-captcha-input:focus,
+.pow-svg-captcha-input:focus {
+    border-color: var(--focus-ring-color);
+}
+
 .pow-svg-captcha-input:focus-visible {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: none;
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+    border-color: var(--focus-ring-color);
 }
 
 .pow-svg-captcha-btn {
@@ -16014,8 +16020,10 @@ input#prompt-input {
 .batch-check-group input[type="checkbox"] {
     appearance: none;
     -webkit-appearance: none;
-    width: 20px;
-    height: 20px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
     border: 2px solid var(--text-secondary);
     border-radius: 5px;
     cursor: pointer;
@@ -16780,8 +16788,10 @@ input#prompt-input {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
     border: none;
     background: transparent;
     color: var(--text-muted);
@@ -17812,7 +17822,6 @@ input#prompt-input {
 .markdown-body summary {
     cursor: pointer;
     font-weight: 600;
-    outline: none;
 }
 
 .markdown-body details[open] {
@@ -19736,7 +19745,6 @@ input#prompt-input {
     appearance: none;
     background: rgba(var(--primary-rgb), 0.18);
     border-radius: 999px;
-    outline: none;
     cursor: pointer;
 }
 

@@ -89,8 +89,9 @@
 }
 
 .graph-search-box:focus-within {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(46, 139, 87, 0.15);
+    border-color: var(--focus-ring-color);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
 }
 
 .graph-search-box i {
@@ -103,12 +104,10 @@
     color: var(--text-primary);
     font-size: 0.9rem;
     width: 200px;
-    outline: none;
     box-shadow: none;
 }
 
 .graph-search-input:focus {
-    outline: none;
     border: none;
 }
 
