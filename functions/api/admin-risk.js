@@ -626,6 +626,8 @@ async function handlePost(request, env, user) {
   const banIds = bannable.map(u => u.id);
   const banPh = banIds.map(() => '?').join(',');
   await env.DB.prepare(`UPDATE users SET is_banned = TRUE WHERE id IN (${banPh})`).bind(...banIds).run();
+  await env.DB.prepare(`DELETE FROM oauth_access_tokens WHERE user_id IN (${banPh})`).bind(...banIds).run();
+  await env.DB.prepare(`DELETE FROM oauth_authorization_codes WHERE user_id IN (${banPh})`).bind(...banIds).run();
   for (const t of bannable) {
     await logAdminAction(
       env,
