@@ -124,7 +124,7 @@ function formatStatus(data) {
   if (data.token_info?.unlimited_quota) {
     lines.push('今日配额: 无限（管理员令牌，接口限流仍生效）');
   } else {
-    lines.push(`今日配额: 已用 ${u.quota_used ?? 0} / ${u.quota_limit ?? 0}（剩余 ${u.quota_remaining ?? 0}）${u.quota_capped ? ' [未绑SSO限额]' : ''}`);
+    lines.push(`今日配额: 已用 ${u.quota_used ?? 0} / ${u.quota_limit ?? 0}（剩余 ${u.quota_remaining ?? 0}）${u.quota_capped ? ' [未核验限额]' : ''}`);
   }
   if (data.maintenance) {
     lines.push(`维护状态: 维护中 (${data.maintenance_message || ''})`);

@@ -2708,7 +2708,7 @@ export function getEffectiveQuotaLimit(user) {
 }
 export function getQuotaExceededMessage(user) {
   if (isNewUserQuotaCapped(user)) {
-    return `今日下载次数已达上限（未绑定智慧理工大 SSO 限 ${NEW_USER_UNVERIFIED_QUOTA_CAP} 次/日，使用 SSO 登录核验一次即可解锁 ${DEFAULT_USER_QUOTA_LIMIT} 次/日）。`;
+    return `今日下载次数已达上限（未核验账号每日限 ${NEW_USER_UNVERIFIED_QUOTA_CAP} 次，完成校内认证后为 ${DEFAULT_USER_QUOTA_LIMIT} 次）。`;
   }
   return '今日下载次数已达上限。';
 }

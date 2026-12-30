@@ -223,12 +223,10 @@ function updateQuotaDisplay(quotaUsed, quotaLimit) {
             textNode.className = 'quota-text';
             quotaEl.prepend(textNode);
         }
-        textNode.textContent = currentUser.quota_capped
-            ? `(${used} / ${limit} 次 · 未绑SSO)`
-            : `(${used} / ${limit} 次)`;
-        quotaEl.style.color = currentUser.quota_capped ? '#e67e22' : '';
+        textNode.textContent = `(${used} / ${limit} 次)`;
+        quotaEl.style.color = '';
         quotaEl.title = currentUser.quota_capped
-            ? '当前未绑定智慧理工大（SSO），每日限 8 次；点击查看并解锁 20 次/日'
+            ? '未完成校内认证账号每日限 8 次，认证后为 20 次'
             : '';
         const popup = document.getElementById('quota-popup');
         if (popup) {
@@ -239,8 +237,6 @@ function updateQuotaDisplay(quotaUsed, quotaLimit) {
             popup.querySelector('.quota-popup-bar-fill').style.background = barColor;
             const ssoNotice = popup.querySelector('.quota-popup-sso-tip');
             if (ssoNotice) ssoNotice.style.display = currentUser.quota_capped ? '' : 'none';
-            const ssoBtn = popup.querySelector('#quota-bind-sso-btn');
-            if (ssoBtn) ssoBtn.style.display = currentUser.quota_capped ? '' : 'none';
         }
     }
 }
@@ -291,7 +287,7 @@ function initQuotaPopup() {
             const pct = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
             const barColor = pct >= 90 ? '#e74c3c' : pct >= 70 ? '#f39c12' : '#007bff';
             const cappedStyle = currentUser.quota_capped ? '' : 'display:none;';
-            const cappedRule = `<li class="quota-popup-sso-tip" style="color:#e67e22;${cappedStyle}">未绑定智慧理工大（SSO）每日限 8 次，使用 SSO 登录核验一次即可解锁 20 次/日</li>`;
+            const cappedRule = `<li class="quota-popup-sso-tip" style="color:var(--text-secondary);${cappedStyle}">未核验账号限 8 次/日，完成校内认证后为 20 次/日（<a href="#" id="quota-bind-sso-link" style="color:inherit;text-decoration:underline;">前往认证</a>）</li>`;
             popup.innerHTML = `
                 <div class="quota-popup-title">今日下载配额</div>
                 <div class="quota-popup-detail">已用 <strong>${used}</strong> / <strong>${limit}</strong> 次</div>
@@ -302,7 +298,6 @@ function initQuotaPopup() {
                     <li>每日北京时间 00:00 自动重置</li>
                     ${cappedRule}
                 </ul>
-                <button type="button" id="quota-bind-sso-btn" style="${cappedStyle}width:100%;margin-top:8px;padding:6px 10px;border:none;border-radius:6px;background:#e67e22;color:#fff;font-size:0.82rem;font-weight:600;cursor:pointer;">使用智慧理工大 SSO 解锁 20 次/日</button>
                 <div class="quota-popup-setting">
                     <span class="quota-popup-setting-label">下载通知</span>
                     <label class="toggle-switch">
@@ -313,9 +308,10 @@ function initQuotaPopup() {
             `;
         }
         document.body.appendChild(popup);
-        const bindSsoBtn = document.getElementById('quota-bind-sso-btn');
-        if (bindSsoBtn) {
-            bindSsoBtn.addEventListener('click', (e) => {
+        const bindSsoLink = document.getElementById('quota-bind-sso-link');
+        if (bindSsoLink) {
+            bindSsoLink.addEventListener('click', (e) => {
+                e.preventDefault();
                 e.stopPropagation();
                 popup.classList.remove('visible');
                 if (typeof showAuthModal === 'function') showAuthModal('sso-login');
