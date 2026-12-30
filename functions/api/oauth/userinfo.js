@@ -22,10 +22,14 @@ export async function onRequestGet(context) {
                 { status: 401, headers: addCorsHeaders({ 'WWW-Authenticate': 'Bearer error="invalid_token"', 'Content-Type': 'application/json' }) });
         }
 
-        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id, avatar_key FROM users WHERE id = ?').bind(tokenRecord.user_id).first();
+        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id, avatar_key, is_banned FROM users WHERE id = ?').bind(tokenRecord.user_id).first();
         if (!user) {
             return new Response(JSON.stringify({ error: 'invalid_token', error_description: '用户不存在' }),
-                { status: 401, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+                { status: 401, headers: addCorsHeaders({ 'WWW-Authenticate': 'Bearer error="invalid_token"', 'Content-Type': 'application/json' }) });
+        }
+        if (user.is_banned) {
+            return new Response(JSON.stringify({ error: 'invalid_token', error_description: '账号已被封禁' }),
+                { status: 401, headers: addCorsHeaders({ 'WWW-Authenticate': 'Bearer error="invalid_token"', 'Content-Type': 'application/json' }) });
         }
 
         const scopes = tokenRecord.scope ? tokenRecord.scope.split(' ') : ['openid', 'profile', 'email'];
