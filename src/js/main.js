@@ -427,6 +427,16 @@ document.addEventListener('DOMContentLoaded', () => {
             if (icon) {
                 icon.classList.toggle('fa-times', isOpen);
                 icon.classList.toggle('fa-bars', !isOpen);
+                icon.setAttribute('aria-hidden', 'true');
+            }
+            if (window.A11yControls) {
+                window.A11yControls.setToggleButtonState(mobileSidebarToggle, {
+                    expanded: isOpen,
+                    ariaLabel: isOpen ? '关闭侧边栏' : '打开侧边栏'
+                });
+            } else {
+                mobileSidebarToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                mobileSidebarToggle.setAttribute('aria-label', isOpen ? '关闭侧边栏' : '打开侧边栏');
             }
         };
         const closeSidebar = () => {

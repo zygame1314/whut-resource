@@ -414,7 +414,7 @@ async function initUploadPathSelector() {
                 });
                 const searchContainer = document.createElement('div');
                 searchContainer.className = 'path-search-wrapper';
-                searchContainer.innerHTML = '<input type="text" class="path-search-input" placeholder="搜索目录...">';
+                searchContainer.innerHTML = '<input type="text" class="path-search-input" placeholder="搜索目录..." aria-label="搜索目录">';
                 dropdownHeader.insertAdjacentElement('afterend', searchContainer);
                 searchInput = searchContainer.querySelector('input');
                 searchInput.addEventListener('click', (e) => e.stopPropagation());
@@ -433,13 +433,23 @@ async function initUploadPathSelector() {
                 });
             }
         }
+        const syncPathDropdownExpanded = (expanded) => {
+            if (window.A11yControls) {
+                window.A11yControls.setToggleButtonState(uploadPathBtn, { expanded: !!expanded });
+            } else {
+                uploadPathBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            }
+        };
+        syncPathDropdownExpanded(uploadPathDropdown.classList.contains('open'));
         uploadPathBtn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
             const isOpen = uploadPathDropdown.classList.contains('open');
-            uploadPathDropdown.classList.toggle('open');
-            uploadPathBtn.classList.toggle('open');
-            if (!isOpen && searchInput) {
+            const nextOpen = !isOpen;
+            uploadPathDropdown.classList.toggle('open', nextOpen);
+            uploadPathBtn.classList.toggle('open', nextOpen);
+            syncPathDropdownExpanded(nextOpen);
+            if (nextOpen && searchInput) {
                 setTimeout(() => searchInput.focus(), 100);
             }
         });
@@ -447,6 +457,7 @@ async function initUploadPathSelector() {
             if (!uploadPathDropdown.contains(e.target) && !uploadPathBtn.contains(e.target)) {
                 uploadPathDropdown.classList.remove('open');
                 uploadPathBtn.classList.remove('open');
+                syncPathDropdownExpanded(false);
             }
         });
     }

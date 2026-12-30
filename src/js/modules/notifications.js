@@ -39,11 +39,29 @@
         if (document.getElementById(BELL_BTN_ID)) return;
         const container = document.querySelector('.nav-icon-buttons');
         if (!container) return;
-        const btn = document.createElement('button');
-        btn.id = BELL_BTN_ID;
-        btn.className = 'icon-btn';
-        btn.title = '通知';
-        btn.innerHTML = '<i class="fas fa-bell"></i><span id="' + BADGE_ID + '" class="notification-badge u-hidden"></span>';
+        const btn = window.A11yControls
+            ? window.A11yControls.createIconButton({
+                id: BELL_BTN_ID,
+                className: 'icon-btn',
+                ariaLabel: '通知',
+                title: '通知',
+                expanded: false,
+                controls: PANEL_ID,
+                iconClass: 'fas fa-bell',
+                innerHtml: '<span id="' + BADGE_ID + '" class="notification-badge u-hidden"></span>'
+            })
+            : (() => {
+                const el = document.createElement('button');
+                el.type = 'button';
+                el.id = BELL_BTN_ID;
+                el.className = 'icon-btn';
+                el.title = '通知';
+                el.setAttribute('aria-label', '通知');
+                el.setAttribute('aria-expanded', 'false');
+                el.setAttribute('aria-controls', PANEL_ID);
+                el.innerHTML = '<i class="fas fa-bell" aria-hidden="true"></i><span id="' + BADGE_ID + '" class="notification-badge u-hidden"></span>';
+                return el;
+            })();
         container.appendChild(btn);
         btn.addEventListener('click', togglePanel);
     }
@@ -105,6 +123,11 @@
     function openPanel() {
         const panel = ensurePanel();
         state.panelOpen = true;
+        const bell = document.getElementById(BELL_BTN_ID);
+        if (bell) {
+            if (window.A11yControls) window.A11yControls.setToggleButtonState(bell, { expanded: true });
+            else bell.setAttribute('aria-expanded', 'true');
+        }
         requestAnimationFrame(() => {
             panel.classList.add('open');
         });
@@ -123,6 +146,11 @@
         const panel = document.getElementById(PANEL_ID);
         if (panel) panel.classList.remove('open');
         state.panelOpen = false;
+        const bell = document.getElementById(BELL_BTN_ID);
+        if (bell) {
+            if (window.A11yControls) window.A11yControls.setToggleButtonState(bell, { expanded: false });
+            else bell.setAttribute('aria-expanded', 'false');
+        }
     }
 
     async function loadInitial() {

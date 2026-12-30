@@ -301,6 +301,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     hideLoader();
                     showNotification('PDF 渲染失败，尝试直接打开', 'info');
                     previewIframe.removeAttribute('sandbox');
+                    previewIframe.title = fileName ? `文件预览：${fileName}` : '文件预览';
                     previewIframe.src = previewUrl;
                     previewIframe.style.display = 'block';
                     previewIframe.style.opacity = '1';
@@ -584,6 +585,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                         hideLoader();
                         showNotification('预览加载失败', 'error');
                     };
+                    previewIframe.title = fileName ? `文件预览：${fileName}` : '文件预览';
                     if (isOfficePreview) {
                         const officeViewerUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(previewUrl)}`;
                         previewIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');

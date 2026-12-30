@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 
 <head>
@@ -56,8 +56,8 @@
                     </div>
                     <div id="auth-section"></div>
                 </div>
-                <button id="mobile-menu-toggle" class="icon-btn">
-                    <i class="fas fa-ellipsis-v"></i>
+                <button type="button" id="mobile-menu-toggle" class="icon-btn" aria-label="展开导航菜单" aria-expanded="false">
+                    <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                     <span id="mobile-menu-badge" class="mobile-menu-badge u-hidden"></span>
                 </button>
             </div>
@@ -163,14 +163,14 @@
 
                     <form id="upload-form" class="upload-form">
                         <div id="upload-path-selector" class="upload-path-selector">
-                            <label>
-                                <i class="fas fa-folder-open"></i>
+                            <label id="upload-path-label" for="upload-path-btn">
+                                <i class="fas fa-folder-open" aria-hidden="true"></i>
                                 上传目录：
                             </label>
                             <div class="path-dropdown-wrapper">
-                                <button type="button" id="upload-path-btn" class="path-dropdown-btn">
-                                    <span class="selected-path">根目录</span>
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" id="upload-path-btn" class="path-dropdown-btn" aria-labelledby="upload-path-label upload-path-selected" aria-expanded="false" aria-controls="upload-path-dropdown">
+                                    <span id="upload-path-selected" class="selected-path">根目录</span>
+                                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
                                 </button>
                                 <button type="button" id="ai-path-assist-btn" class="ai-assist-btn">
                                     <i class="fas fa-magic"></i>
@@ -278,8 +278,8 @@
                                     <div class="file-name"></div>
                                     <div class="file-size"></div>
                                 </div>
-                                <button type="button" class="remove-file-btn" id="remove-file-btn">
-                                    <i class="fas fa-times"></i>
+                                <button type="button" class="remove-file-btn" id="remove-file-btn" aria-label="移除已选文件">
+                                    <i class="fas fa-times" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>
@@ -309,8 +309,8 @@
                     <div id="upload-results-panel" class="upload-results-panel" style="display: none;">
                         <div class="results-header">
                             <h3><i class="fas fa-clipboard-list"></i> 上传结果</h3>
-                            <button type="button" id="close-results-btn" class="close-results-btn">
-                                <i class="fas fa-times"></i>
+                            <button type="button" id="close-results-btn" class="close-results-btn" aria-label="关闭上传结果">
+                                <i class="fas fa-times" aria-hidden="true"></i>
                             </button>
                         </div>
                         <div class="results-summary">

@@ -22,6 +22,7 @@ const excludeDirs = [
 const scriptModules = [
     'globals.js',
     'utils.js',
+    'ui/a11y-controls.js',
     'ui/modals.js',
     'ui/folder-tree-lazy.js',
     'ui/render.js',
@@ -36,6 +37,7 @@ const scriptModules = [
 ];
 const uploadModules = [
     'utils.js',
+    'ui/a11y-controls.js',
     'ui/folder-tree-lazy.js',
     'modules/upload/ui.js',
     'modules/upload/handlers.js',
@@ -44,6 +46,7 @@ const uploadModules = [
     'upload_main.js'
 ];
 const authModules = [
+    'ui/a11y-controls.js',
     'modules/auth/pow.js',
     'modules/auth/state.js',
     'modules/auth/utils.js',
@@ -56,6 +59,7 @@ const authModules = [
     'modules/auth/init.js'
 ];
 const guestbookModules = [
+    'ui/a11y-controls.js',
     'modules/guestbook/state.js',
     'modules/guestbook/utils.js',
     'modules/guestbook/api.js',

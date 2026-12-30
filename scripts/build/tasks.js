@@ -116,6 +116,71 @@ async function buildCss(fileHashMap) {
         await buildBundle(modules, outputName);
     }
 }
+function getAttrValue(openTag, attrName) {
+    const regex = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+    const match = openTag.match(regex);
+    if (!match) return null;
+    return (match[1] ?? match[2] ?? match[3] ?? '').trim();
+}
+
+function validateHtmlAccessibility(htmlContent, relPath) {
+    const stripped = String(htmlContent || '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+
+    const violations = [];
+
+    const buttonRegex = /<button\b[^>]*>[\s\S]*?<\/button>/gi;
+    let match;
+    while ((match = buttonRegex.exec(stripped)) !== null) {
+        const fullTag = match[0];
+        const openTagMatch = fullTag.match(/^<button\b[^>]*>/i);
+        const openTag = openTagMatch ? openTagMatch[0] : '';
+        const ariaLabel = getAttrValue(openTag, 'aria-label');
+        const ariaLabelledBy = getAttrValue(openTag, 'aria-labelledby');
+        const innerHtml = fullTag.replace(/^<button\b[^>]*>/i, '').replace(/<\/button>$/i, '');
+        const textContent = innerHtml.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        const hasAltImg = /<img\b[^>]*\balt\s*=\s*(?:"[^"]*\S[^"]*"|'[^']*\S[^']*')/i.test(innerHtml);
+        if (!ariaLabel && !ariaLabelledBy && !textContent && !hasAltImg) {
+            const snippet = openTag.replace(/\s+/g, ' ').slice(0, 120);
+            violations.push(`未标注的按钮 (<button>): ${snippet}`);
+        }
+    }
+
+    const labelRegex = /<label\b[^>]*>[\s\S]*?<\/label>/gi;
+    while ((match = labelRegex.exec(stripped)) !== null) {
+        const fullTag = match[0];
+        const openTagMatch = fullTag.match(/^<label\b[^>]*>/i);
+        const openTag = openTagMatch ? openTagMatch[0] : '';
+        const forAttr = getAttrValue(openTag, 'for');
+        const innerHtml = fullTag.replace(/^<label\b[^>]*>/i, '').replace(/<\/label>$/i, '');
+        const hasNestedControl = /<(?:input|select|textarea|button|meter|output|progress)\b/i.test(innerHtml);
+        if (!forAttr && !hasNestedControl) {
+            const snippet = fullTag.replace(/\s+/g, ' ').slice(0, 120);
+            violations.push(`未关联表单控件的标签 (<label>): ${snippet}`);
+        }
+    }
+
+    const iframeRegex = /<iframe\b[^>]*>/gi;
+    while ((match = iframeRegex.exec(stripped)) !== null) {
+        const openTag = match[0];
+        const titleAttr = getAttrValue(openTag, 'title');
+        const ariaHidden = getAttrValue(openTag, 'aria-hidden');
+        const role = getAttrValue(openTag, 'role');
+        const isHidden = ariaHidden === 'true' || role === 'presentation' || role === 'none';
+        if (!titleAttr && !isHidden) {
+            const snippet = openTag.replace(/\s+/g, ' ').slice(0, 120);
+            violations.push(`缺少 title 属性的 <iframe>: ${snippet}`);
+        }
+    }
+
+    if (violations.length > 0) {
+        const detail = violations.map(v => `  - ${v}`).join('\n');
+        throw new Error(`静态 HTML 可访问性检查未通过 (${relPath}):\n${detail}`);
+    }
+}
+
 async function processHtmlAndOthers(currentDir, fileHashMap) {
     const entries = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const entry of entries) {
@@ -132,8 +197,9 @@ async function processHtmlAndOthers(currentDir, fileHashMap) {
             await processHtmlAndOthers(srcPath, fileHashMap);
         } else {
             if (ext === '.html') {
+                let content = fs.readFileSync(srcPath, 'utf8');
+                validateHtmlAccessibility(content, relPath);
                 try {
-                    let content = fs.readFileSync(srcPath, 'utf8');
                     for (const [original, hashed] of Object.entries(fileHashMap)) {
                         const regex = new RegExp('(?<![a-zA-Z0-9/_-])' + original.replace(/\./g, '\\.'), 'g');
                         content = content.replace(regex, hashed);
@@ -205,6 +271,7 @@ module.exports = {
     processAssetsAndBuildMap,
     buildScripts,
     buildCss,
+    validateHtmlAccessibility,
     processHtmlAndOthers,
     processServiceWorker,
     assertNoSensitiveFiles

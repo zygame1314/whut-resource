@@ -248,6 +248,7 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     checkbox.type = 'checkbox';
     checkbox.className = 'file-checkbox';
     checkbox.dataset.key = item.key;
+    checkbox.setAttribute('aria-label', `选择 ${item.name}`);
     checkbox.onchange = (e) => handleItemSelection(e.target, item);
     if (typeof selectedItems !== 'undefined' && selectedItems.has(item.key)) {
         checkbox.checked = true;
@@ -278,6 +279,7 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     `;
     const fileActionsDiv = document.createElement('div');
     fileActionsDiv.className = 'file-actions';
+    const a11y = window.A11yControls;
     let previewButtonHTML = '';
     let downloadButtonHTML = '';
     if (!isDirectory && !isLink) {
@@ -286,88 +288,139 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         const previewDisabled = item.size > sizeLimit;
         const disabledTitle = isVideo ? '视频文件超过300MB，不支持在线播放' : '文件超过300MB，不支持预览';
         if (previewDisabled) {
-            previewButtonHTML = `<button class="preview-button" disabled title="${disabledTitle}">
-                                   <i class="fas fa-eye-slash"></i>
-                               </button>`;
+            previewButtonHTML = a11y.renderIconButtonHTML({
+                className: 'preview-button',
+                ariaLabel: disabledTitle,
+                title: disabledTitle,
+                iconClass: 'fas fa-eye-slash',
+                disabled: true
+            });
         } else {
-            previewButtonHTML = `<button class="preview-button" title="预览">
-                                   <i class="fas fa-eye"></i>
-                               </button>`;
+            previewButtonHTML = a11y.renderIconButtonHTML({
+                className: 'preview-button',
+                ariaLabel: `预览 ${item.name}`,
+                title: '预览',
+                iconClass: 'fas fa-eye'
+            });
         }
-        downloadButtonHTML = `<button class="download-button" title="下载">
-                <i class="fas fa-download"></i>
-            </button>`;
+        downloadButtonHTML = a11y.renderIconButtonHTML({
+            className: 'download-button',
+            ariaLabel: `下载 ${item.name}`,
+            title: '下载',
+            iconClass: 'fas fa-download'
+        });
     } else if (isLink) {
-        downloadButtonHTML = `<button class="open-link-button" title="打开链接">
-                <i class="fas fa-external-link-alt"></i>
-            </button>`;
+        downloadButtonHTML = a11y.renderIconButtonHTML({
+            className: 'open-link-button',
+            ariaLabel: `打开链接 ${item.name}`,
+            title: '打开链接',
+            iconClass: 'fas fa-external-link-alt'
+        });
     }
-    const shareButtonHTML = `<button class="share-button" title="生成分享链">
-            <i class="fas fa-share-alt"></i>
-        </button>`;
+    const shareButtonHTML = a11y.renderIconButtonHTML({
+        className: 'share-button',
+        ariaLabel: `生成分享链 ${item.name}`,
+        title: '生成分享链',
+        iconClass: 'fas fa-share-alt'
+    });
     const isFavorited = !!(item.is_favorited);
-    const favoriteButtonHTML = `<button class="share-button favorite-toggle-btn${isFavorited ? ' active' : ''}" title="${isFavorited ? '取消收藏' : '收藏'}" data-favorited="${isFavorited ? 1 : 0}">
-            <i class="${isFavorited ? 'fas' : 'far'} fa-star"></i>
-        </button>`;
+    const favoriteButtonHTML = a11y.renderIconButtonHTML({
+        className: `share-button favorite-toggle-btn${isFavorited ? ' active' : ''}`,
+        ariaLabel: isFavorited ? '取消收藏' : '收藏',
+        title: isFavorited ? '取消收藏' : '收藏',
+        pressed: isFavorited,
+        dataset: { favorited: isFavorited ? 1 : 0 },
+        iconClass: `${isFavorited ? 'fas' : 'far'} fa-star`
+    });
     const isSubscribed = !!(item.is_subscribed);
     const canSubscribe = isDirectory && (isSubscribed || getFolderDepth(item.key) >= 2);
-    const subscribeButtonHTML = canSubscribe ? `<button class="share-button subscribe-toggle-btn${isSubscribed ? ' active' : ''}" title="${isSubscribed ? '取消订阅' : '订阅文件夹更新'}" data-subscribed="${isSubscribed ? 1 : 0}">
-            <i class="${isSubscribed ? 'fas' : 'far'} fa-bell"></i>
-        </button>` : '';
+    const subscribeButtonHTML = canSubscribe ? a11y.renderIconButtonHTML({
+        className: `share-button subscribe-toggle-btn${isSubscribed ? ' active' : ''}`,
+        ariaLabel: isSubscribed ? '取消订阅' : '订阅文件夹更新',
+        title: isSubscribed ? '取消订阅' : '订阅文件夹更新',
+        pressed: isSubscribed,
+        dataset: { subscribed: isSubscribed ? 1 : 0 },
+        iconClass: `${isSubscribed ? 'fas' : 'far'} fa-bell`
+    }) : '';
     const isAdmin = typeof currentUser !== 'undefined' && currentUser && (currentUser.role === 'admin' || currentUser.role === 'super_admin');
     let reactionButtonsHTML = '';
     if (!isDirectory) {
         const likeCount = item.likes || 0;
         const isLiked = !!(item.is_liked);
         const boostCount = item.boost_count || 0;
+        const likeButtonHTML = a11y.renderIconButtonHTML({
+            className: `reaction-btn like-btn${isLiked ? ' active' : ''}`,
+            ariaLabel: isLiked ? '取消点赞' : '点赞',
+            title: isLiked ? '取消点赞' : '点赞',
+            pressed: isLiked,
+            dataset: { count: likeCount },
+            iconClass: 'fas fa-thumbs-up reaction-icon',
+            innerHtml: likeCount > 0 ? `<span class="reaction-count">${likeCount}</span>` : ''
+        });
+        const boostButtonHTML = a11y.renderIconButtonHTML({
+            className: 'reaction-btn boost-btn',
+            ariaLabel: '评论',
+            title: '评论',
+            dataset: { count: boostCount },
+            iconClass: 'fas fa-comment-dots reaction-icon',
+            innerHtml: boostCount > 0 ? `<span class="reaction-count">${boostCount}</span>` : ''
+        });
         reactionButtonsHTML = `
             <div class="reaction-group">
-                <button class="reaction-btn like-btn${isLiked ? ' active' : ''}" title="点赞" data-count="${likeCount}">
-                    <i class="fas fa-thumbs-up reaction-icon"></i>
-                    ${likeCount > 0 ? `<span class="reaction-count">${likeCount}</span>` : ''}
-                </button>
-                <button class="reaction-btn boost-btn" title="评论" data-count="${boostCount}">
-                    <i class="fas fa-comment-dots reaction-icon"></i>
-                    ${boostCount > 0 ? `<span class="reaction-count">${boostCount}</span>` : ''}
-                </button>
+                ${likeButtonHTML}
+                ${boostButtonHTML}
             </div>
         `;
     }
+    const enterFolderButtonHTML = a11y.renderIconButtonHTML({
+        className: 'enter-folder-button',
+        ariaLabel: `进入文件夹 ${item.name}`,
+        title: '进入文件夹',
+        iconClass: 'fas fa-folder-open'
+    });
+    const adminButtonsHTML = isAdmin ? `
+            ${isLink ? a11y.renderIconButtonHTML({
+                className: 'edit-link-button',
+                ariaLabel: '编辑链接地址',
+                title: '编辑链接地址',
+                iconClass: 'fas fa-link'
+            }) : ''}
+            ${isDirectory ? a11y.renderIconButtonHTML({
+                className: 'edit-desc-button',
+                ariaLabel: '编辑描述',
+                title: '编辑描述',
+                iconClass: 'fas fa-quote-left'
+            }) : ''}
+            ${a11y.renderIconButtonHTML({
+                className: 'rename-button',
+                ariaLabel: '重命名',
+                title: '重命名',
+                iconClass: 'fas fa-pencil-alt'
+            })}
+            ${a11y.renderIconButtonHTML({
+                className: 'move-button',
+                ariaLabel: '移动到...',
+                title: '移动到...',
+                iconClass: 'fas fa-folder-tree'
+            })}
+            ${a11y.renderIconButtonHTML({
+                className: 'delete-button',
+                ariaLabel: '删除',
+                title: '删除',
+                iconClass: 'fas fa-trash'
+            })}
+    ` : '';
     fileActionsDiv.innerHTML = `
         ${!isDirectory ? reactionButtonsHTML : ''}
         <div class="file-action-buttons">
-            ${isDirectory ? `
-                <button class="enter-folder-button" title="进入文件夹">
-                    <i class="fas fa-folder-open"></i>
-                </button>
-            ` : `
+            ${isDirectory ? enterFolderButtonHTML : `
                 ${previewButtonHTML}
                 ${downloadButtonHTML}
             `}
             ${shareButtonHTML}
             ${favoriteButtonHTML}
             ${subscribeButtonHTML}
-            ${isAdmin ? `
-            ${isLink ? `
-            <button class="edit-link-button" title="编辑链接地址">
-              <i class="fas fa-link"></i>
-            </button>
-            ` : ''}
-            ${isDirectory ? `
-            <button class="edit-desc-button" title="编辑描述">
-              <i class="fas fa-quote-left"></i>
-            </button>
-            ` : ''}
-            <button class="rename-button" title="重命名">
-              <i class="fas fa-pencil-alt"></i>
-            </button>
-            <button class="move-button" title="移动到...">
-               <i class="fas fa-folder-tree"></i>
-            </button>
-            <button class="delete-button" title="删除">
-                <i class="fas fa-trash"></i>
-            </button>
-            ` : ''}
+            ${adminButtonsHTML}
         </div>
     `;
     li.appendChild(checkbox);
@@ -407,17 +460,25 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         });
     }
     if (isTouchDevice) {
-        const mobileToggle = document.createElement('button');
-        mobileToggle.className = 'mobile-actions-toggle';
-        mobileToggle.title = '更多操作';
-        mobileToggle.innerHTML = '<i class="fas fa-ellipsis-v"></i>';
+        const mobileToggle = a11y.createIconButton({
+            className: 'mobile-actions-toggle',
+            ariaLabel: '更多操作',
+            title: '更多操作',
+            expanded: false,
+            iconClass: 'fas fa-ellipsis-v'
+        });
         mobileToggle.addEventListener('click', (e) => {
             e.stopPropagation();
             const allVisibleItems = document.querySelectorAll('.file-list-item.actions-visible');
             allVisibleItems.forEach(item => {
-                if (item !== li) item.classList.remove('actions-visible');
+                if (item !== li) {
+                    item.classList.remove('actions-visible');
+                    const otherToggle = item.querySelector('.mobile-actions-toggle');
+                    if (otherToggle) a11y.setToggleButtonState(otherToggle, { expanded: false });
+                }
             });
-            li.classList.toggle('actions-visible');
+            const isNowVisible = li.classList.toggle('actions-visible');
+            a11y.setToggleButtonState(mobileToggle, { expanded: isNowVisible });
         });
         li.appendChild(mobileToggle);
     }
@@ -451,6 +512,14 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
             const updateCount = (likes) => {
                 updateReactionCount(likeBtn, likes);
             };
+            const setLikeA11y = (liked) => {
+                likeBtn.classList.toggle('active', liked);
+                a11y.setToggleButtonState(likeBtn, {
+                    pressed: liked,
+                    ariaLabel: liked ? '取消点赞' : '点赞',
+                    title: liked ? '取消点赞' : '点赞'
+                });
+            };
             likeBtn.onclick = async (e) => {
                 e.stopPropagation();
                 const wasActive = likeBtn.classList.contains('active');
@@ -459,18 +528,18 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
                 item.is_liked = wasActive ? 0 : 1;
                 item.likes = optimisticLikes;
                 updateCount(optimisticLikes);
-                likeBtn.classList.toggle('active', !wasActive);
+                setLikeA11y(!wasActive);
                 const result = await toggleReaction(item.key, likeBtn);
                 if (result) {
                     item.likes = result.likes;
                     item.is_liked = result.isLiked ? 1 : 0;
                     updateCount(result.likes);
-                    likeBtn.classList.toggle('active', !!result.isLiked);
+                    setLikeA11y(!!result.isLiked);
                 } else {
                     item.likes = prevLikes;
                     item.is_liked = wasActive ? 1 : 0;
                     updateCount(prevLikes);
-                    likeBtn.classList.toggle('active', wasActive);
+                    setLikeA11y(wasActive);
                 }
             };
         }
@@ -498,9 +567,13 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
             const setFavUI = (favorited) => {
                 item.is_favorited = favorited ? 1 : 0;
                 favBtn.classList.toggle('active', favorited);
-                favBtn.title = favorited ? '取消收藏' : '收藏';
-                const icon = favBtn.querySelector('i');
-                if (icon) icon.className = favorited ? 'fas fa-star' : 'far fa-star';
+                favBtn.dataset.favorited = favorited ? '1' : '0';
+                a11y.setToggleButtonState(favBtn, {
+                    pressed: favorited,
+                    ariaLabel: favorited ? '取消收藏' : '收藏',
+                    title: favorited ? '取消收藏' : '收藏',
+                    iconClass: favorited ? 'fas fa-star' : 'far fa-star'
+                });
             };
             setFavUI(newState);
             const result = await toggleFavorite(item.key, favBtn);
@@ -536,9 +609,13 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
             const setSubUI = (subscribed) => {
                 item.is_subscribed = subscribed ? 1 : 0;
                 subBtn.classList.toggle('active', subscribed);
-                subBtn.title = subscribed ? '取消订阅' : '订阅文件夹更新';
-                const icon = subBtn.querySelector('i');
-                if (icon) icon.className = subscribed ? 'fas fa-bell' : 'far fa-bell';
+                subBtn.dataset.subscribed = subscribed ? '1' : '0';
+                a11y.setToggleButtonState(subBtn, {
+                    pressed: subscribed,
+                    ariaLabel: subscribed ? '取消订阅' : '订阅文件夹更新',
+                    title: subscribed ? '取消订阅' : '订阅文件夹更新',
+                    iconClass: subscribed ? 'fas fa-bell' : 'far fa-bell'
+                });
             };
             setSubUI(newState);
             const result = await toggleSubscribe(item.key, subBtn);

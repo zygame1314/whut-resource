@@ -1,18 +1,35 @@
 function initPasswordToggles(container) {
     const toggles = container.querySelectorAll('.password-toggle');
     toggles.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const targetId = btn.getAttribute('data-target');
-            const input = container.querySelector(`#${targetId}`);
-            if (!input) return;
-            const icon = btn.querySelector('i');
-            if (input.type === 'password') {
-                input.type = 'text';
-                icon.className = 'fas fa-eye-slash';
+        const targetId = btn.getAttribute('data-target');
+        const input = container.querySelector(`#${targetId}`);
+        const syncState = (visible) => {
+            const label = visible ? '隐藏密码' : '显示密码';
+            const iconClass = visible ? 'fas fa-eye-slash' : 'fas fa-eye';
+            if (window.A11yControls) {
+                window.A11yControls.setToggleButtonState(btn, {
+                    pressed: visible,
+                    ariaLabel: label,
+                    title: label,
+                    iconClass: iconClass
+                });
             } else {
-                input.type = 'password';
-                icon.className = 'fas fa-eye';
+                btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+                btn.setAttribute('aria-label', label);
+                btn.title = label;
+                const icon = btn.querySelector('i');
+                if (icon) {
+                    icon.className = iconClass;
+                    icon.setAttribute('aria-hidden', 'true');
+                }
             }
+        };
+        syncState(input ? input.type !== 'password' : false);
+        btn.addEventListener('click', () => {
+            if (!input) return;
+            const willShow = input.type === 'password';
+            input.type = willShow ? 'text' : 'password';
+            syncState(willShow);
         });
     });
 }

@@ -3,15 +3,15 @@ function showChangeNicknameModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             <h2 class="auth-title">修改昵称</h2>
             <form id="change-nickname-form">
                 <div class="form-group">
-                    <label>新昵称</label>
+                    <label for="new-nickname">新昵称</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-signature"></i>
+                        <i class="fas fa-signature" aria-hidden="true"></i>
                         <input type="text" id="new-nickname" required class="form-control" placeholder="请输入新昵称" value="${escapeHtml(currentUser.nickname || '')}" maxlength="20">
                     </div>
                 </div>
@@ -66,36 +66,36 @@ function showForgotPasswordModal(prefillEmail = '') {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             <h2 class="auth-title">找回密码</h2>
             <div id="reset-step-1">
                 <form id="reset-form-step1">
                     <div class="form-group">
-                        <label>邮箱 (@whut.edu.cn)</label>
+                        <label for="reset-email">邮箱 (@whut.edu.cn)</label>
                         <div class="input-with-icon">
-                            <i class="fas fa-envelope"></i>
+                            <i class="fas fa-envelope" aria-hidden="true"></i>
                             <input type="email" id="reset-email" required class="form-control" placeholder="请输入注册时使用的邮箱" value="${escapeHtml(prefillEmail)}">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label>新密码</label>
+                        <label for="reset-new-password">新密码</label>
                         <div class="input-with-icon password-input-wrapper">
-                            <i class="fas fa-lock"></i>
+                            <i class="fas fa-lock" aria-hidden="true"></i>
                             <input type="password" id="reset-new-password" required class="form-control" placeholder="请输入新密码（至少6位）" minlength="6">
-                            <button type="button" class="password-toggle" data-target="reset-new-password" title="显示/隐藏密码">
-                                <i class="fas fa-eye"></i>
+                            <button type="button" class="password-toggle" data-target="reset-new-password" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
                     <div class="form-group">
-                        <label>确认新密码</label>
+                        <label for="reset-new-password-confirm">确认新密码</label>
                         <div class="input-with-icon password-input-wrapper">
-                            <i class="fas fa-shield-alt"></i>
+                            <i class="fas fa-shield-alt" aria-hidden="true"></i>
                             <input type="password" id="reset-new-password-confirm" required class="form-control" placeholder="请再次输入新密码" minlength="6">
-                            <button type="button" class="password-toggle" data-target="reset-new-password-confirm" title="显示/隐藏密码">
-                                <i class="fas fa-eye"></i>
+                            <button type="button" class="password-toggle" data-target="reset-new-password-confirm" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                                <i class="fas fa-eye" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
@@ -402,28 +402,28 @@ function showChangePasswordModal(onClose) {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             <h2 class="auth-title">修改密码</h2>
             <form id="change-pwd-form">
                 <div class="form-group">
-                    <label>旧密码</label>
+                    <label for="old-password">旧密码</label>
                     <div class="input-with-icon password-input-wrapper">
-                        <i class="fas fa-key"></i>
+                        <i class="fas fa-key" aria-hidden="true"></i>
                         <input type="password" id="old-password" required class="form-control" placeholder="请输入旧密码">
-                        <button type="button" class="password-toggle" data-target="old-password" title="显示/隐藏密码">
-                            <i class="fas fa-eye"></i>
+                        <button type="button" class="password-toggle" data-target="old-password" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
                 <div class="form-group">
-                    <label>新密码</label>
+                    <label for="new-password">新密码</label>
                     <div class="input-with-icon password-input-wrapper">
-                        <i class="fas fa-lock"></i>
+                        <i class="fas fa-lock" aria-hidden="true"></i>
                         <input type="password" id="new-password" required class="form-control" placeholder="请输入新密码">
-                        <button type="button" class="password-toggle" data-target="new-password" title="显示/隐藏密码">
-                            <i class="fas fa-eye"></i>
+                        <button type="button" class="password-toggle" data-target="new-password" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -476,16 +476,16 @@ function showChangeEmailModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             <h2 class="auth-title">修改邮箱</h2>
             <div id="change-email-step-1">
                 <form id="change-email-form-step1">
                     <div class="form-group">
-                        <label>新邮箱 (@whut.edu.cn)</label>
+                        <label for="new-email-input">新邮箱 (@whut.edu.cn)</label>
                         <div class="input-with-icon">
-                            <i class="fas fa-envelope"></i>
+                            <i class="fas fa-envelope" aria-hidden="true"></i>
                             <input type="email" id="new-email-input" required class="form-control" placeholder="请输入你的新学校邮箱">
                         </div>
                     </div>
@@ -756,8 +756,8 @@ function showPasskeyManageModal() {
     modal.className = 'auth-modal';
     modal.innerHTML = `
         <div class="auth-box">
-            <button id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
-            <h2 class="auth-title"><i class="fas fa-fingerprint"></i> 通行密钥管理</h2>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
+            <h2 class="auth-title"><i class="fas fa-fingerprint" aria-hidden="true"></i> 通行密钥管理</h2>
             <div id="passkey-list-container" style="min-height:100px;">
                 ${renderPrismLoaderMarkup({ icon: 'fas fa-fingerprint', text: '正在读取通行密钥', size: 'sm' })}
             </div>
@@ -1406,7 +1406,7 @@ function showPersonalTokensModal() {
                     <button type="button" id="pat-open-create-btn" class="primary-btn small"><i class="fas fa-plus"></i> 新建</button>
                     <button type="button" id="pat-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                 </div>
-                <button type="button" id="close-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="oauth-form-hint pat-intro-hint">
                 <i class="fas fa-shield-alt"></i>
@@ -1432,7 +1432,7 @@ function showPersonalTokensModal() {
         secModal.className = 'auth-modal';
         secModal.innerHTML = `
             <div class="auth-box oauth-edit-box">
-                <button type="button" id="close-pat-created" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-pat-created" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
                 <div class="oauth-success-header">
                     <div class="oauth-success-icon"><i class="fas fa-check"></i></div>
                     <h2 class="oauth-success-title">令牌创建成功</h2>
@@ -1470,7 +1470,7 @@ function showPersonalTokensModal() {
         createModal.className = 'auth-modal';
         createModal.innerHTML = `
             <div class="auth-box oauth-edit-box">
-                <button type="button" id="close-pat-create" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button type="button" id="close-pat-create" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
                 <h2 class="auth-title"><i class="fas fa-plus-circle"></i> 新建个人访问令牌</h2>
                 <form id="pat-create-form">
                     <div class="form-group">

@@ -249,8 +249,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const navActions = document.querySelector('.nav-actions');
     if (mobileMenuToggle && navActions) {
         const syncToggleState = () => {
-            mobileMenuToggle.classList.toggle('menu-open', navActions.classList.contains('active'));
+            const isOpen = navActions.classList.contains('active');
+            mobileMenuToggle.classList.toggle('menu-open', isOpen);
+            if (window.A11yControls) {
+                window.A11yControls.setToggleButtonState(mobileMenuToggle, {
+                    expanded: isOpen,
+                    ariaLabel: isOpen ? '收起导航菜单' : '展开导航菜单'
+                });
+            } else {
+                mobileMenuToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                mobileMenuToggle.setAttribute('aria-label', isOpen ? '收起导航菜单' : '展开导航菜单');
+            }
         };
+        syncToggleState();
         const closeThemeMenu = () => {
             const themeMenu = document.getElementById('theme-menu');
             if (themeMenu && themeMenu.classList.contains('show')) {

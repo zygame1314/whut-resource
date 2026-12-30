@@ -9,8 +9,8 @@ function showAuthModal(mode = 'login') {
     if (isLogin || isSso) {
         modal.innerHTML = `
             <div class="auth-box ${isSso ? 'sso-box' : ''}">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             ${isSso ? `
                 <div class="sso-brand">
@@ -36,28 +36,28 @@ function showAuthModal(mode = 'login') {
             <form id="auth-form">
                 ${isSso ? `
                 <div class="form-group">
-                    <label>学号 (Student ID)</label>
+                    <label for="auth-email">学号 (Student ID)</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-user-graduate"></i>
+                        <i class="fas fa-user-graduate" aria-hidden="true"></i>
                         <input type="text" id="auth-email" required class="form-control" placeholder="请输入学号或卡号">
                     </div>
                 </div>
                 ` : `
                 <div class="form-group">
-                    <label>邮箱或卡号</label>
+                    <label for="auth-email">邮箱或卡号</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-envelope"></i>
+                        <i class="fas fa-envelope" aria-hidden="true"></i>
                         <input type="text" id="auth-email" required class="form-control" placeholder="输入学校邮箱前缀或校园卡号">
                     </div>
                 </div>
                 `}
                 <div class="form-group">
-                    <label>密码 (Password)</label>
+                    <label for="auth-password">密码 (Password)</label>
                     <div class="input-with-icon password-input-wrapper">
-                        <i class="fas fa-lock"></i>
+                        <i class="fas fa-lock" aria-hidden="true"></i>
                         <input type="password" id="auth-password" required class="form-control" placeholder="${isSso ? '平台查询密码 / 初始密码' : '请输入密码'}">
-                        <button type="button" class="password-toggle" data-target="auth-password" title="显示/隐藏密码">
-                            <i class="fas fa-eye"></i>
+                        <button type="button" class="password-toggle" data-target="auth-password" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -83,10 +83,10 @@ function showAuthModal(mode = 'login') {
                 </div>
                 ${isSso ? `
                 <div id="sso-captcha-container" class="form-group" style="display: none;">
-                    <label>验证码 (Verification Code)</label>
+                    <label for="sso-captcha-code">验证码 (Verification Code)</label>
                     <div class="sso-captcha-wrapper">
                         <div class="input-with-icon">
-                            <i class="fas fa-barcode"></i>
+                            <i class="fas fa-barcode" aria-hidden="true"></i>
                             <input type="text" id="sso-captcha-code" class="form-control" placeholder="请输入验证码">
                         </div>
                         <div class="sso-captcha-img-box">
@@ -95,12 +95,12 @@ function showAuthModal(mode = 'login') {
                     </div>
                 </div>
                 <div id="sso-sms-container" class="form-group" style="display: none;">
-                    <label>短信验证码 (SMS Code)</label>
+                    <label for="sso-sms-code">短信验证码 (SMS Code)</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-sms"></i>
+                        <i class="fas fa-sms" aria-hidden="true"></i>
                         <input type="text" id="sso-sms-code" class="form-control" placeholder="请输入手机收到的短信验证码" autocomplete="one-time-code" inputmode="numeric">
                     </div>
-                    <div class="form-hint"><i class="fas fa-info-circle"></i> 验证码已发送到你绑定的手机号</div>
+                    <div class="form-hint"><i class="fas fa-info-circle" aria-hidden="true"></i> 验证码已发送到你绑定的手机号</div>
                 </div>
                 ` : ''}
                 <button type="submit" class="primary-btn full-width ${isSso ? 'sso-btn' : ''}">
@@ -141,48 +141,48 @@ function showAuthModal(mode = 'login') {
     } else {
         modal.innerHTML = `
             <div class="auth-box">
-                <button id="close-modal" class="close-modal-btn">
-                    <i class="fas fa-times"></i>
+                <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
                 <h2 class="auth-title">${title}</h2>
                 <div id="register-step-1">
                     <form id="register-form-step1">
                         <div class="teacher-hint" style="margin-top: 0; margin-bottom: 1.2rem;">
-                            <i class="fas fa-info-circle"></i>
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
                             <span>提示：教职工推荐直接通过学校邮箱注册登录</span>
                         </div>
                         <div class="form-group">
-                            <label>邮箱前缀</label>
+                            <label for="auth-email">邮箱前缀</label>
                             <div class="email-input-group input-with-icon">
-                                <i class="fas fa-envelope"></i>
+                                <i class="fas fa-envelope" aria-hidden="true"></i>
                                 <input type="text" id="auth-email" required class="form-control" placeholder="请输入学校邮箱前缀">
                                 <span class="email-suffix">@whut.edu.cn</span>
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>昵称（可选）</label>
+                            <label for="auth-nickname">昵称（可选）</label>
                             <div class="input-with-icon">
-                                <i class="fas fa-signature"></i>
+                                <i class="fas fa-signature" aria-hidden="true"></i>
                                 <input type="text" id="auth-nickname" class="form-control" placeholder="请输入昵称" maxlength="20">
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>密码</label>
+                            <label for="auth-password">密码</label>
                             <div class="input-with-icon password-input-wrapper">
-                                <i class="fas fa-lock"></i>
+                                <i class="fas fa-lock" aria-hidden="true"></i>
                                 <input type="password" id="auth-password" required class="form-control" placeholder="请输入密码（至少6位）" minlength="6">
-                                <button type="button" class="password-toggle" data-target="auth-password" title="显示/隐藏密码">
-                                    <i class="fas fa-eye"></i>
+                                <button type="button" class="password-toggle" data-target="auth-password" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>确认密码</label>
+                            <label for="auth-password-confirm">确认密码</label>
                             <div class="input-with-icon password-input-wrapper">
-                                <i class="fas fa-shield-alt"></i>
+                                <i class="fas fa-shield-alt" aria-hidden="true"></i>
                                 <input type="password" id="auth-password-confirm" required class="form-control" placeholder="请再次输入密码" minlength="6">
-                                <button type="button" class="password-toggle" data-target="auth-password-confirm" title="显示/隐藏密码">
-                                    <i class="fas fa-eye"></i>
+                                <button type="button" class="password-toggle" data-target="auth-password-confirm" title="显示密码" aria-label="显示密码" aria-pressed="false">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>

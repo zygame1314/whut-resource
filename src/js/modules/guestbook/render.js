@@ -13,9 +13,10 @@ function renderPinnedGuestbook() {
         if (pinnedDots) {
             if (pinnedGuestbookMessages.length > 1) {
                 pinnedDots.style.display = '';
-                pinnedDots.innerHTML = pinnedGuestbookMessages.map((_, i) =>
-                    `<button class="guestbook-pinned-dot${i === pinnedCarouselIndex ? ' active' : ''}" onclick="pinnedCarouselGoTo(${i})"></button>`
-                ).join('');
+                pinnedDots.innerHTML = pinnedGuestbookMessages.map((_, i) => {
+                    const isCurrent = i === pinnedCarouselIndex;
+                    return `<button type="button" class="guestbook-pinned-dot${isCurrent ? ' active' : ''}" aria-label="查看第 ${i + 1} 条置顶留言"${isCurrent ? ' aria-current="true"' : ''} onclick="pinnedCarouselGoTo(${i})"></button>`;
+                }).join('');
             } else {
                 pinnedDots.style.display = 'none';
             }
@@ -36,6 +37,14 @@ function updatePinnedCarouselView(direction) {
     if (!items.length) return;
     const dots = document.querySelectorAll('#guestbook-pinned-dots .guestbook-pinned-dot');
     dots.forEach((dot, i) => dot.classList.toggle('active', i === pinnedCarouselIndex));
+    if (window.A11yControls) {
+        window.A11yControls.setCurrentIndicator(dots, pinnedCarouselIndex);
+    } else {
+        dots.forEach((dot, i) => {
+            if (i === pinnedCarouselIndex) dot.setAttribute('aria-current', 'true');
+            else dot.removeAttribute('aria-current');
+        });
+    }
     if (direction === 0) {
         items.forEach((item, i) => { item.style.display = i === pinnedCarouselIndex ? 'block' : 'none'; });
         return;
