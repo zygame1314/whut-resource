@@ -1,7 +1,8 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, checkRateLimit, getUserRateLimitKey, runPeriodicCleanupJob } from '../utils.js';
 
 const RETENTION_DAYS = 60;
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const CLEANUP_INTERVAL_SQL = '-6 hours';
 const CLEANUP_CACHE_ID = 200;
 const MAX_MARK_READ_IDS = 200;
 
@@ -29,22 +30,18 @@ export async function onRequest(context) {
 }
 
 async function maybeCleanupOldNotifications(env) {
-    if (!env.DB) return;
-    try {
-        const row = await env.DB.prepare('SELECT updated_at FROM system_cache WHERE id = ?').bind(CLEANUP_CACHE_ID).first();
-        const now = Date.now();
-        const last = row?.updated_at ? (parseUtcTimestamp(row.updated_at)?.getTime() || 0) : 0;
-        if (now - last < CLEANUP_INTERVAL_MS) return;
-        await env.DB.prepare(
-            'INSERT INTO system_cache (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP'
-        ).bind(CLEANUP_CACHE_ID, '{}').run();
-        const cutoffExpr = `datetime('now', '-${RETENTION_DAYS} days')`;
-        await env.DB.prepare(
-            `DELETE FROM notifications WHERE created_at < ${cutoffExpr}`
-        ).run();
-    } catch (e) {
-        console.error('通知清理失败:', e);
-    }
+    return runPeriodicCleanupJob(env, {
+        cacheId: CLEANUP_CACHE_ID,
+        intervalMs: CLEANUP_INTERVAL_MS,
+        intervalSql: CLEANUP_INTERVAL_SQL,
+        errorLabel: '通知清理失败:',
+        task: async () => {
+            const cutoffExpr = `datetime('now', '-${RETENTION_DAYS} days')`;
+            await env.DB.prepare(
+                `DELETE FROM notifications WHERE created_at < ${cutoffExpr}`
+            ).run();
+        }
+    });
 }
 
 async function getUser(request, env) {
