@@ -22,6 +22,16 @@ async function generateClientSecret() {
     return Array.from(randomBytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
+function isAllowedHttpUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
+
 function parseListCursor(raw) {
     if (!raw) return null;
     try {
@@ -125,24 +135,29 @@ export async function onRequestPost(context) {
             if (!client_name || !redirect_uris) {
                 return new Response(JSON.stringify({ success: false, error: '客户端名称和回调地址不能为空' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
             }
-            const uriList = redirect_uris.split(',').map(u => u.trim()).filter(Boolean);
+            const uriList = (typeof redirect_uris === 'string' ? redirect_uris : '').split(',').map(u => u.trim()).filter(Boolean);
+            if (uriList.length === 0) {
+                return new Response(JSON.stringify({ success: false, error: '客户端名称和回调地址不能为空' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+            }
             for (const uri of uriList) {
-                try {
-                    new URL(uri);
-                } catch {
+                if (!isAllowedHttpUrl(uri)) {
                     return new Response(JSON.stringify({ success: false, error: `无效的回调地址: ${uri}` }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
                 }
+            }
+            const logo = typeof logo_url === 'string' ? logo_url.trim() : '';
+            if (logo && !isAllowedHttpUrl(logo)) {
+                return new Response(JSON.stringify({ success: false, error: `无效的 Logo URL: ${logo}` }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
             }
             const clientId = generateClientId();
             const clientSecret = await generateClientSecret();
             const secretHash = await hashPassword(clientSecret, env.SALT);
             await env.DB.prepare(
                 'INSERT INTO oauth_clients (client_id, client_secret_hash, client_name, redirect_uris, description, logo_url, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)'
-            ).bind(clientId, secretHash, client_name.trim(), uriList.join(','), description || '', logo_url || '', user.id).run();
+            ).bind(clientId, secretHash, client_name.trim(), uriList.join(','), description || '', logo, user.id).run();
             await logAdminAction(env, user.id, 'oauth_client_create', 'oauth_client', clientId, `创建OAuth客户端: ${client_name} (${clientId})`, JSON.stringify({ client_name: client_name.trim(), client_id: clientId, redirect_uris: uriList.join(',') }));
             return new Response(JSON.stringify({
                 success: true,
-                client: { client_id: clientId, client_secret: clientSecret, client_name: client_name.trim(), redirect_uris: uriList.join(','), description: description || '', logo_url: logo_url || '' },
+                client: { client_id: clientId, client_secret: clientSecret, client_name: client_name.trim(), redirect_uris: uriList.join(','), description: description || '', logo_url: logo },
                 message: '请妥善保管 client_secret，此为唯一一次展示机会'
             }), { status: 200, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
@@ -208,7 +223,7 @@ export async function onRequestPost(context) {
                     return new Response(JSON.stringify({ success: false, error: '回调地址不能为空' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
                 }
                 for (const uri of uriList) {
-                    try { new URL(uri); } catch {
+                    if (!isAllowedHttpUrl(uri)) {
                         return new Response(JSON.stringify({ success: false, error: `无效的回调地址: ${uri}` }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
                     }
                 }
@@ -229,10 +244,8 @@ export async function onRequestPost(context) {
             }
             if (logo_url !== undefined) {
                 const logo = typeof logo_url === 'string' ? logo_url.trim() : '';
-                if (logo) {
-                    try { new URL(logo); } catch {
-                        return new Response(JSON.stringify({ success: false, error: `无效的 Logo URL: ${logo}` }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
-                    }
+                if (logo && !isAllowedHttpUrl(logo)) {
+                    return new Response(JSON.stringify({ success: false, error: `无效的 Logo URL: ${logo}` }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
                 }
                 if (logo !== (client.logo_url || '')) {
                     updates.push('logo_url = ?');

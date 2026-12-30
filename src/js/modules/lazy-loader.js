@@ -15,6 +15,7 @@
                 existing.addEventListener('load', resolve, { once: true });
                 existing.addEventListener('error', () => {
                     delete _loadPromises[src];
+                    existing.remove();
                     reject(new Error('Failed to load script: ' + src));
                 }, { once: true });
             });
@@ -26,6 +27,7 @@
             script.onload = resolve;
             script.onerror = () => {
                 delete _loadPromises[src];
+                script.remove();
                 reject(new Error('Failed to load script: ' + src));
             };
             document.body.appendChild(script);

@@ -174,6 +174,36 @@ if (typeof window.openKnowledgeGraph !== 'function') {
         }
     };
 }
+if (typeof window.previewFile !== 'function') {
+    let _previewLoading = false;
+    window.previewFile = async function (fileKey, fileName, fileSize) {
+        if (_previewLoading) return;
+        const assets = window.__LAZY_ASSETS__ || {};
+        const previewJs = assets.previewJs || 'preview.js';
+        _previewLoading = true;
+        try {
+            if (window.LazyLoader && typeof window.LazyLoader.loadScript === 'function') {
+                await window.LazyLoader.loadScript(previewJs);
+            } else {
+                throw new Error('LazyLoader 未初始化');
+            }
+            if (typeof window.__previewFileImpl === 'function') {
+                window.previewFile = window.__previewFileImpl;
+            } else {
+                throw new Error('预览模块初始化失败');
+            }
+        } catch (e) {
+            console.error('加载预览模块失败:', e);
+            if (typeof showNotification === 'function') {
+                showNotification('预览模块加载失败，请稍后重试。', 'error');
+            }
+            return;
+        } finally {
+            _previewLoading = false;
+        }
+        return window.__previewFileImpl(fileKey, fileName, fileSize);
+    };
+}
 document.addEventListener('authRestored', () => {
     console.log("恢复验证状态，开始加载根目录文件列表...");
     fetchAndDisplayFiles('', '', 1, false);
