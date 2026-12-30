@@ -464,20 +464,43 @@ function promptGatewayCaptchaModal(svgHtml) {
         const input = mask.querySelector('.pow-svg-captcha-input');
         const submitBtn = mask.querySelector('.pow-svg-captcha-submit');
         const closeBtn = mask.querySelector('.close-btn');
+        let closed = false;
         const cleanup = () => {
+            if (closed) return false;
+            closed = true;
+            if (window.AccessibleModal) {
+                window.AccessibleModal.close(mask);
+            }
             mask.classList.remove('is-open');
             setTimeout(() => mask.remove(), 220);
+            return true;
         };
-        closeBtn.onclick = () => { cleanup(); reject(new Error('已取消人机验证')); };
+        const cancel = () => {
+            if (cleanup()) {
+                reject(new Error('已取消人机验证'));
+            }
+        };
+        closeBtn.onclick = cancel;
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(mask, {
+                onClose: cancel,
+                initialFocus: input
+            });
+        }
         const submit = () => {
             const v = (input.value || '').trim();
             if (!v) { input.focus(); return; }
-            cleanup();
-            resolve(v);
+            if (cleanup()) {
+                resolve(v);
+            }
         };
         submitBtn.onclick = submit;
         input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
-        setTimeout(() => input.focus(), 140);
+        setTimeout(() => {
+            if (!closed && mask.isConnected && (!window.AccessibleModal || window.AccessibleModal.isTop(mask))) {
+                input.focus();
+            }
+        }, 140);
     });
 }
 

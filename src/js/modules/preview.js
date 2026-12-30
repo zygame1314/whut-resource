@@ -102,6 +102,66 @@ function hidePreviewLoader(previewLoader, sessionId, immediate = false) {
     }, 260);
 }
 
+function closePreviewModal() {
+    if (!previewModal) return;
+    previewModal._previewSession = (previewModal._previewSession || 0) + 1;
+    const previewLoader = previewModal.querySelector('.preview-loader');
+    if (typeof hidePreviewLoader === 'function' && previewLoader) {
+        hidePreviewLoader(previewLoader, previewModal._previewSession, true);
+    }
+    previewModal.classList.remove('visible');
+    if (window.AccessibleModal) {
+        window.AccessibleModal.close(previewModal);
+    }
+    document.body.style.overflow = '';
+    if (previewIframe) {
+        previewIframe.src = '';
+        previewIframe.removeAttribute('srcdoc');
+    }
+    const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
+    if (existingImageWrapper) {
+        existingImageWrapper.remove();
+    }
+    const existingVideoWrapper = previewModal.querySelector('.preview-video-wrapper');
+    if (existingVideoWrapper) {
+        const video = existingVideoWrapper.querySelector('video');
+        if (video) {
+            video.onerror = null;
+            video.pause();
+            video.src = '';
+        }
+        existingVideoWrapper.remove();
+    }
+    const existingAudioWrapper = previewModal.querySelector('.preview-audio-wrapper');
+    if (existingAudioWrapper) {
+        const audio = existingAudioWrapper.querySelector('audio');
+        if (audio) {
+            audio.onerror = null;
+            audio.pause();
+            audio.src = '';
+        }
+        existingAudioWrapper.remove();
+    }
+    const existingTextWrapper = previewModal.querySelector('.preview-text-wrapper');
+    if (existingTextWrapper) {
+        existingTextWrapper.remove();
+    }
+    const existingZipWrapper = previewModal.querySelector('.preview-zip-wrapper');
+    if (existingZipWrapper) {
+        existingZipWrapper.remove();
+    }
+    const existingHtmlWrapper = previewModal.querySelector('.preview-html-wrapper');
+    if (existingHtmlWrapper) {
+        existingHtmlWrapper.remove();
+    }
+    const existingPdfWrapper = previewModal.querySelector('.preview-pdf-wrapper');
+    if (existingPdfWrapper) {
+        if (typeof existingPdfWrapper._cleanup === 'function') existingPdfWrapper._cleanup();
+        existingPdfWrapper.remove();
+    }
+}
+window.closePreviewModal = closePreviewModal;
+
 async function previewFile(fileKey, fileName, fileSize) {
     const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
     const officeExtensions = ['docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls'];
@@ -150,7 +210,14 @@ async function previewFile(fileKey, fileName, fileSize) {
     const sessionId = (previewModal._previewSession || 0) + 1;
     previewModal._previewSession = sessionId;
     previewTitle.textContent = `预览: ${fileName}`;
+    previewIframe.title = `文件预览: ${fileName}`;
     previewModal.classList.add('visible');
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(previewModal, {
+            onClose: closePreviewModal,
+            labelledBy: 'preview-title'
+        });
+    }
     showPreviewLoader(previewLoader, {
         fileName,
         fileSize,
@@ -383,6 +450,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                 htmlPreviewWrapper.style.transition = 'opacity 0.3s ease';
                 const htmlIframe = document.createElement('iframe');
                 htmlIframe.className = 'preview-html-iframe';
+                htmlIframe.title = `HTML 预览: ${fileName}`;
                 htmlIframe.setAttribute('sandbox', 'allow-scripts');
                 htmlIframe.srcdoc = data.content;
                 htmlIframe.onload = () => {
@@ -599,7 +667,7 @@ async function previewFile(fileKey, fileName, fileSize) {
         } else {
             hidePreviewLoader(previewLoader, sessionId, true);
             showNotification('该文件类型不支持预览。', 'info');
-            previewModal.classList.remove('visible');
+            closePreviewModal();
             return;
         }
     } catch (error) {
@@ -607,7 +675,7 @@ async function previewFile(fileKey, fileName, fileSize) {
         if (sessionId !== previewModal._previewSession) return;
         showNotification(`预览失败: ${error.message}`, 'error');
         hidePreviewLoader(previewLoader, sessionId, true);
-        previewModal.classList.remove('visible');
+        closePreviewModal();
     }
 }
 

@@ -99,6 +99,9 @@ async function startEmailStatusPolling(btn, options) {
 }
 function closeAuthModal(modal, onAfterRemove) {
     if (!modal || modal.classList.contains('closing')) return;
+    if (window.AccessibleModal) {
+        window.AccessibleModal.close(modal);
+    }
     modal.classList.add('closing');
     let removed = false;
     const removeModal = () => {

@@ -103,7 +103,7 @@ window.showTodosModal = async function () {
                     </button>
                     <button id="todo-refresh-btn" class="admin-log-refresh-btn" title="刷新"><i class="fas fa-sync-alt"></i></button>
                 </div>
-                <button id="close-todos-modal" class="close-modal-btn"><i class="fas fa-times"></i></button>
+                <button id="close-todos-modal" class="close-modal-btn" aria-label="关闭"><i class="fas fa-times"></i></button>
             </div>
             <div id="todos-dup-container" style="display:none;"></div>
             <div id="todos-content" class="admin-scrollable-container">
@@ -113,10 +113,14 @@ window.showTodosModal = async function () {
         </div>
     `;
     document.body.appendChild(modal);
-    modal.querySelector('#close-todos-modal').addEventListener('click', () => {
+    const closeTodosModal = () => {
         closeAuthModal(modal);
-        todosModal = null;
-    });
+        if (todosModal === modal) todosModal = null;
+    };
+    modal.querySelector('#close-todos-modal').addEventListener('click', closeTodosModal);
+    if (window.AccessibleModal) {
+        window.AccessibleModal.open(modal, { onClose: closeTodosModal });
+    }
 
     const contentEl = modal.querySelector('#todos-content');
     contentEl.addEventListener('click', (e) => {

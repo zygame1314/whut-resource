@@ -610,7 +610,7 @@ function showDirectoryPicker(itemsToMove = []) {
             <div class="confirmation-modal directory-picker-modal">
                 <div class="modal-header">
                     <h3 class="modal-title">选择目标文件夹</h3>
-                    <button class="close-btn">&times;</button>
+                    <button class="close-btn" aria-label="关闭">&times;</button>
                 </div>
                 <p class="modal-subtitle">将 ${itemsToMove.length} 个项目移动到:</p>
                 ${pathSelectorHtml}
@@ -634,14 +634,30 @@ function showDirectoryPicker(itemsToMove = []) {
         };
         let selectedPath = null;
         let pickerTree = null;
+        let closed = false;
         const closeModal = (value) => {
+            if (closed) return;
+            closed = true;
+            if (window.AccessibleModal) {
+                window.AccessibleModal.close(modalOverlay);
+            }
             modalOverlay.classList.add('closing');
-            modalOverlay.addEventListener('animationend', () => {
+            let finalized = false;
+            const finalize = () => {
+                if (finalized) return;
+                finalized = true;
                 if (modalOverlay.parentNode) document.body.removeChild(modalOverlay);
                 if (value !== null) resolve(value);
                 else reject(new Error('User cancelled'));
-            }, { once: true });
+            };
+            modalOverlay.addEventListener('animationend', finalize, { once: true });
+            setTimeout(finalize, 400);
         };
+        if (window.AccessibleModal) {
+            window.AccessibleModal.open(modalOverlay, {
+                onClose: () => closeModal(null)
+            });
+        }
         confirmBtn.addEventListener('click', () => closeModal(selectedPath));
         modalOverlay.querySelector('.confirm-btn-cancel').addEventListener('click', () => closeModal(null));
         modalOverlay.querySelector('.close-btn').addEventListener('click', () => closeModal(null));
