@@ -1,4 +1,58 @@
 let _wsReconnectedOnce = false;
+let _guestbookTodosPromise = null;
+
+function loadGuestbookTodosModule() {
+    if (typeof initTodoPanel === 'function' && window.showTodosModal && !window.showTodosModal.__isLazyStub) {
+        return Promise.resolve();
+    }
+    if (_guestbookTodosPromise) {
+        return _guestbookTodosPromise;
+    }
+    const assets = window.__LAZY_ASSETS__ || {};
+    const src = assets.guestbookTodosJs || 'guestbook-todos.js';
+    if (!window.LazyLoader || typeof window.LazyLoader.loadScript !== 'function') {
+        return Promise.reject(new Error('LazyLoader 未初始化'));
+    }
+    _guestbookTodosPromise = window.LazyLoader.loadScript(src).then(() => {
+        if (typeof initTodoPanel !== 'function' || !window.showTodosModal || window.showTodosModal.__isLazyStub) {
+            _guestbookTodosPromise = null;
+            throw new Error('待办模块加载不完整');
+        }
+    }).catch((err) => {
+        _guestbookTodosPromise = null;
+        throw err;
+    });
+    return _guestbookTodosPromise;
+}
+
+if (typeof window.showTodosModal !== 'function') {
+    let _todosOpening = false;
+    const lazyShowTodosModal = async function () {
+        if (!isGuestbookAdmin(window.currentUser)) return;
+        if (_todosOpening) return;
+        const entry = document.getElementById('todo-sidebar-entry');
+        _todosOpening = true;
+        if (entry) entry.style.pointerEvents = 'none';
+        try {
+            await loadGuestbookTodosModule();
+        } catch (err) {
+            console.error('加载待办模块失败:', err);
+            if (typeof showNotification === 'function') {
+                showNotification('加载待办模块失败，请稍后重试', 'error');
+            }
+            return;
+        } finally {
+            _todosOpening = false;
+            if (entry) entry.style.pointerEvents = '';
+        }
+        if (typeof window.showTodosModal === 'function' && !window.showTodosModal.__isLazyStub) {
+            return window.showTodosModal();
+        }
+    };
+    lazyShowTodosModal.__isLazyStub = true;
+    window.showTodosModal = lazyShowTodosModal;
+}
+
 function initGuestbook() {
     if (guestbookForm) guestbookForm.addEventListener('submit', handleGuestbookSubmit);
     if (guestbookContentInput) {
@@ -41,7 +95,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.addEventListener('authSuccess', () => {
         refreshGuestbook();
-        initTodoPanel();
+        if (isGuestbookAdmin(window.currentUser)) {
+            loadGuestbookTodosModule()
+                .then(() => {
+                    if (typeof initTodoPanel === 'function') initTodoPanel();
+                })
+                .catch((err) => {
+                    console.error('加载待办模块失败:', err);
+                });
+        } else {
+            const sidebarEntry = document.getElementById('todo-sidebar-entry');
+            if (sidebarEntry) sidebarEntry.style.display = 'none';
+        }
         if (typeof initDownloadHistoryPanel === 'function') initDownloadHistoryPanel();
         if (typeof initFavoritesPanel === 'function') initFavoritesPanel();
     });
