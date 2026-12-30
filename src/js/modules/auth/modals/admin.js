@@ -2462,10 +2462,7 @@ async function showAdminRiskModal() {
     });
     refreshBtn.addEventListener('click', loadAllFirstPages);
 
-    const hintEl = modal.querySelector('#risk-rule-hint');
-    if (hintEl) {
-        hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab])}</span>`;
-    }
+    updateRuleHint();
 
     await loadAllFirstPages();
 }
