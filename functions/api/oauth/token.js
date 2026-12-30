@@ -104,10 +104,22 @@ export async function onRequestPost(context) {
             }
         }
 
-        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id FROM users WHERE id = ?').bind(authCode.user_id).first();
+        const user = await env.DB.prepare('SELECT id, email, nickname, role, school_id, is_banned FROM users WHERE id = ?').bind(authCode.user_id).first();
         if (!user) {
             await markOAuthAuthorization(env, code, 'failed', 'user_not_found');
             return new Response(JSON.stringify({ error: 'invalid_grant', error_description: '用户不存在' }),
+                { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+        }
+        if (user.is_banned) {
+            await env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE code = ?').bind(code).run();
+            await markOAuthAuthorization(env, code, 'failed', 'user_banned');
+            return new Response(JSON.stringify({ error: 'invalid_grant', error_description: '账号已被封禁' }),
+                { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+        }
+
+        const deleteResult = await env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE code = ?').bind(code).run();
+        if ((deleteResult?.meta?.changes ?? 0) !== 1) {
+            return new Response(JSON.stringify({ error: 'invalid_grant', error_description: '授权码无效或已被使用' }),
                 { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
         }
 
@@ -131,7 +143,6 @@ export async function onRequestPost(context) {
             'INSERT INTO oauth_access_tokens (access_token, client_id, user_id, scope, expires_at) VALUES (?, ?, ?, ?, ?)'
         ).bind(accessToken, authCode.client_id, user.id, authCode.scope, tokenExpiresAt).run();
 
-        await env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE code = ?').bind(code).run();
         await markOAuthAuthorization(env, code, 'success');
 
         return new Response(JSON.stringify({
