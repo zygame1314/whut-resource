@@ -11,7 +11,6 @@
         "clean": "node scripts/clean.js",
         "dev": "node scripts/dev.js",
         "test:search": "node scripts/search-smoke.mjs",
-        "test:passkey": "node scripts/passkey-smoke.mjs",
         "test:hybrid": "node scripts/hybrid-search-test.mjs",
         "test:passkey": "node scripts/passkey-smoke.mjs",
         "test:watermark": "node scripts/watermark-smoke.mjs",
