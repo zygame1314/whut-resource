@@ -290,8 +290,8 @@ export default {
         }
         try {
             await env.DB.prepare(
-                'INSERT INTO users (email, nickname, password_hash, role) VALUES (?, ?, ?, ?)'
-            ).bind(senderEmail, pending.nickname || emailPrefix, pending.password_hash, 'user').run();
+                'INSERT INTO users (email, nickname, password_hash, role, quota_limit) VALUES (?, ?, ?, ?, ?)'
+            ).bind(senderEmail, pending.nickname || emailPrefix, pending.password_hash, 'user', 20).run();
             console.log(`[Email Worker] 用户创建成功: ${senderEmail}`);
         } catch (e) {
             if (e.message && e.message.includes('UNIQUE')) {

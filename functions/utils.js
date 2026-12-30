@@ -2660,8 +2660,9 @@ export const NO_COOKIE_IP_CROSS_ACCOUNT_LIMIT_24H = 30;
 export const DATACENTER_IP_CROSS_ACCOUNT_MIN_USERS = 2;
 export const DATACENTER_IP_CROSS_ACCOUNT_LIMIT_24H = 20;
 export const DATACENTER_POW_MIN_BITS = 18;
+export const DEFAULT_USER_QUOTA_LIMIT = 20;
 export const NEW_USER_WINDOW_HOURS = 48;
-export const NEW_USER_UNVERIFIED_QUOTA_CAP = 15;
+export const NEW_USER_UNVERIFIED_QUOTA_CAP = 8;
 export function getClientAsn(request, env) {
   const asn = Number(resolveClientContext(request, env)?.cf?.asn);
   return Number.isFinite(asn) && asn > 0 ? asn : null;
@@ -2699,7 +2700,7 @@ export function isNewUserQuotaCapped(user) {
   return ageMs >= 0 && ageMs < NEW_USER_WINDOW_HOURS * 3600 * 1000;
 }
 export function getEffectiveQuotaLimit(user) {
-  const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : 50;
+  const base = Number.isFinite(Number(user?.quota_limit)) ? Number(user.quota_limit) : DEFAULT_USER_QUOTA_LIMIT;
   if (!user || isAdmin(user)) return base;
   if (isNewUserQuotaCapped(user)) {
     return Math.min(base, NEW_USER_UNVERIFIED_QUOTA_CAP);

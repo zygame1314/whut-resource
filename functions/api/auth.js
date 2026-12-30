@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, DEFAULT_USER_QUOTA_LIMIT, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 const MIN_BITS = 16;
 const MAX_BITS = 21;
@@ -521,8 +521,8 @@ export async function onRequestPost({ request, env }) {
           if (collision) {
             return new Response(JSON.stringify({ success: false, error: '该邮箱已被注册，请尝试使用账号密码登录。' }), { status: 409, headers: addCorsHeaders() });
           }
-          await env.DB.prepare('INSERT INTO users (email, nickname, password_hash, role, school_id) VALUES (?, ?, ?, ?, ?)')
-            .bind(ssoEmail, finalNickname, defaultPasswordHash, 'user', studentId)
+          await env.DB.prepare('INSERT INTO users (email, nickname, password_hash, role, school_id, quota_limit) VALUES (?, ?, ?, ?, ?, ?)')
+            .bind(ssoEmail, finalNickname, defaultPasswordHash, 'user', studentId, DEFAULT_USER_QUOTA_LIMIT)
             .run();
           isNewSsoUser = true;
           user = await env.DB.prepare('SELECT * FROM users WHERE school_id = ?').bind(studentId).first();

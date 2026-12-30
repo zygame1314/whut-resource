@@ -279,7 +279,7 @@ function initQuotaPopup() {
             const pct = limit > 0 ? Math.min((used / limit) * 100, 100) : 0;
             const barColor = pct >= 90 ? '#e74c3c' : pct >= 70 ? '#f39c12' : '#007bff';
             const cappedRule = currentUser.quota_capped
-                ? '<li style="color:#e67e22;">新注册账号前 48 小时限 15 次/日，使用 SSO 登录可立即解锁 50 次/日</li>'
+                ? '<li style="color:#e67e22;">新注册账号前 48 小时限 8 次/日，使用 SSO 登录可立即解锁 20 次/日</li>'
                 : '';
             popup.innerHTML = `
                 <div class="quota-popup-title">今日下载配额</div>

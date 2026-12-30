@@ -5,7 +5,7 @@ CREATE TABLE users (
     nickname TEXT,
     password_hash TEXT NOT NULL,
     role TEXT DEFAULT 'user',
-    quota_limit INTEGER DEFAULT 50,
+    quota_limit INTEGER DEFAULT 20,
     quota_used INTEGER DEFAULT 0,
     last_download_date TEXT,
     is_banned BOOLEAN DEFAULT FALSE,
