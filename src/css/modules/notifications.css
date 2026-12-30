@@ -87,7 +87,7 @@
     left: 0;
     transform: translateX(-50%);
     background: var(--primary-color);
-    color: #fff;
+    color: var(--on-primary);
     font-size: 0.7rem;
     font-weight: 600;
     padding: 3px 8px;

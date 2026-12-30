@@ -102,7 +102,7 @@
     gap: 0.5rem;
     padding: 0.8rem 1.4rem;
     background: var(--primary-gradient);
-    color: white;
+    color: var(--on-primary);
     border: none;
     border-radius: 14px;
     cursor: pointer;
@@ -189,7 +189,7 @@
 
 .admin-announcement-actions .secondary-btn:hover {
     background: var(--primary-color);
-    color: white;
+    color: var(--on-primary);
     border-color: var(--primary-color);
 }
 
@@ -201,7 +201,7 @@
 .admin-announcement-actions .secondary-btn.announcement-delete-btn:hover,
 .admin-announcement-actions .secondary-btn.announcement-delete-btn:focus-visible {
     background: var(--accent-color);
-    color: #fff;
+    color: var(--on-accent);
     border-color: var(--accent-color);
 }
 
@@ -211,7 +211,7 @@
     gap: 0.5rem;
     padding: 0.7rem 1.2rem;
     background: var(--accent-gradient);
-    color: white;
+    color: var(--on-accent);
     border: none;
     border-radius: 12px;
     cursor: pointer;
@@ -259,13 +259,13 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.8rem 1.5rem;
-    background: rgba(255, 107, 107, 0.1);
+    background: rgba(var(--accent-rgb), 0.1);
     color: var(--accent-color);
     border-radius: 25px;
     font-size: 0.9rem;
     font-weight: 600;
     animation: fadeInUp 0.8s ease 0.4s both;
-    border: 1px solid rgba(255, 107, 107, 0.2);
+    border: 1px solid rgba(var(--accent-rgb), 0.2);
 }
 
 .memory-badge i {

@@ -94,7 +94,7 @@
 
 .oauth-icon i {
     font-size: 1.4rem;
-    color: #fff;
+    color: var(--on-primary);
 }
 
 .oauth-icon-client {
@@ -214,7 +214,7 @@
 
 .oauth-user-avatar i {
     font-size: 1.1rem;
-    color: #fff;
+    color: var(--on-primary);
     transition: opacity 0.2s ease;
 }
 
@@ -311,7 +311,7 @@
 
 .oauth-btn-primary {
     background: var(--primary-color);
-    color: #fff;
+    color: var(--on-primary);
     box-shadow: 0 2px 8px rgba(var(--primary-rgb), 0.2);
 }
 
@@ -424,12 +424,12 @@
     padding: 1rem 0 0.5rem;
     font-size: 0.75rem;
     color: var(--text-secondary);
-    opacity: 0.4;
 }
 
 .oauth-page-footer a {
     color: var(--primary-color);
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .oauth-loader {
@@ -607,10 +607,6 @@
 
 [data-theme="dark"] .oauth-user-avatar {
     box-shadow: 0 3px 10px rgba(var(--primary-rgb), 0.3);
-}
-
-[data-theme="dark"] .oauth-page-footer {
-    opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: reduce) {
