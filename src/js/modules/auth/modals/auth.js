@@ -363,8 +363,21 @@ function showAuthModal(mode = 'login') {
         const form = modal.querySelector('#auth-form');
         const forgotPasswordLink = modal.querySelector('#forgot-password');
         if (forgotPasswordLink) {
-            forgotPasswordLink.onclick = (e) => {
+            forgotPasswordLink.onclick = async (e) => {
                 e.preventDefault();
+                if (forgotPasswordLink.dataset.lazyLoading === '1') return;
+                forgotPasswordLink.dataset.lazyLoading = '1';
+                try {
+                    await loadAuthProfileModule();
+                } catch (err) {
+                    console.error('加载找回密码模块失败:', err);
+                    if (typeof showNotification === 'function') {
+                        showNotification('加载找回密码模块失败，请稍后重试', 'error');
+                    }
+                    return;
+                } finally {
+                    delete forgotPasswordLink.dataset.lazyLoading;
+                }
                 closeAuthModal(modal, () => showForgotPasswordModal());
             };
         }
@@ -474,9 +487,27 @@ function showAuthModal(mode = 'login') {
                              closeAuthModal(welcomeModal);
                              document.dispatchEvent(new Event('authSuccess'));
                         };
-                        welcomeModal.querySelector('#go-activate-btn').onclick = () => {
-                            closeAuthModal(welcomeModal, () => { showChangePasswordModal(() => { document.dispatchEvent(new Event('authSuccess')); }); });
-                        };
+                        const goActivateBtn = welcomeModal.querySelector('#go-activate-btn');
+                        if (goActivateBtn) {
+                            goActivateBtn.onclick = async () => {
+                                if (goActivateBtn.disabled || goActivateBtn.dataset.lazyLoading === '1') return;
+                                goActivateBtn.disabled = true;
+                                goActivateBtn.dataset.lazyLoading = '1';
+                                try {
+                                    await loadAuthProfileModule();
+                                } catch (err) {
+                                    console.error('加载修改密码模块失败:', err);
+                                    if (typeof showNotification === 'function') {
+                                        showNotification('加载修改密码模块失败，请稍后重试', 'error');
+                                    }
+                                    return;
+                                } finally {
+                                    goActivateBtn.disabled = false;
+                                    delete goActivateBtn.dataset.lazyLoading;
+                                }
+                                closeAuthModal(welcomeModal, () => { showChangePasswordModal(() => { document.dispatchEvent(new Event('authSuccess')); }); });
+                            };
+                        }
                         const copyPwdBtn = welcomeModal.querySelector('#copy-init-pwd-btn');
                         if (copyPwdBtn) {
                             copyPwdBtn.onclick = async () => {
