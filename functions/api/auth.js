@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, DEFAULT_USER_QUOTA_LIMIT, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken, getBatchPolicy, getBatchUsageToday } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, getRequestRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, DEFAULT_USER_QUOTA_LIMIT, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken, getBatchPolicy, getBatchUsageToday } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 const MIN_BITS = 16;
 const MAX_BITS = 21;
@@ -383,36 +383,78 @@ export async function onRequestPost({ request, env }) {
       return new Response(JSON.stringify({ success: true, message: '昵称修改成功。' }), { status: 200, headers: addCorsHeaders() });
     }
     if (action === 'change-password') {
+      const currentUser = await getUserFromRequest(request, env);
+      if (!currentUser) {
+        return new Response(JSON.stringify({ success: false, error: '未授权' }), { status: 401, headers: addCorsHeaders() });
+      }
+      if (
+        !checkRateLimit(getUserRateLimitKey(currentUser, 'change-password'), 5) ||
+        !checkRateLimit(getRequestRateLimitKey(request, 'change-password', env), 10)
+      ) {
+        return new Response(JSON.stringify({ success: false, error: '修改密码过于频繁，请稍后再试。' }), {
+          status: 429,
+          headers: { ...addCorsHeaders(), 'Retry-After': '60' }
+        });
+      }
+      if (email !== undefined && email !== null && email !== '' && (typeof email !== 'string' || email !== currentUser.email)) {
+        return new Response(JSON.stringify({ success: false, error: '操作被拒绝：无法修改其他用户的密码' }), { status: 403, headers: addCorsHeaders() });
+      }
       const { oldPassword, newPassword } = body;
-      if (!oldPassword || !newPassword) {
+      if (typeof oldPassword !== 'string' || !oldPassword || typeof newPassword !== 'string' || !newPassword) {
         return new Response(JSON.stringify({ success: false, error: '需要旧密码和新密码。' }), { status: 400, headers: addCorsHeaders() });
       }
       if (newPassword.length < 6) {
         return new Response(JSON.stringify({ success: false, error: '新密码至少需要6个字符。' }), { status: 400, headers: addCorsHeaders() });
       }
-      const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
-      if (!user) {
-        return new Response(JSON.stringify({ success: false, error: '用户不存在。' }), { status: 404, headers: addCorsHeaders() });
+      const ip = getClientIp(request, env, 'unknown');
+      const now = new Date().toISOString();
+      const [ipAttempt, emailAttempt] = await Promise.all([
+        env.DB.prepare(
+          'SELECT fail_count, expires_at FROM login_attempts WHERE identifier = ? AND attempt_type = ? AND expires_at > ?'
+        ).bind(ip, 'ip', now).first(),
+        currentUser.email
+          ? env.DB.prepare(
+              'SELECT fail_count, expires_at FROM login_attempts WHERE identifier = ? AND attempt_type = ? AND expires_at > ?'
+            ).bind(currentUser.email, 'email', now).first()
+          : Promise.resolve(null)
+      ]);
+      const maxFailCount = Math.max(ipAttempt?.fail_count || 0, emailAttempt?.fail_count || 0);
+      if (maxFailCount >= 5) {
+        const ipRemainingMs = ipAttempt?.expires_at ? (parseUtcTimestamp(ipAttempt.expires_at)?.getTime() || 0) - Date.now() : 0;
+        const emailRemainingMs = emailAttempt?.expires_at ? (parseUtcTimestamp(emailAttempt.expires_at)?.getTime() || 0) - Date.now() : 0;
+        const retryAfter = Math.max(60, Math.ceil(Math.max(ipRemainingMs, emailRemainingMs) / 1000));
+        return new Response(JSON.stringify({ success: false, error: '密码验证失败次数过多，请稍后再试。' }), {
+          status: 429,
+          headers: { ...addCorsHeaders(), 'Retry-After': String(retryAfter) }
+        });
       }
-      const authHeader = request.headers.get('Authorization');
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        try {
-          const token = authHeader.split(' ')[1];
-          const payload = await verifyToken(token, requireJwtSecret(env));
-          if (payload && payload.id !== user.id) {
-            return new Response(JSON.stringify({ success: false, error: '操作被拒绝：无法修改其他用户的密码' }), { status: 403, headers: addCorsHeaders() });
-          }
-        } catch (e) {
-        }
+      const userRow = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(currentUser.id).first();
+      const storedPasswordHash = userRow?.password_hash || currentUser.password_hash;
+      if (!storedPasswordHash) {
+        return new Response(JSON.stringify({ success: false, error: '未授权' }), { status: 401, headers: addCorsHeaders() });
       }
-      const isValid = await verifyPasswordHash(oldPassword, user.password_hash, env.SALT);
+      const isValid = await verifyPasswordHash(oldPassword, storedPasswordHash, env.SALT);
       if (!isValid) {
+        const recordTasks = [recordLoginAttempt(env.DB, ip, 'ip')];
+        if (currentUser.email) {
+          recordTasks.push(recordLoginAttempt(env.DB, currentUser.email, 'email'));
+        }
+        await Promise.all(recordTasks);
         return new Response(JSON.stringify({ success: false, error: '旧密码错误。' }), { status: 401, headers: addCorsHeaders() });
       }
       const passwordHash = await hashPassword(newPassword, env.SALT);
       await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-        .bind(passwordHash, user.id)
+        .bind(passwordHash, currentUser.id)
         .run();
+      const clearTasks = [
+        env.DB.prepare('DELETE FROM login_attempts WHERE identifier = ? AND attempt_type = ?').bind(ip, 'ip').run()
+      ];
+      if (currentUser.email) {
+        clearTasks.push(
+          env.DB.prepare('DELETE FROM login_attempts WHERE identifier = ? AND attempt_type = ?').bind(currentUser.email, 'email').run()
+        );
+      }
+      await Promise.all(clearTasks);
       return new Response(JSON.stringify({ success: true, message: '密码修改成功。' }), { status: 200, headers: addCorsHeaders() });
     }
     if (action === 'sso-refresh-captcha') {

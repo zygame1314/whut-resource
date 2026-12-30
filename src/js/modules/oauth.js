@@ -13,6 +13,16 @@ function escapeHtml(text) {
         .replace(/'/g, "&#039;");
 }
 
+function isSafeHttpUrl(url) {
+    if (typeof url !== 'string' || !url.trim()) return false;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
+
 let currentUser = null;
 let token = localStorage.getItem('authToken');
 let oauthParams = {};
@@ -104,7 +114,7 @@ function showConsentPage(clientInfo, user, scopeStr) {
         <div class="oauth-card">
             <div class="oauth-icon-wrap">
                 <div class="oauth-icon"><i class="fas fa-shield-alt"></i></div>
-                ${clientInfo.logo_url ? `
+                ${isSafeHttpUrl(clientInfo.logo_url) ? `
                     <div class="oauth-bridge">
                         <div class="oauth-bridge-line"></div>
                         <div class="oauth-bridge-dot"></div>
@@ -176,11 +186,15 @@ async function submitAuthorization(decision) {
         if (decision === 'deny') {
             if (data.error_code === 'access_denied' || data.error) {
                 let redirectUrl = oauthParams.redirect_uri;
-                if (redirectUrl) {
+                if (redirectUrl && isSafeHttpUrl(redirectUrl)) {
                     const sep = redirectUrl.includes('?') ? '&' : '?';
                     redirectUrl += `${sep}error=access_denied&error_description=${encodeURIComponent(data.error || '用户拒绝授权')}`;
                     if (oauthParams.state) redirectUrl += `&state=${encodeURIComponent(oauthParams.state)}`;
-                    window.location.href = redirectUrl;
+                    if (isSafeHttpUrl(redirectUrl)) {
+                        window.location.href = redirectUrl;
+                    } else {
+                        showErrorPage('授权失败', '无效的回调地址。', 'invalid_request');
+                    }
                 } else {
                     showErrorPage('授权已拒绝', '你已拒绝该应用的授权请求。');
                 }
@@ -190,10 +204,18 @@ async function submitAuthorization(decision) {
 
         if (data.success && data.code) {
             let redirectUrl = data.redirect_uri || oauthParams.redirect_uri;
+            if (!isSafeHttpUrl(redirectUrl)) {
+                showErrorPage('授权失败', '无效的回调地址。', 'invalid_request');
+                return;
+            }
             const sep = redirectUrl.includes('?') ? '&' : '?';
             redirectUrl += `${sep}code=${encodeURIComponent(data.code)}`;
             if (oauthParams.state) redirectUrl += `&state=${encodeURIComponent(oauthParams.state)}`;
-            window.location.href = redirectUrl;
+            if (isSafeHttpUrl(redirectUrl)) {
+                window.location.href = redirectUrl;
+            } else {
+                showErrorPage('授权失败', '无效的回调地址。', 'invalid_request');
+            }
         } else if (data.requireLogin) {
             showLoginRequired();
         } else {
@@ -218,6 +240,11 @@ async function init() {
 
     if (!oauthParams.client_id || !oauthParams.redirect_uri) {
         showErrorPage('参数错误', '缺少必要的 OAuth 参数（client_id 和 redirect_uri）。', 'invalid_request');
+        return;
+    }
+
+    if (!isSafeHttpUrl(oauthParams.redirect_uri)) {
+        showErrorPage('参数错误', '无效的回调地址，仅支持 http:// 或 https:// 协议。', 'invalid_request');
         return;
     }
 
@@ -249,10 +276,18 @@ async function init() {
             showConsentPage(data.client, data.user, data.scope);
         } else if (data.success && data.code) {
             let redirectUrl = data.redirect_uri || oauthParams.redirect_uri;
+            if (!isSafeHttpUrl(redirectUrl)) {
+                showErrorPage('授权失败', '无效的回调地址。', 'invalid_request');
+                return;
+            }
             const sep = redirectUrl.includes('?') ? '&' : '?';
             redirectUrl += `${sep}code=${encodeURIComponent(data.code)}`;
             if (oauthParams.state) redirectUrl += `&state=${encodeURIComponent(oauthParams.state)}`;
-            window.location.href = redirectUrl;
+            if (isSafeHttpUrl(redirectUrl)) {
+                window.location.href = redirectUrl;
+            } else {
+                showErrorPage('授权失败', '无效的回调地址。', 'invalid_request');
+            }
         } else if (data.error) {
             showErrorPage('授权失败', data.error);
         }

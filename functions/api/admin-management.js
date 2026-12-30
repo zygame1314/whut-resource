@@ -359,6 +359,8 @@ async function handlePut(request, env, user) {
             });
         }
         await env.DB.prepare('UPDATE users SET is_banned = TRUE WHERE id = ?').bind(user_id).run();
+        await env.DB.prepare('DELETE FROM oauth_access_tokens WHERE user_id = ?').bind(user_id).run();
+        await env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE user_id = ?').bind(user_id).run();
         await logAdminAction(env, user.id, 'ban_user', 'user', user_id, '封禁用户', JSON.stringify({ nickname: targetUser.nickname, target_email: targetUser.email, user_id: targetUser.id }));
         return new Response(JSON.stringify({ success: true }), {
             headers: addCorsHeaders({ 'Content-Type': 'application/json' })
@@ -616,6 +618,8 @@ async function executeBanUser(data, env, ctx = null) {
     await env.DB.prepare(
         'UPDATE users SET is_banned = TRUE WHERE id = ?'
     ).bind(targetUserId).run();
+    await env.DB.prepare('DELETE FROM oauth_access_tokens WHERE user_id = ?').bind(targetUserId).run();
+    await env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE user_id = ?').bind(targetUserId).run();
     return { banned_user_id: targetUserId };
 }
 async function executeUnbanUser(data, env, ctx = null) {
