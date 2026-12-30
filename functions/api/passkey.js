@@ -1,4 +1,4 @@
-import { signToken, verifyToken, requireJwtSecret, addCorsHeaders, ensureDeviceCookie, withDeviceCookieHeader, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday } from '../utils.js';
+import { signToken, verifyToken, requireJwtSecret, addCorsHeaders, ensureDeviceCookie, withDeviceCookieHeader, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, timingSafeEqualBytes } from '../utils.js';
 function bufferToBase64url(buffer) {
     const bytes = new Uint8Array(buffer);
     let binary = '';
@@ -77,8 +77,18 @@ function derToRaw(derBuffer) {
     raw.set(s, 64 - s.length);
     return raw.buffer;
 }
-function parseAuthData(buffer) {
-    const data = new Uint8Array(buffer);
+export function parseAuthData(buffer) {
+    let data;
+    if (buffer instanceof Uint8Array) {
+        data = buffer;
+    } else if (buffer instanceof ArrayBuffer) {
+        data = new Uint8Array(buffer);
+    } else {
+        throw new Error('Invalid authenticatorData: expected Uint8Array or ArrayBuffer');
+    }
+    if (data.length < 37) {
+        throw new Error('Invalid authenticatorData: length must be at least 37 bytes');
+    }
     let offset = 0;
     const rpIdHash = data.slice(0, 32); offset += 32;
     const flags = data[offset++];
@@ -87,8 +97,14 @@ function parseAuthData(buffer) {
     let credentialId = null;
     let publicKeyObj = null;
     if (flags & 0x40) {
+        if (data.length < offset + 18) {
+            throw new Error('Invalid authenticatorData: truncated attested credential data');
+        }
         offset += 16;
         const credIdLen = (data[offset] << 8) | data[offset + 1]; offset += 2;
+        if (data.length < offset + credIdLen) {
+            throw new Error('Invalid authenticatorData: truncated credentialId');
+        }
         credentialId = data.slice(offset, offset + credIdLen); offset += credIdLen;
         publicKeyObj = decodeCBOR(data.slice(offset).buffer);
     }
@@ -99,6 +115,28 @@ function generateChallenge() {
     crypto.getRandomValues(bytes);
     return bufferToBase64url(bytes.buffer);
 }
+async function hashChallenge(challenge) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(challenge)));
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+async function storePasskeyChallenge(db, challenge, type, userId, expiresAt) {
+    const now = Date.now();
+    const challengeHash = await hashChallenge(challenge);
+    await db.prepare('DELETE FROM passkey_challenges WHERE expires_at <= ?').bind(now).run();
+    await db.prepare(
+        'INSERT INTO passkey_challenges (challenge_hash, type, user_id, expires_at) VALUES (?, ?, ?, ?)'
+    ).bind(challengeHash, type, userId ?? null, expiresAt).run();
+}
+async function consumePasskeyChallenge(db, challenge, type, userId = null) {
+    const now = Date.now();
+    const challengeHash = await hashChallenge(challenge);
+    const result = userId === null
+        ? await db.prepare('DELETE FROM passkey_challenges WHERE challenge_hash = ? AND type = ? AND user_id IS NULL AND expires_at > ?')
+            .bind(challengeHash, type, now).run()
+        : await db.prepare('DELETE FROM passkey_challenges WHERE challenge_hash = ? AND type = ? AND user_id = ? AND expires_at > ?')
+            .bind(challengeHash, type, userId, now).run();
+    return (result?.meta?.changes || 0) === 1;
+}
 export async function onRequestPost({ request, env }) {
     try {
         const body = await request.json();
@@ -108,6 +146,7 @@ export async function onRequestPost({ request, env }) {
         }
         const rpId = env.WEBAUTHN_RP_ID || 'resource.haolishare.com';
         const rpName = env.WEBAUTHN_RP_NAME || 'WHUT Resource';
+        const userVerification = env.WEBAUTHN_USER_VERIFICATION === 'required' ? 'required' : 'preferred';
         const secret = requireJwtSecret(env);
         const authRequired = ['register-options', 'register-verify', 'list', 'delete', 'rename'];
         let userId = null;
@@ -126,7 +165,9 @@ export async function onRequestPost({ request, env }) {
             const user = await env.DB.prepare('SELECT id, email, nickname FROM users WHERE id = ?').bind(userId).first();
             if (!user) return new Response(JSON.stringify({ success: false, error: '用户不存在' }), { status: 404, headers: addCorsHeaders() });
             const challenge = generateChallenge();
-            const challengeToken = await signToken({ challenge, type: 'register', userId: user.id, exp: Date.now() + 300000 }, secret);
+            const expiresAt = Date.now() + 300000;
+            await storePasskeyChallenge(env.DB, challenge, 'register', user.id, expiresAt);
+            const challengeToken = await signToken({ challenge, type: 'register', userId: user.id, userVerification, exp: expiresAt }, secret);
             return new Response(JSON.stringify({
                 success: true,
                 options: {
@@ -134,7 +175,7 @@ export async function onRequestPost({ request, env }) {
                     user: { id: bufferToBase64url(new TextEncoder().encode(String(user.id)).buffer), name: user.email, displayName: user.nickname || user.email },
                     challenge,
                     pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
-                    authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+                    authenticatorSelection: { residentKey: 'preferred', userVerification },
                     timeout: 60000,
                     attestation: 'none'
                 },
@@ -143,7 +184,7 @@ export async function onRequestPost({ request, env }) {
         }
         if (action === 'register-verify') {
             const { challengeToken, credential, deviceName } = body;
-            if (!challengeToken || !credential) return new Response(JSON.stringify({ success: false, error: '参数不完整' }), { status: 400, headers: addCorsHeaders() });
+            if (!challengeToken || !credential || !credential.response) return new Response(JSON.stringify({ success: false, error: '参数不完整' }), { status: 400, headers: addCorsHeaders() });
             const cPayload = await verifyToken(challengeToken, secret);
             if (!cPayload || cPayload.type !== 'register' || cPayload.userId !== userId || Date.now() > cPayload.exp) {
                 return new Response(JSON.stringify({ success: false, error: '挑战已过期或无效' }), { status: 400, headers: addCorsHeaders() });
@@ -155,14 +196,29 @@ export async function onRequestPost({ request, env }) {
             if (clientData.origin !== `https://${rpId}`) {
                 return new Response(JSON.stringify({ success: false, error: '来源不匹配' }), { status: 400, headers: addCorsHeaders() });
             }
-            const attObj = decodeCBOR(base64urlToBuffer(credential.response.attestationObject));
-            const authData = parseAuthData(attObj.authData);
+            let authData;
+            try {
+                const attObj = decodeCBOR(base64urlToBuffer(credential.response.attestationObject));
+                authData = parseAuthData(attObj?.authData);
+            } catch {
+                return new Response(JSON.stringify({ success: false, error: '无效的认证数据' }), { status: 400, headers: addCorsHeaders() });
+            }
             if (!authData.credentialId || !authData.publicKeyObj) {
                 return new Response(JSON.stringify({ success: false, error: '无效的认证数据' }), { status: 400, headers: addCorsHeaders() });
             }
             const registerRpIdHash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rpId)));
-            if (!authData.rpIdHash.every((v, i) => v === registerRpIdHash[i])) {
+            if (authData.rpIdHash.length !== registerRpIdHash.length || !timingSafeEqualBytes(authData.rpIdHash, registerRpIdHash)) {
                 return new Response(JSON.stringify({ success: false, error: 'RP ID 不匹配' }), { status: 400, headers: addCorsHeaders() });
+            }
+            if (!authData.userPresent) {
+                return new Response(JSON.stringify({ success: false, error: '用户未在场验证' }), { status: 400, headers: addCorsHeaders() });
+            }
+            if ((userVerification === 'required' || cPayload.userVerification === 'required') && !authData.userVerified) {
+                return new Response(JSON.stringify({ success: false, error: '需要用户身份验证' }), { status: 400, headers: addCorsHeaders() });
+            }
+            const consumed = await consumePasskeyChallenge(env.DB, cPayload.challenge, 'register', userId);
+            if (!consumed) {
+                return new Response(JSON.stringify({ success: false, error: '挑战已过期或已被使用' }), { status: 400, headers: addCorsHeaders() });
             }
             const credIdB64 = bufferToBase64url(authData.credentialId.buffer);
             const x = new Uint8Array(authData.publicKeyObj[-2]);
@@ -179,16 +235,18 @@ export async function onRequestPost({ request, env }) {
         }
         if (action === 'login-options') {
             const challenge = generateChallenge();
-            const challengeToken = await signToken({ challenge, type: 'login', exp: Date.now() + 300000 }, secret);
+            const expiresAt = Date.now() + 300000;
+            await storePasskeyChallenge(env.DB, challenge, 'login', null, expiresAt);
+            const challengeToken = await signToken({ challenge, type: 'login', userVerification, exp: expiresAt }, secret);
             return new Response(JSON.stringify({
                 success: true,
-                options: { rpId, challenge, timeout: 60000, userVerification: 'preferred' },
+                options: { rpId, challenge, timeout: 60000, userVerification },
                 challengeToken
             }), { status: 200, headers: addCorsHeaders() });
         }
         if (action === 'login-verify') {
             const { challengeToken, credential } = body;
-            if (!challengeToken || !credential) return new Response(JSON.stringify({ success: false, error: '参数不完整' }), { status: 400, headers: addCorsHeaders() });
+            if (!challengeToken || !credential || !credential.response) return new Response(JSON.stringify({ success: false, error: '参数不完整' }), { status: 400, headers: addCorsHeaders() });
             const cPayload = await verifyToken(challengeToken, secret);
             if (!cPayload || cPayload.type !== 'login' || Date.now() > cPayload.exp) {
                 return new Response(JSON.stringify({ success: false, error: '挑战已过期或无效' }), { status: 400, headers: addCorsHeaders() });
@@ -207,11 +265,23 @@ export async function onRequestPost({ request, env }) {
             if (passkey.is_banned) {
                 return new Response(JSON.stringify({ success: false, error: '你的账号已被封禁，无法登录。' }), { status: 403, headers: addCorsHeaders() });
             }
-            const authDataBytes = new Uint8Array(base64urlToBuffer(credential.response.authenticatorData));
-            const authData = parseAuthData(credential.response.authenticatorData);
+            let authDataBytes;
+            let authData;
+            try {
+                authDataBytes = new Uint8Array(base64urlToBuffer(credential.response.authenticatorData));
+                authData = parseAuthData(authDataBytes);
+            } catch {
+                return new Response(JSON.stringify({ success: false, error: '无效的认证数据' }), { status: 400, headers: addCorsHeaders() });
+            }
             const expectedRpIdHash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rpId)));
-            if (!authData.rpIdHash.every((v, i) => v === expectedRpIdHash[i])) {
+            if (authData.rpIdHash.length !== expectedRpIdHash.length || !timingSafeEqualBytes(authData.rpIdHash, expectedRpIdHash)) {
                 return new Response(JSON.stringify({ success: false, error: 'RP ID 不匹配' }), { status: 400, headers: addCorsHeaders() });
+            }
+            if (!authData.userPresent) {
+                return new Response(JSON.stringify({ success: false, error: '用户未在场验证' }), { status: 400, headers: addCorsHeaders() });
+            }
+            if ((userVerification === 'required' || cPayload.userVerification === 'required') && !authData.userVerified) {
+                return new Response(JSON.stringify({ success: false, error: '需要用户身份验证' }), { status: 400, headers: addCorsHeaders() });
             }
             const [xB64, yB64] = passkey.public_key.split('.');
             const xBytes = new Uint8Array(base64urlToBuffer(xB64));
@@ -225,10 +295,23 @@ export async function onRequestPost({ request, env }) {
             const signedData = new Uint8Array(authDataBytes.length + clientDataHash.length);
             signedData.set(authDataBytes, 0);
             signedData.set(clientDataHash, authDataBytes.length);
-            const rawSig = derToRaw(base64urlToBuffer(credential.response.signature));
+            let rawSig;
+            try {
+                rawSig = derToRaw(base64urlToBuffer(credential.response.signature));
+            } catch {
+                return new Response(JSON.stringify({ success: false, error: '签名验证失败' }), { status: 400, headers: addCorsHeaders() });
+            }
             const valid = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, cryptoKey, rawSig, signedData.buffer);
             if (!valid) return new Response(JSON.stringify({ success: false, error: '签名验证失败' }), { status: 400, headers: addCorsHeaders() });
-            await env.DB.prepare('UPDATE user_passkeys SET sign_count = MAX(sign_count, ?), last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?')
+            const storedSignCount = Number(passkey.sign_count) || 0;
+            if ((storedSignCount > 0 || authData.signCount > 0) && authData.signCount <= storedSignCount) {
+                return new Response(JSON.stringify({ success: false, error: '签名计数器异常' }), { status: 400, headers: addCorsHeaders() });
+            }
+            const consumed = await consumePasskeyChallenge(env.DB, cPayload.challenge, 'login', null);
+            if (!consumed) {
+                return new Response(JSON.stringify({ success: false, error: '挑战已过期或已被使用' }), { status: 400, headers: addCorsHeaders() });
+            }
+            await env.DB.prepare('UPDATE user_passkeys SET sign_count = ?, last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?')
                 .bind(authData.signCount, credential.id).run();
             const authToken = await signToken({ id: passkey.uid, email: passkey.email, role: passkey.role, exp: Date.now() + 86400000 * 7 }, secret);
             const today = getBeijingToday();

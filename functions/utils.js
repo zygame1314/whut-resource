@@ -1783,47 +1783,97 @@ export async function cleanupOAuthAuthorizations(env) {
 }
 const MAINTENANCE_SWEEP_CACHE_ID = 300;
 const MAINTENANCE_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-export async function runMaintenanceSweep(env) {
+const MAINTENANCE_SWEEP_INTERVAL_SQL = '-24 hours';
+const periodicCleanupState = new Map();
+
+export function resetPeriodicCleanupCache(cacheId) {
+  if (cacheId === undefined) {
+    periodicCleanupState.clear();
+  } else {
+    periodicCleanupState.delete(cacheId);
+  }
+}
+
+export async function runPeriodicCleanupJob(env, { cacheId, intervalMs, intervalSql, task, errorLabel = '定期清理失败:' }) {
   if (!env?.DB) return false;
-  try {
-    const row = await env.DB.prepare('SELECT updated_at FROM system_cache WHERE id = ?').bind(MAINTENANCE_SWEEP_CACHE_ID).first();
-    const now = Date.now();
-    const last = row?.updated_at ? (parseUtcTimestamp(row.updated_at)?.getTime() || 0) : 0;
-    if (now - last < MAINTENANCE_SWEEP_INTERVAL_MS) return false;
-    const nowISO = new Date(now).toISOString();
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM oauth_access_tokens WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM pending_registrations WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM pending_resets WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM pending_email_changes WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare('DELETE FROM login_attempts WHERE expires_at < ?').bind(nowISO),
-      env.DB.prepare("DELETE FROM downloads WHERE downloaded_at < datetime('now', '-30 days')"),
-      env.DB.prepare("DELETE FROM admin_requests WHERE created_at < datetime('now', '-7 days')"),
-      env.DB.prepare("DELETE FROM maintenance_jobs WHERE status IN ('completed', 'failed') AND created_at < datetime('now', '-7 days')"),
-      env.DB.prepare("DELETE FROM vector_sync_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')"),
-      env.DB.prepare("DELETE FROM file_task_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')")
-    ]);
-    await expireStaleOAuthAuthorizations(env);
-    await cleanupOAuthAuthorizations(env);
-    try {
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM personal_access_tokens WHERE expires_at < ?').bind(nowISO),
-        env.DB.prepare("DELETE FROM personal_access_tokens WHERE revoked_at IS NOT NULL AND revoked_at < datetime('now', '-30 days')")
-      ]);
-    } catch (e) {
-      if (!/no such table:\s*personal_access_tokens/i.test(String(e?.message || e))) {
-        console.error('清理过期个人访问令牌失败:', e?.message || e);
-      }
-    }
-    await env.DB.prepare(
-      'INSERT INTO system_cache (id, data, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP'
-    ).bind(MAINTENANCE_SWEEP_CACHE_ID, '{}').run();
-    return true;
-  } catch (e) {
-    console.error('定期清理失败:', e?.message || e);
+  const now = Date.now();
+  let state = periodicCleanupState.get(cacheId);
+  if (state && state.lastCheckedAt > 0 && (now - state.lastCheckedAt < intervalMs)) {
     return false;
   }
+  if (state?.inFlight) {
+    return state.inFlight;
+  }
+  if (!state) {
+    state = { lastCheckedAt: 0, inFlight: null };
+    periodicCleanupState.set(cacheId, state);
+  }
+  const jobPromise = (async () => {
+    try {
+      const claimResult = await env.DB.prepare(
+        `INSERT INTO system_cache (id, data, updated_at)
+         VALUES (?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(id) DO UPDATE SET
+           updated_at = CURRENT_TIMESTAMP
+         WHERE system_cache.updated_at IS NULL
+            OR system_cache.updated_at <= datetime('now', ?)`
+      ).bind(cacheId, '{}', intervalSql).run();
+      const changes = Number(claimResult?.meta?.changes ?? claimResult?.changes ?? 0);
+      state.lastCheckedAt = Date.now();
+      if (changes <= 0) {
+        return false;
+      }
+      await task(Date.now());
+      return true;
+    } catch (e) {
+      console.error(errorLabel, e?.message || e);
+      return false;
+    }
+  })();
+  state.inFlight = jobPromise;
+  jobPromise.finally(() => {
+    if (state.inFlight === jobPromise) {
+      state.inFlight = null;
+    }
+  });
+  return jobPromise;
+}
+
+export async function runMaintenanceSweep(env) {
+  return runPeriodicCleanupJob(env, {
+    cacheId: MAINTENANCE_SWEEP_CACHE_ID,
+    intervalMs: MAINTENANCE_SWEEP_INTERVAL_MS,
+    intervalSql: MAINTENANCE_SWEEP_INTERVAL_SQL,
+    errorLabel: '定期清理失败:',
+    task: async (now) => {
+      const nowISO = new Date(now).toISOString();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM oauth_authorization_codes WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare('DELETE FROM oauth_access_tokens WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare('DELETE FROM pending_registrations WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare('DELETE FROM pending_resets WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare('DELETE FROM pending_email_changes WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare('DELETE FROM login_attempts WHERE expires_at < ?').bind(nowISO),
+        env.DB.prepare("DELETE FROM downloads WHERE downloaded_at < datetime('now', '-30 days')"),
+        env.DB.prepare("DELETE FROM admin_requests WHERE created_at < datetime('now', '-7 days')"),
+        env.DB.prepare("DELETE FROM maintenance_jobs WHERE status IN ('completed', 'failed') AND created_at < datetime('now', '-7 days')"),
+        env.DB.prepare("DELETE FROM vector_sync_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')"),
+        env.DB.prepare("DELETE FROM file_task_failures WHERE resolved = TRUE AND created_at < datetime('now', '-7 days')")
+      ]);
+      await expireStaleOAuthAuthorizations(env);
+      await cleanupOAuthAuthorizations(env);
+      try {
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM personal_access_tokens WHERE expires_at < ?').bind(nowISO),
+          env.DB.prepare("DELETE FROM personal_access_tokens WHERE revoked_at IS NOT NULL AND revoked_at < datetime('now', '-30 days')")
+        ]);
+      } catch (e) {
+        if (!/no such table:\s*personal_access_tokens/i.test(String(e?.message || e))) {
+          console.error('清理过期个人访问令牌失败:', e?.message || e);
+        }
+      }
+    }
+  });
 }
 const EMBEDDING_MODEL = '@cf/qwen/qwen3-embedding-0.6b';
 const EMBEDDING_DIMENSIONS = 256;
