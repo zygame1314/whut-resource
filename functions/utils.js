@@ -1307,6 +1307,24 @@ export async function searchByLiteralTerms(DB, keywords, terms, limit = 50) {
     return null;
   }
 }
+const HYBRID_SEARCH_FILE_COLUMNS = [
+  'id',
+  'name',
+  'key',
+  'parent_path',
+  'is_directory',
+  'is_link',
+  'link_url',
+  'description',
+  'contentType',
+  'size',
+  'downloads',
+  'likes',
+  'uploaded',
+  'uploader_id'
+];
+const HYBRID_SEARCH_FILE_SELECT = HYBRID_SEARCH_FILE_COLUMNS.join(', ');
+const HYBRID_SEARCH_FTS_SELECT = HYBRID_SEARCH_FILE_COLUMNS.map(col => `f.${col}`).join(', ');
 export async function hybridSearch(DB, VECTORIZE, env, query, options = {}) {
   const {
     topK = 50,
@@ -1314,71 +1332,90 @@ export async function hybridSearch(DB, VECTORIZE, env, query, options = {}) {
     ftsLimit = 30,
     minVectorScore = 0.2,
   } = options;
-  let vectorResults = null;
-  try {
-    const embeddings = await generateEmbeddings(env, [query.trim()], { isQuery: true });
-    if (embeddings?.[0] && VECTORIZE) {
-      vectorResults = await VECTORIZE.query(embeddings[0], {
-        topK: vectorTopK,
-        returnMetadata: 'all'
-      });
+  const vectorPromise = (async () => {
+    try {
+      const embeddings = await generateEmbeddings(env, [query.trim()], { isQuery: true });
+      if (embeddings?.[0] && VECTORIZE) {
+        return await VECTORIZE.query(embeddings[0], {
+          topK: vectorTopK,
+          returnMetadata: 'all'
+        });
+      }
+    } catch (e) {
+      console.error('向量检索失败，降级为全文检索:', e?.message || e);
     }
-  } catch (e) {
-    console.error('向量检索失败，降级为全文检索:', e?.message || e);
-  }
-  const candidateIds = new Set();
+    return null;
+  })();
+  const ftsPromise = (async () => {
+    const runFts = async matchQuery => {
+      const ftsResult = await DB.prepare(
+        `SELECT ${HYBRID_SEARCH_FTS_SELECT}
+         FROM files f
+         JOIN files_fts ON f.id = files_fts.rowid
+         WHERE files_fts MATCH ?
+         ORDER BY rank
+         LIMIT ?`
+      ).bind(matchQuery, ftsLimit).all();
+      return ftsResult.results || [];
+    };
+    const ftsTokenizedQuery = buildFtsMatchQuery(query);
+    if (!ftsTokenizedQuery) return [];
+    try {
+      let rows = await runFts(ftsTokenizedQuery);
+      if (rows.length === 0) {
+        const orQuery = buildFtsMatchQuery(query, 'OR');
+        if (orQuery && orQuery !== ftsTokenizedQuery) {
+          rows = await runFts(orQuery);
+        }
+      }
+      return rows;
+    } catch (e) {
+      console.error('FTS搜索失败:', e);
+      return [];
+    }
+  })();
+  const [vectorResults, ftsResults] = await Promise.all([vectorPromise, ftsPromise]);
   const vectorScoreMap = {};
   const ftsHitSet = new Set();
+  const ftsRowMap = new Map();
+  for (const row of ftsResults) {
+    if (!ftsRowMap.has(row.id)) {
+      ftsRowMap.set(row.id, row);
+    }
+    ftsHitSet.add(row.id);
+  }
+  const missingVectorIds = [];
+  const missingVectorIdSet = new Set();
   if (vectorResults?.matches) {
     for (const m of vectorResults.matches) {
       if (m.score >= minVectorScore) {
-        candidateIds.add(parseInt(m.id));
-        vectorScoreMap[m.id] = m.score;
-      }
-    }
-  }
-  let ftsResults = [];
-  const runFts = async matchQuery => {
-    const ftsResult = await DB.prepare(
-      `SELECT f.id, f.name, f.key, f.parent_path, f.is_directory, f.description, f.contentType, f.size, f.downloads, f.likes
-       FROM files f
-       JOIN files_fts ON f.id = files_fts.rowid
-       WHERE files_fts MATCH ?
-       ORDER BY rank
-       LIMIT ?`
-    ).bind(matchQuery, ftsLimit).all();
-    return ftsResult.results || [];
-  };
-  const ftsTokenizedQuery = buildFtsMatchQuery(query);
-  if (ftsTokenizedQuery) {
-    try {
-      ftsResults = await runFts(ftsTokenizedQuery);
-      if (ftsResults.length === 0) {
-        const orQuery = buildFtsMatchQuery(query, 'OR');
-        if (orQuery && orQuery !== ftsTokenizedQuery) {
-          ftsResults = await runFts(orQuery);
+        const id = parseInt(m.id, 10);
+        vectorScoreMap[id] = m.score;
+        if (!ftsRowMap.has(id) && !missingVectorIdSet.has(id)) {
+          missingVectorIdSet.add(id);
+          missingVectorIds.push(id);
         }
       }
-    } catch (e) {
-      console.error('FTS搜索失败:', e);
     }
   }
-  for (const row of ftsResults) {
-    candidateIds.add(row.id);
-    ftsHitSet.add(row.id);
-    if (!vectorScoreMap[row.id]) {
-      vectorScoreMap[row.id] = 0;
+  for (const id of ftsRowMap.keys()) {
+    if (!vectorScoreMap[id]) {
+      vectorScoreMap[id] = 0;
     }
   }
-  if (candidateIds.size === 0) {
+  if (ftsRowMap.size === 0 && missingVectorIds.length === 0) {
     return { results: [], keywords: query };
   }
-  const idArray = [...candidateIds];
-  const placeholders = idArray.map(() => '?').join(',');
-  const dbResults = await DB.prepare(
-    `SELECT id, name, key, parent_path, is_directory, is_link, link_url, description, contentType, size, downloads, likes, uploaded, uploader_id FROM files WHERE id IN (${placeholders})`
-  ).bind(...idArray).all();
-  let results = (dbResults.results || []).map(file => ({
+  let hydratedRows = [];
+  if (missingVectorIds.length > 0) {
+    const placeholders = missingVectorIds.map(() => '?').join(',');
+    const dbResults = await DB.prepare(
+      `SELECT ${HYBRID_SEARCH_FILE_SELECT} FROM files WHERE id IN (${placeholders})`
+    ).bind(...missingVectorIds).all();
+    hydratedRows = dbResults.results || [];
+  }
+  const mergedRows = [...ftsRowMap.values(), ...hydratedRows];
+  let results = mergedRows.map(file => ({
     ...file,
     vector_score: vectorScoreMap[file.id] || 0,
     fts_hit: ftsHitSet.has(file.id)

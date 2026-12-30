@@ -15,10 +15,6 @@ let todosDupBodyAnimToken = 0;
 let todosRenderQueue = null;
 let todosRenderToken = 0;
 
-function isGuestbookAdmin(user) {
-    return user && (user.role === 'admin' || user.role === 'super_admin');
-}
-
 async function fetchTodos(status = 'pending', cursor = null, sort = 'hot') {
     const token = localStorage.getItem('authToken');
     if (!token) return { todos: [], nextCursor: null, hasMore: false, stats: null };
