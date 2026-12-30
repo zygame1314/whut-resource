@@ -954,3 +954,5 @@ function buildArchiveTree(entries) {
     renderNode(root, treeRoot, 0);
     return treeRoot;
 }
+window.__previewFileImpl = previewFile;
+window.previewFile = previewFile;

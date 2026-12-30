@@ -1,3 +1,68 @@
+const _authLazyBundlePromises = {};
+
+function loadAuthBundle(assetKey, fallbackSrc, isLoaded) {
+    if (typeof isLoaded === 'function' && isLoaded()) {
+        return Promise.resolve();
+    }
+    if (_authLazyBundlePromises[assetKey]) {
+        return _authLazyBundlePromises[assetKey];
+    }
+    const assets = window.__LAZY_ASSETS__ || {};
+    const src = assets[assetKey] || fallbackSrc;
+    if (!window.LazyLoader || typeof window.LazyLoader.loadScript !== 'function') {
+        return Promise.reject(new Error('LazyLoader 未初始化'));
+    }
+    const promise = window.LazyLoader.loadScript(src).then(() => {
+        if (typeof isLoaded === 'function' && !isLoaded()) {
+            delete _authLazyBundlePromises[assetKey];
+            throw new Error(`模块加载不完整: ${fallbackSrc}`);
+        }
+    }).catch((err) => {
+        delete _authLazyBundlePromises[assetKey];
+        throw err;
+    });
+    _authLazyBundlePromises[assetKey] = promise;
+    return promise;
+}
+
+function loadAuthProfileModule() {
+    return loadAuthBundle(
+        'authProfileJs',
+        'auth-profile.js',
+        () => typeof showChangePasswordModal === 'function' && typeof showForgotPasswordModal === 'function'
+    );
+}
+
+function loadAuthAdminModule() {
+    return loadAuthBundle(
+        'authAdminJs',
+        'auth-admin.js',
+        () => typeof fetchPendingRequestsCount === 'function' && typeof showAdminRequestsModal === 'function'
+    );
+}
+
+function bindLazyAuthAction(btn, loader, invoke, errorMessage) {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+        if (btn.disabled || btn.dataset.lazyLoading === '1') return;
+        btn.disabled = true;
+        btn.dataset.lazyLoading = '1';
+        try {
+            await loader();
+        } catch (err) {
+            console.error(errorMessage, err);
+            if (typeof showNotification === 'function') {
+                showNotification(errorMessage, 'error');
+            }
+            return;
+        } finally {
+            btn.disabled = false;
+            delete btn.dataset.lazyLoading;
+        }
+        invoke();
+    });
+}
+
 function initPasswordToggles(container) {
     const toggles = container.querySelectorAll('.password-toggle');
     toggles.forEach(btn => {
@@ -149,44 +214,112 @@ function updateAuthUI() {
                     };
                     document.addEventListener('click', window._adminMenuOutsideClick);
                 }
-                const changeAvatarBtn = document.getElementById('change-avatar-btn');
-                if (changeAvatarBtn && typeof showChangeAvatarModal === 'function') changeAvatarBtn.addEventListener('click', showChangeAvatarModal);
-                const changeNicknameBtn = document.getElementById('change-nickname-btn');
-                if (changeNicknameBtn) changeNicknameBtn.addEventListener('click', showChangeNicknameModal);
-                const changePwdBtn = document.getElementById('change-pwd-btn');
-                if (changePwdBtn) changePwdBtn.addEventListener('click', showChangePasswordModal);
-                const changeEmailBtn = document.getElementById('change-email-btn');
-                if (changeEmailBtn) changeEmailBtn.addEventListener('click', showChangeEmailModal);
-                const managePasskeysBtn = document.getElementById('manage-passkeys-btn');
-                if (managePasskeysBtn) managePasskeysBtn.addEventListener('click', showPasskeyManageModal);
-                const manageTokensBtn = document.getElementById('manage-tokens-btn');
-                if (manageTokensBtn && typeof showPersonalTokensModal === 'function') manageTokensBtn.addEventListener('click', showPersonalTokensModal);
+                const profileLoadError = '加载账号设置模块失败，请稍后重试';
+                const adminLoadError = '加载管理员模块失败，请稍后重试';
+                bindLazyAuthAction(
+                    document.getElementById('change-avatar-btn'),
+                    loadAuthProfileModule,
+                    () => { if (typeof showChangeAvatarModal === 'function') showChangeAvatarModal(); },
+                    profileLoadError
+                );
+                bindLazyAuthAction(
+                    document.getElementById('change-nickname-btn'),
+                    loadAuthProfileModule,
+                    () => showChangeNicknameModal(),
+                    profileLoadError
+                );
+                bindLazyAuthAction(
+                    document.getElementById('change-pwd-btn'),
+                    loadAuthProfileModule,
+                    () => showChangePasswordModal(),
+                    profileLoadError
+                );
+                bindLazyAuthAction(
+                    document.getElementById('change-email-btn'),
+                    loadAuthProfileModule,
+                    () => showChangeEmailModal(),
+                    profileLoadError
+                );
+                bindLazyAuthAction(
+                    document.getElementById('manage-passkeys-btn'),
+                    loadAuthProfileModule,
+                    () => showPasskeyManageModal(),
+                    profileLoadError
+                );
+                bindLazyAuthAction(
+                    document.getElementById('manage-tokens-btn'),
+                    loadAuthProfileModule,
+                    () => { if (typeof showPersonalTokensModal === 'function') showPersonalTokensModal(); },
+                    profileLoadError
+                );
                 if (isAdmin(currentUser)) {
-                    const adminLogsBtn = document.getElementById('admin-logs-btn');
-                    if (adminLogsBtn) adminLogsBtn.addEventListener('click', showAdminLogsModal);
-                    const adminRiskBtn = document.getElementById('admin-risk-btn');
-                    if (adminRiskBtn) adminRiskBtn.addEventListener('click', showAdminRiskModal);
-                    const myRequestsBtn = document.getElementById('my-requests-btn');
-                    if (myRequestsBtn) {
-                        myRequestsBtn.addEventListener('click', () => showAdminRequestsModal('mine'));
-                    }
+                    bindLazyAuthAction(
+                        document.getElementById('admin-logs-btn'),
+                        loadAuthAdminModule,
+                        () => showAdminLogsModal(),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('admin-risk-btn'),
+                        loadAuthAdminModule,
+                        () => showAdminRiskModal(),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('my-requests-btn'),
+                        loadAuthAdminModule,
+                        () => showAdminRequestsModal('mine'),
+                        adminLoadError
+                    );
                 }
                 if (isSuperAdmin(currentUser)) {
-                    const syncBtn = document.getElementById('sync-btn');
-                    if (syncBtn) syncBtn.addEventListener('click', syncFiles);
-                    const vectorSyncBtn = document.getElementById('vector-sync-btn');
-                    if (vectorSyncBtn) vectorSyncBtn.addEventListener('click', syncVectorIndex);
-                    const maintenanceBtn = document.getElementById('maintenance-toggle-btn');
-                    if (maintenanceBtn) maintenanceBtn.addEventListener('click', showMaintenanceModal);
-                    const userRoleBtn = document.getElementById('user-role-btn');
-                    if (userRoleBtn) userRoleBtn.addEventListener('click', () => showAdminManagementModal('roles'));
-                    const reqBtn = document.getElementById('admin-requests-btn');
-                    if (reqBtn) reqBtn.addEventListener('click', () => showAdminRequestsModal('all'));
-                    const oauthClientsBtn = document.getElementById('oauth-clients-btn');
-                    if (oauthClientsBtn) oauthClientsBtn.addEventListener('click', showOauthClientsModal);
+                    bindLazyAuthAction(
+                        document.getElementById('sync-btn'),
+                        loadAuthAdminModule,
+                        () => syncFiles(),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('vector-sync-btn'),
+                        loadAuthAdminModule,
+                        () => syncVectorIndex(),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('maintenance-toggle-btn'),
+                        loadAuthAdminModule,
+                        () => showMaintenanceModal(),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('user-role-btn'),
+                        loadAuthAdminModule,
+                        () => showAdminManagementModal('roles'),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('admin-requests-btn'),
+                        loadAuthAdminModule,
+                        () => showAdminRequestsModal('all'),
+                        adminLoadError
+                    );
+                    bindLazyAuthAction(
+                        document.getElementById('oauth-clients-btn'),
+                        loadAuthAdminModule,
+                        () => showOauthClientsModal(),
+                        adminLoadError
+                    );
                 }
                 if (isAdmin(currentUser)) {
-                    fetchPendingRequestsCount();
+                    loadAuthAdminModule()
+                        .then(() => {
+                            if (typeof fetchPendingRequestsCount === 'function') {
+                                fetchPendingRequestsCount();
+                            }
+                        })
+                        .catch((err) => {
+                            console.error('加载管理员模块失败:', err);
+                        });
                 }
             }
         }

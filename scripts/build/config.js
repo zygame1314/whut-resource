@@ -26,7 +26,6 @@ const scriptModules = [
     'ui/modals.js',
     'ui/folder-tree-lazy.js',
     'ui/render.js',
-    'modules/preview.js',
     'actions.js',
     'modules/batch.js',
     'core.js',
@@ -52,10 +51,7 @@ const authModules = [
     'modules/auth/utils.js',
     'modules/auth/ui.js',
     'modules/auth/api-core.js',
-    'modules/auth/api-admin.js',
     'modules/auth/modals/auth.js',
-    'modules/auth/modals/profile.js',
-    'modules/auth/modals/admin.js',
     'modules/auth/init.js'
 ];
 const guestbookModules = [
@@ -67,14 +63,17 @@ const guestbookModules = [
     'modules/guestbook/modals.js',
     'modules/guestbook/actions.js',
     'modules/guestbook/ai.js',
-    'modules/guestbook/todos.js',
     'modules/guestbook/init.js'
 ];
 const jsBundles = {
     'script.js': scriptModules,
     'upload.js': uploadModules,
     'auth.js': authModules,
+    'auth-admin.js': ['modules/auth/api-admin.js', 'modules/auth/modals/admin.js'],
+    'auth-profile.js': ['modules/auth/modals/profile.js'],
     'guestbook.js': guestbookModules,
+    'guestbook-todos.js': ['modules/guestbook/todos.js'],
+    'preview.js': ['modules/preview.js'],
     'config.js': ['config.js', 'modules/lazy-loader.js', 'modules/particles.js', 'modules/time.js', 'modules/popup-queue.js'],
     'oauth.js': ['modules/oauth.js'],
     'announcements.js': ['modules/announcements.js'],
