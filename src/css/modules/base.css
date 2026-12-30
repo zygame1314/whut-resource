@@ -86,6 +86,11 @@
     --footer-text: #FFFFFF;
     --footer-muted: #BDC3C7;
     --footer-border: #34495E;
+
+    --focus-ring-color: #0056B3;
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+    --target-min-size: 24px;
 }
 
 [data-theme="dark"] {
@@ -130,6 +135,8 @@
     --footer-text: #EAEAEA;
     --footer-muted: #B0B0B0;
     --footer-border: #0F3460;
+
+    --focus-ring-color: #4DA3FF;
 }
 
 [data-theme="sepia"] {
@@ -189,6 +196,8 @@
     --footer-text: #F5E6C8;
     --footer-muted: #C4B49A;
     --footer-border: #5C4528;
+
+    --focus-ring-color: #6B421D;
 }
 
 [data-theme="ocean"] {
@@ -248,6 +257,8 @@
     --footer-text: #E0F2FE;
     --footer-muted: #7DD3FC;
     --footer-border: #0E4A6E;
+
+    --focus-ring-color: #0369A1;
 }
 
 [data-theme="forest"] {
@@ -307,6 +318,8 @@
     --footer-text: #DCFCE7;
     --footer-muted: #86EFAC;
     --footer-border: #14532D;
+
+    --focus-ring-color: #15803D;
 }
 
 [data-theme="nord"] {
@@ -366,6 +379,8 @@
     --footer-text: #ECEFF4;
     --footer-muted: #D8DEE9;
     --footer-border: #4C566A;
+
+    --focus-ring-color: #4C6E94;
 }
 
 [data-theme="rose"] {
@@ -425,6 +440,8 @@
     --footer-text: #FFEBF0;
     --footer-muted: #F4C2D4;
     --footer-border: #8E4E64;
+
+    --focus-ring-color: #BE185D;
 }
 
 [data-theme="cyberpunk"] {
@@ -484,6 +501,8 @@
     --footer-text: #EAEAEA;
     --footer-muted: #7A7A9C;
     --footer-border: #2A2A4A;
+
+    --focus-ring-color: #00F0FF;
 }
 
 [data-theme="terminal"] {
@@ -543,6 +562,8 @@
     --footer-text: #F5E6C8;
     --footer-muted: #8C7349;
     --footer-border: #3D2E1A;
+
+    --focus-ring-color: #FFAE00;
 }
 
 [data-theme="volcano"] {
@@ -602,6 +623,8 @@
     --footer-text: #FFE4E1;
     --footer-muted: #9E5A5A;
     --footer-border: #4A1A1A;
+
+    --focus-ring-color: #FF6A36;
 }
 
 * {
@@ -846,11 +869,20 @@ button,
     color: var(--text-primary);
 }
 
+a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-a:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+audio:focus-visible,
+audio:focus-within,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible,
+[role="checkbox"]:focus-visible,
+[role="tab"]:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
 }
 
 input:-webkit-autofill,

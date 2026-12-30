@@ -1443,8 +1443,10 @@
 .file-list-item .file-checkbox {
     appearance: none;
     -webkit-appearance: none;
-    width: 22px;
-    height: 22px;
+    width: var(--target-min-size);
+    height: var(--target-min-size);
+    min-width: var(--target-min-size);
+    min-height: var(--target-min-size);
     border: 2px solid var(--border-color);
     border-radius: 6px;
     cursor: pointer;
@@ -1467,7 +1469,7 @@
 }
 
 .file-list.selection-mode .file-list-item {
-    padding-left: 3rem;
+    padding-left: 3.125rem;
 }
 
 .file-list-item .file-checkbox:hover {
