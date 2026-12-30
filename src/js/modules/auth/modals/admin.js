@@ -1943,10 +1943,33 @@ async function showAdminRiskModal() {
     };
     let requestSeq = 0;
 
-    const TAB_HINTS = {
-        devices: '同一浏览器设备凭证（HttpOnly Cookie）下关联 ≥ 2 个普通账号且合计下载 ≥ 20 次；单号正常批量下载不会上榜。',
-        relays: '同一目录下存在 ≥ 2 个高用量账号（单号 ≥ 30 次）、合计去重 ≥ 40 文件且去重率 ≥ 85%（互不重叠分工扫库特征）。',
-        scanners: '单个普通账号在窗口内下载 ≥ 40 次且横跨 ≥ 5 个不同目录，结合设备数、IP 数与注册时间综合研判。'
+    let currentThresholds = {
+        deviceMinAccounts: 2,
+        deviceMinDownloads: 12,
+        relayUserMinDownloads: 12,
+        relayDirMinUniqueFiles: 18,
+        relayMinUniqueness: 0.85,
+        scannerMinDownloads: 18,
+        scannerMinDirs: 5,
+        scannerUnverifiedMinDownloads: 8,
+        scannerUnverifiedMinDirs: 4,
+        scannerHighHighlight: 20
+    };
+    const getTabHint = (tabName) => {
+        const t = currentThresholds;
+        if (tabName === 'relays') {
+            return `同一目录下存在 ≥ 2 个高用量账号（单号 ≥ ${t.relayUserMinDownloads} 次）、合计去重 ≥ ${t.relayDirMinUniqueFiles} 文件且去重率 ≥ ${Math.round((t.relayMinUniqueness || 0.85) * 100)}%（互不重叠分工扫库特征）。`;
+        }
+        if (tabName === 'scanners') {
+            return `窗口内下载 ≥ ${t.scannerMinDownloads} 次且跨 ≥ ${t.scannerMinDirs} 个目录（未核验账号 ≥ ${t.scannerUnverifiedMinDownloads} 次且跨 ≥ ${t.scannerUnverifiedMinDirs ?? t.scannerMinDirs} 个目录），结合批量记录、设备数、IP 数与注册时间综合研判。`;
+        }
+        return `同一浏览器设备凭证（HttpOnly Cookie）下关联 ≥ ${t.deviceMinAccounts} 个普通账号且合计下载 ≥ ${t.deviceMinDownloads} 次；单号正常批量下载不会上榜。`;
+    };
+    const updateRuleHint = () => {
+        const hintEl = modal.querySelector('#risk-rule-hint');
+        if (hintEl) {
+            hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(getTabHint(currentTab))}</span>`;
+        }
     };
 
     const fmtTime = (raw) => {
@@ -1999,10 +2022,7 @@ async function showAdminRiskModal() {
         modal.querySelectorAll('.risk-kpi-card[data-jump-tab]').forEach(c => {
             c.classList.toggle('is-active', c.dataset.jumpTab === currentTab);
         });
-        const hintEl = modal.querySelector('#risk-rule-hint');
-        if (hintEl) {
-            hintEl.innerHTML = `<i class="fas fa-info-circle"></i><span>${escapeHtml(TAB_HINTS[currentTab] || '')}</span>`;
-        }
+        updateRuleHint();
         renderTab();
     };
 
@@ -2256,9 +2276,13 @@ async function showAdminRiskModal() {
                     const bannedTag = u.is_banned
                         ? '<span class="status-badge rejected" style="font-size:0.7rem;"><i class="fas fa-ban"></i> 已封禁</span>'
                         : '';
+                    const unverifiedTag = u.is_unverified
+                        ? '<span class="risk-pill" style="font-size:0.68rem;">未核验</span>'
+                        : '';
                     const banBtn = canBan && !u.is_banned
                         ? `<button type="button" class="risk-ban-btn risk-ban-one" data-uid="${u.id}" data-reason="风控审计：跨多目录满额扫描"><i class="fas fa-ban"></i> 封禁</button>`
                         : '';
+                    const highDl = u.download_count >= (currentThresholds.scannerHighHighlight || 16) || (u.is_unverified && u.download_count >= (currentThresholds.scannerUnverifiedMinDownloads || 7));
                     return `
                         <div class="risk-scanner-card">
                             <div class="risk-scanner-header">
@@ -2267,6 +2291,7 @@ async function showAdminRiskModal() {
                                     <div class="risk-member-info">
                                         <div class="risk-member-name-line">
                                             <span class="risk-member-nickname">${escapeHtml(u.nickname || u.email)}</span>
+                                            ${unverifiedTag}
                                             ${bannedTag}
                                         </div>
                                         <div class="risk-member-account">${escapeHtml(u.email)}${u.school_id ? ` · ${escapeHtml(u.school_id)}` : ''}</div>
@@ -2275,7 +2300,7 @@ async function showAdminRiskModal() {
                                 ${banBtn ? `<div class="risk-scanner-action">${banBtn}</div>` : ''}
                             </div>
                             <div class="risk-scanner-stats">
-                                <div class="risk-stat-cell ${u.download_count >= 45 ? 'is-high' : ''}">
+                                <div class="risk-stat-cell ${highDl ? 'is-high' : ''}">
                                     <div class="risk-stat-val">${u.download_count}</div>
                                     <div class="risk-stat-lbl">总下载</div>
                                 </div>
@@ -2283,7 +2308,7 @@ async function showAdminRiskModal() {
                                     <div class="risk-stat-val">${u.unique_files}</div>
                                     <div class="risk-stat-lbl">去重文件</div>
                                 </div>
-                                <div class="risk-stat-cell ${u.unique_dirs >= 8 ? 'is-high' : ''}">
+                                <div class="risk-stat-cell ${u.unique_dirs >= (currentThresholds.scannerMinDirs || 4) + 2 ? 'is-high' : ''}">
                                     <div class="risk-stat-val">${u.unique_dirs}</div>
                                     <div class="risk-stat-lbl">跨目录</div>
                                 </div>
@@ -2294,6 +2319,7 @@ async function showAdminRiskModal() {
                             </div>
                             <div class="risk-scanner-footer">
                                 <div class="risk-scanner-tags">
+                                    ${u.batch_count ? `<span class="risk-pill is-warning"><i class="fas fa-layer-group"></i>批量 ${u.batch_count}次/${u.batch_files}份</span>` : ''}
                                     ${u.ips && u.ips.length ? `<span class="risk-pill" title="${escapeHtml(u.ips.join(', '))}"><i class="fas fa-network-wired"></i>${escapeHtml(formatIps(u.ips))}</span>` : ''}
                                     ${u.no_cookie_count ? `<span class="risk-pill is-danger"><i class="fas fa-cookie-bite"></i>无Cookie ${u.no_cookie_count}</span>` : ''}
                                 </div>
@@ -2346,6 +2372,10 @@ async function showAdminRiskModal() {
             if (!res.ok || !data.success) throw new Error(data.error || '加载失败');
             if (seq !== requestSeq || winSnapshot !== currentWindow) return;
 
+            if (data.thresholds && typeof data.thresholds === 'object') {
+                currentThresholds = { ...currentThresholds, ...data.thresholds };
+                updateRuleHint();
+            }
             canBan = !!data.canBan;
             migrationRequired = !!data.migrationRequired;
             migrationHint = data.migrationHint || '';

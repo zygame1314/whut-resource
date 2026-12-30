@@ -12,6 +12,59 @@ function parseWindowParam(raw) {
   return { key: '24h', modifier: '-24 hours', label: '近 24 小时' };
 }
 
+function getRiskThresholds(windowKey) {
+  if (windowKey === '7d') {
+    return {
+      deviceMinAccounts: 2,
+      deviceMinDownloads: 20,
+      relayUserMinDownloads: 30,
+      relayDirMinUniqueFiles: 35,
+      relayMinUniqueness: 0.85,
+      scannerMinDownloads: 45,
+      scannerMinDirs: 6,
+      scannerUnverifiedMinDownloads: 20,
+      scannerUnverifiedMinDirs: 5,
+      scannerHighHighlight: 45
+    };
+  }
+  return {
+    deviceMinAccounts: 2,
+    deviceMinDownloads: 12,
+    relayUserMinDownloads: 12,
+    relayDirMinUniqueFiles: 18,
+    relayMinUniqueness: 0.85,
+    scannerMinDownloads: 18,
+    scannerMinDirs: 5,
+    scannerUnverifiedMinDownloads: 8,
+    scannerUnverifiedMinDirs: 4,
+    scannerHighHighlight: 20
+  };
+}
+
+async function fetchBatchUsageMap(DB, modifier, userIds) {
+  const map = new Map();
+  if (!Array.isArray(userIds) || userIds.length === 0) return map;
+  try {
+    const ph = userIds.map(() => '?').join(',');
+    const { results } = await DB.prepare(
+      `SELECT user_id, COUNT(*) AS batch_count, COALESCE(SUM(file_count), 0) AS batch_files
+       FROM batch_download_usage
+       WHERE created_at >= datetime('now', ?)
+         AND user_id IN (${ph})
+       GROUP BY user_id`
+    ).bind(modifier, ...userIds).all();
+    for (const r of (results || [])) {
+      map.set(Number(r.user_id), {
+        batch_count: Number(r.batch_count || 0),
+        batch_files: Number(r.batch_files || 0)
+      });
+    }
+  } catch {
+    // 兼容尚未迁移 batch_download_usage 表的环境
+  }
+  return map;
+}
+
 function parseTabParam(raw) {
   return VALID_TABS.has(raw) ? raw : 'devices';
 }
@@ -43,10 +96,10 @@ function parseThreePartCursor(raw) {
   return { a, b, c };
 }
 
-async function queryMultiAccountDevices(DB, modifier, { limit = 10, cursor = null } = {}) {
+async function queryMultiAccountDevices(DB, modifier, thresholds, { limit = 10, cursor = null } = {}) {
   const cur = parseTwoPartCursor(cursor);
-  const havingParts = ['COUNT(DISTINCT d.user_id) >= 2', 'COUNT(*) >= 20'];
-  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID];
+  const havingParts = ['COUNT(DISTINCT d.user_id) >= ?', 'COUNT(*) >= ?'];
+  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID, thresholds.deviceMinAccounts, thresholds.deviceMinDownloads];
   if (cur) {
     havingParts.push('(COUNT(*) < ? OR (COUNT(*) = ? AND d.device_id > ?))');
     binds.push(cur.num, cur.num, cur.key);
@@ -146,14 +199,18 @@ async function queryMultiAccountDevices(DB, modifier, { limit = 10, cursor = nul
   };
 }
 
-async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } = {}) {
+async function queryDirectoryRelays(DB, modifier, thresholds, { limit = 10, cursor = null } = {}) {
   const cur = parseTwoPartCursor(cursor);
   const havingParts = [
     'COUNT(DISTINCT d.user_id) >= 2',
-    'COUNT(DISTINCT d.file_key) >= 40',
-    '(CAST(COUNT(DISTINCT d.file_key) AS REAL) / COUNT(*)) >= 0.85'
+    'COUNT(DISTINCT d.file_key) >= ?',
+    '(CAST(COUNT(DISTINCT d.file_key) AS REAL) / COUNT(*)) >= ?'
   ];
-  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID, modifier, OFFICE_PREVIEW_DEVICE_ID];
+  const binds = [
+    modifier, OFFICE_PREVIEW_DEVICE_ID, thresholds.relayUserMinDownloads,
+    modifier, OFFICE_PREVIEW_DEVICE_ID,
+    thresholds.relayDirMinUniqueFiles, thresholds.relayMinUniqueness
+  ];
   if (cur) {
     havingParts.push('(COUNT(DISTINCT d.file_key) < ? OR (COUNT(DISTINCT d.file_key) = ? AND d.parent_path > ?))');
     binds.push(cur.num, cur.num, cur.key);
@@ -169,7 +226,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
           AND (d.device_id IS NULL OR d.device_id != ?)
           AND u.role = 'user'
         GROUP BY +d.user_id
-        HAVING COUNT(*) >= 30
+        HAVING COUNT(*) >= ?
      )
      SELECT
         d.parent_path,
@@ -209,7 +266,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
           AND (d.device_id IS NULL OR d.device_id != ?)
           AND u.role = 'user'
         GROUP BY +d.user_id
-        HAVING COUNT(*) >= 30
+        HAVING COUNT(*) >= ?
      )
      SELECT
         d.parent_path,
@@ -231,7 +288,7 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
        AND d.parent_path IN (${ph})
      GROUP BY d.parent_path, u.id
      ORDER BY first_at ASC, u.id ASC`
-  ).bind(modifier, OFFICE_PREVIEW_DEVICE_ID, modifier, OFFICE_PREVIEW_DEVICE_ID, ...paths).all();
+  ).bind(modifier, OFFICE_PREVIEW_DEVICE_ID, thresholds.relayUserMinDownloads, modifier, OFFICE_PREVIEW_DEVICE_ID, ...paths).all();
 
   const usersByPath = new Map();
   for (const m of (memberRows || [])) {
@@ -268,10 +325,16 @@ async function queryDirectoryRelays(DB, modifier, { limit = 10, cursor = null } 
   };
 }
 
-async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = {}) {
+async function queryHeavyScanners(DB, modifier, thresholds, { limit = 15, cursor = null } = {}) {
   const cur = parseThreePartCursor(cursor);
-  const havingParts = ['COUNT(*) >= 40', 'unique_dirs >= 5'];
-  const binds = [modifier, OFFICE_PREVIEW_DEVICE_ID];
+  const havingParts = [
+    '((COUNT(*) >= ? AND unique_dirs >= ?) OR ((u.school_id IS NULL OR TRIM(u.school_id) = \'\') AND COUNT(*) >= ? AND unique_dirs >= ?))'
+  ];
+  const binds = [
+    modifier, OFFICE_PREVIEW_DEVICE_ID,
+    thresholds.scannerMinDownloads, thresholds.scannerMinDirs,
+    thresholds.scannerUnverifiedMinDownloads, thresholds.scannerUnverifiedMinDirs
+  ];
   if (cur) {
     havingParts.push('(unique_dirs < ? OR (unique_dirs = ? AND COUNT(*) < ?) OR (unique_dirs = ? AND COUNT(*) = ? AND u.id > ?))');
     binds.push(cur.a, cur.a, cur.b, cur.a, cur.b, cur.c);
@@ -308,22 +371,29 @@ async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = 
   const rows = rawRows || [];
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
-  const items = page.map(r => ({
-    id: r.user_id,
-    email: r.email,
-    nickname: r.nickname,
-    school_id: r.school_id,
-    is_banned: !!r.is_banned,
-    created_at: r.created_at,
-    download_count: Number(r.download_count || 0),
-    unique_files: Number(r.unique_files || 0),
-    unique_dirs: Number(r.unique_dirs || 0),
-    ip_count: Number(r.ip_count || 0),
-    device_count: Number(r.device_count || 0),
-    no_cookie_count: Number(r.no_cookie_count || 0),
-    ips: r.ips ? String(r.ips).split(',').filter(Boolean).slice(0, 5) : [],
-    last_at: r.last_at
-  }));
+  const batchMap = await fetchBatchUsageMap(DB, modifier, page.map(r => r.user_id));
+  const items = page.map(r => {
+    const b = batchMap.get(Number(r.user_id)) || { batch_count: 0, batch_files: 0 };
+    return {
+      id: r.user_id,
+      email: r.email,
+      nickname: r.nickname,
+      school_id: r.school_id,
+      is_unverified: !(r.school_id && String(r.school_id).trim()),
+      is_banned: !!r.is_banned,
+      created_at: r.created_at,
+      download_count: Number(r.download_count || 0),
+      unique_files: Number(r.unique_files || 0),
+      unique_dirs: Number(r.unique_dirs || 0),
+      ip_count: Number(r.ip_count || 0),
+      device_count: Number(r.device_count || 0),
+      no_cookie_count: Number(r.no_cookie_count || 0),
+      batch_count: b.batch_count,
+      batch_files: b.batch_files,
+      ips: r.ips ? String(r.ips).split(',').filter(Boolean).slice(0, 5) : [],
+      last_at: r.last_at
+    };
+  });
   const last = items[items.length - 1];
   return {
     items,
@@ -332,10 +402,10 @@ async function queryHeavyScanners(DB, modifier, { limit = 15, cursor = null } = 
   };
 }
 
-async function queryFallbackHeavyUsers(DB, modifier, { limit = 15, cursor = null } = {}) {
+async function queryFallbackHeavyUsers(DB, modifier, thresholds, { limit = 15, cursor = null } = {}) {
   const cur = parseTwoPartCursor(cursor);
-  const havingParts = ['COUNT(*) >= 40'];
-  const binds = [modifier];
+  const havingParts = ['COUNT(*) >= ?'];
+  const binds = [modifier, thresholds.scannerMinDownloads];
   if (cur) {
     const curId = parseInt(cur.key, 10);
     if (Number.isFinite(curId)) {
@@ -408,6 +478,7 @@ async function queryNoCookieCount(DB, modifier) {
 async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const win = parseWindowParam(url.searchParams.get('window'));
+  const thresholds = getRiskThresholds(win.key);
   const rawTab = url.searchParams.get('tab');
   const cursor = url.searchParams.get('cursor') || null;
   const DB = env.DB;
@@ -421,15 +492,16 @@ async function handleGet(request, env, user) {
 
     try {
       const pageResult = tab === 'relays'
-        ? await queryDirectoryRelays(DB, win.modifier, { limit, cursor })
+        ? await queryDirectoryRelays(DB, win.modifier, thresholds, { limit, cursor })
         : tab === 'scanners'
-          ? await queryHeavyScanners(DB, win.modifier, { limit, cursor })
-          : await queryMultiAccountDevices(DB, win.modifier, { limit, cursor });
+          ? await queryHeavyScanners(DB, win.modifier, thresholds, { limit, cursor })
+          : await queryMultiAccountDevices(DB, win.modifier, thresholds, { limit, cursor });
 
       return new Response(JSON.stringify({
         success: true,
         window: win.key,
         windowLabel: win.label,
+        thresholds,
         tab,
         canBan: isSuperAdmin(user),
         migrationRequired: false,
@@ -440,12 +512,13 @@ async function handleGet(request, env, user) {
     } catch (e) {
       if (isMissingRiskColumnError(e)) {
         const pageResult = tab === 'scanners'
-          ? await queryFallbackHeavyUsers(DB, win.modifier, { limit, cursor })
+          ? await queryFallbackHeavyUsers(DB, win.modifier, thresholds, { limit, cursor })
           : { items: [], hasMore: false, nextCursor: null };
         return new Response(JSON.stringify({
           success: true,
           window: win.key,
           windowLabel: win.label,
+          thresholds,
           tab,
           canBan: isSuperAdmin(user),
           migrationRequired: true,
@@ -466,9 +539,9 @@ async function handleGet(request, env, user) {
 
   try {
     const [devicesPage, relaysPage, scannersPage, noCookieDownloads] = await Promise.all([
-      queryMultiAccountDevices(DB, win.modifier, { limit: devicesLimit }),
-      queryDirectoryRelays(DB, win.modifier, { limit: relaysLimit }),
-      queryHeavyScanners(DB, win.modifier, { limit: scannersLimit }),
+      queryMultiAccountDevices(DB, win.modifier, thresholds, { limit: devicesLimit }),
+      queryDirectoryRelays(DB, win.modifier, thresholds, { limit: relaysLimit }),
+      queryHeavyScanners(DB, win.modifier, thresholds, { limit: scannersLimit }),
       queryNoCookieCount(DB, win.modifier)
     ]);
 
@@ -476,6 +549,7 @@ async function handleGet(request, env, user) {
       success: true,
       window: win.key,
       windowLabel: win.label,
+      thresholds,
       canBan: isSuperAdmin(user),
       migrationRequired: false,
       noCookieDownloads,
@@ -487,11 +561,12 @@ async function handleGet(request, env, user) {
     }), { headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
   } catch (e) {
     if (isMissingRiskColumnError(e)) {
-      const scannersPage = await queryFallbackHeavyUsers(DB, win.modifier, { limit: scannersLimit });
+      const scannersPage = await queryFallbackHeavyUsers(DB, win.modifier, thresholds, { limit: scannersLimit });
       return new Response(JSON.stringify({
         success: true,
         window: win.key,
         windowLabel: win.label,
+        thresholds,
         canBan: isSuperAdmin(user),
         migrationRequired: true,
         migrationHint: 'downloads 表尚未添加 device_id / parent_path 字段，请先执行 scripts/migrations/2026-anti-relay.sql。',
