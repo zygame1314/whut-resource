@@ -421,8 +421,44 @@ async function fetchPowChallenge(hashRate, escalateBits, action, bindHash, envFa
         envFallback: !!data.envFallback,
         requiresCaptcha: !!data.requiresCaptcha,
         captchaSvg: data.captchaSvg || '',
+        captchaAudioPath: data.captchaAudioPath || '',
+        captchaAudioToken: data.captchaAudioToken || '',
         expiresIn: data.expiresIn,
         penalty: normalizePowPenalty(data.penalty)
+    };
+}
+
+async function fetchGatewayCaptchaAudio(audioPath) {
+    if (!audioPath) throw new Error('当前验证暂不支持语音验证码');
+    const url = /^https?:\/\//i.test(audioPath) ? audioPath : `${getPowGatewayBase()}${audioPath}`;
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) {
+        let msg = '语音验证码加载失败';
+        try {
+            const errData = await res.json();
+            if (errData && errData.error) msg = errData.error;
+        } catch (e) { }
+        throw new Error(msg);
+    }
+    return await res.blob();
+}
+
+async function refreshGatewayCaptcha(challenge, token) {
+    if (!challenge || !token) throw new Error('当前验证暂不支持刷新');
+    const res = await fetch(`${getPowGatewayBase()}/captcha/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge, token })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+        throw new Error(data.error || '刷新验证码失败');
+    }
+    return {
+        challenge: data.challenge || challenge,
+        captchaSvg: data.captchaSvg || '',
+        captchaAudioPath: data.captchaAudioPath || '',
+        captchaAudioToken: data.captchaAudioToken || token
     };
 }
 
@@ -444,40 +480,316 @@ async function verifyPowAtGateway(payload) {
     return data;
 }
 
-function promptGatewayCaptchaModal(svgHtml) {
+let _powCaptchaUidSeq = 0;
+
+function normalizeCaptchaInfo(captchaInfo) {
+    if (typeof captchaInfo === 'string') {
+        return { challenge: '', captchaSvg: captchaInfo, captchaAudioPath: '', captchaAudioToken: '' };
+    }
+    const info = captchaInfo && typeof captchaInfo === 'object' ? captchaInfo : {};
+    return {
+        challenge: String(info.challenge || ''),
+        captchaSvg: String(info.captchaSvg || ''),
+        captchaAudioPath: String(info.captchaAudioPath || ''),
+        captchaAudioToken: String(info.captchaAudioToken || '')
+    };
+}
+
+function createAccessibleCaptchaWidget(captchaInfo, options = {}) {
+    const mode = options.mode === 'inline' ? 'inline' : 'modal';
+    const uid = ++_powCaptchaUidSeq;
+    const inputId = `pow-captcha-input-${uid}`;
+    const helpId = `pow-captcha-help-${uid}`;
+    const statusId = `pow-captcha-status-${uid}`;
+
+    const state = normalizeCaptchaInfo(captchaInfo);
+    let audioBlobUrl = '';
+    let loadingAudio = false;
+    let refreshing = false;
+
+    const container = document.createElement('div');
+    container.className = `pow-captcha-widget pow-captcha-widget--${mode}`;
+    container.innerHTML = `
+        <p id="${helpId}" class="pow-captcha-help">请输入下方图形算式的计算结果，或点击“播放语音”按钮收听语音验证码。</p>
+        <div class="pow-captcha-visual-bar">
+            <div class="pow-svg-captcha-img">${state.captchaSvg}</div>
+            <div class="pow-captcha-actions">
+                <button type="button" class="pow-captcha-action-btn pow-captcha-audio-btn" aria-label="播放语音验证码" title="播放或重播语音验证码">
+                    <i class="fas fa-volume-up" aria-hidden="true"></i>
+                    <span>播放语音</span>
+                </button>
+                <button type="button" class="pow-captcha-action-btn pow-captcha-refresh-btn" aria-label="刷新验证码" title="更换新的图形与语音验证码">
+                    <i class="fas fa-rotate-right" aria-hidden="true"></i>
+                    <span>换一张</span>
+                </button>
+            </div>
+        </div>
+        <audio class="pow-captcha-audio-player" controls preload="none" aria-label="语音验证码播放器" hidden></audio>
+        <div class="pow-captcha-field">
+            <label for="${inputId}" class="pow-captcha-label">验证码计算结果</label>
+            <div class="pow-svg-captcha-row">
+                <input type="text" id="${inputId}" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="请输入数字结果" aria-describedby="${helpId} ${statusId}" aria-required="true">
+                ${mode === 'inline' ? '<button type="button" class="pow-svg-captcha-btn">确认</button>' : ''}
+            </div>
+        </div>
+        <div id="${statusId}" class="pow-captcha-status" role="status" aria-live="polite" aria-atomic="true"></div>
+        ${mode === 'modal' ? '<button type="button" class="primary-btn full-width pow-svg-captcha-submit">确认继续</button>' : ''}
+    `;
+
+    const imgWrap = container.querySelector('.pow-svg-captcha-img');
+    const audioBtn = container.querySelector('.pow-captcha-audio-btn');
+    const refreshBtn = container.querySelector('.pow-captcha-refresh-btn');
+    const audioEl = container.querySelector('.pow-captcha-audio-player');
+    const input = container.querySelector(`#${inputId}`);
+    const statusEl = container.querySelector(`#${statusId}`);
+    const submitBtn = container.querySelector(mode === 'inline' ? '.pow-svg-captcha-btn' : '.pow-svg-captcha-submit');
+
+    const announce = (msg, isError = false) => {
+        if (!statusEl) return;
+        statusEl.textContent = msg || '';
+        statusEl.classList.toggle('is-error', !!isError);
+    };
+
+    const revokeAudio = () => {
+        if (audioBlobUrl) {
+            try { URL.revokeObjectURL(audioBlobUrl); } catch (e) { }
+            audioBlobUrl = '';
+        }
+        if (audioEl) {
+            try { audioEl.pause(); } catch (e) { }
+            audioEl.removeAttribute('src');
+            audioEl.hidden = true;
+        }
+    };
+
+    const syncControlsAvailability = () => {
+        if (audioBtn) {
+            const hasAudio = !!state.captchaAudioPath;
+            audioBtn.disabled = !hasAudio || loadingAudio || refreshing;
+            if (!hasAudio) audioBtn.title = '当前验证未提供语音验证码';
+        }
+        if (refreshBtn) {
+            const canRefresh = !!(state.challenge && state.captchaAudioToken);
+            refreshBtn.disabled = !canRefresh || refreshing;
+            if (!canRefresh) refreshBtn.title = '当前验证不支持单独刷新';
+        }
+    };
+    syncControlsAvailability();
+
+    if (audioBtn) {
+        audioBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (loadingAudio || refreshing || !state.captchaAudioPath) return;
+            if (audioBlobUrl && audioEl) {
+                try {
+                    audioEl.hidden = false;
+                    audioEl.currentTime = 0;
+                    await audioEl.play();
+                    announce('正在重播语音验证码');
+                } catch (err) {
+                    announce('语音验证码已就绪，请使用下方播放器播放', false);
+                }
+                return;
+            }
+            loadingAudio = true;
+            audioBtn.setAttribute('aria-busy', 'true');
+            syncControlsAvailability();
+            announce('正在加载语音验证码...');
+            try {
+                const blob = await fetchGatewayCaptchaAudio(state.captchaAudioPath);
+                revokeAudio();
+                audioBlobUrl = URL.createObjectURL(blob);
+                audioEl.src = audioBlobUrl;
+                audioEl.hidden = false;
+                try {
+                    await audioEl.play();
+                    announce('正在播放语音验证码，可再次点击“播放语音”重播');
+                } catch (playErr) {
+                    announce('语音验证码已加载，请使用下方播放器点击播放');
+                }
+            } catch (err) {
+                announce((err && err.message) ? err.message : '语音验证码加载失败，请重试或刷新验证码', true);
+            } finally {
+                loadingAudio = false;
+                audioBtn.removeAttribute('aria-busy');
+                syncControlsAvailability();
+            }
+        };
+    }
+
+    if (refreshBtn) {
+        refreshBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (refreshing || !state.challenge || !state.captchaAudioToken) return;
+            refreshing = true;
+            refreshBtn.setAttribute('aria-busy', 'true');
+            syncControlsAvailability();
+            announce('正在刷新验证码...');
+            try {
+                const next = await refreshGatewayCaptcha(state.challenge, state.captchaAudioToken);
+                state.captchaSvg = next.captchaSvg;
+                state.captchaAudioPath = next.captchaAudioPath;
+                state.captchaAudioToken = next.captchaAudioToken;
+                if (imgWrap) imgWrap.innerHTML = state.captchaSvg;
+                revokeAudio();
+                if (input) {
+                    input.value = '';
+                    input.removeAttribute('aria-invalid');
+                }
+                announce('验证码已刷新，请输入新的计算结果或点击播放语音');
+                if (input) input.focus();
+            } catch (err) {
+                announce((err && err.message) ? err.message : '刷新验证码失败，请重试', true);
+            } finally {
+                refreshing = false;
+                refreshBtn.removeAttribute('aria-busy');
+                syncControlsAvailability();
+            }
+        };
+    }
+
+    const submit = () => {
+        const v = (input.value || '').trim();
+        if (!v) {
+            input.setAttribute('aria-invalid', 'true');
+            announce('请输入算式计算结果', true);
+            input.focus();
+            return;
+        }
+        input.removeAttribute('aria-invalid');
+        announce('');
+        if (typeof options.onSubmit === 'function') {
+            options.onSubmit(v);
+        }
+    };
+
+    if (submitBtn) {
+        submitBtn.onclick = (e) => {
+            e.stopPropagation();
+            submit();
+        };
+    }
+    if (input) {
+        input.oninput = () => {
+            input.removeAttribute('aria-invalid');
+        };
+        input.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                submit();
+            }
+        };
+    }
+
+    return {
+        element: container,
+        input,
+        submitBtn,
+        helpId,
+        statusId,
+        announce,
+        destroy: revokeAudio
+    };
+}
+
+function getFocusableElements(root) {
+    if (!root) return [];
+    const selector = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        'audio[controls]:not([hidden])',
+        '[tabindex]:not([tabindex="-1"])'
+    ].join(', ');
+    return Array.from(root.querySelectorAll(selector)).filter((el) => {
+        if (el.hidden) return false;
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+    });
+}
+
+function promptGatewayCaptchaModal(captchaInfo) {
     return new Promise((resolve, reject) => {
+        const previousActive = document.activeElement;
+        const titleId = `pow-captcha-modal-title-${++_powCaptchaUidSeq}`;
         const mask = document.createElement('div');
         mask.className = 'auth-modal pow-captcha-modal';
         mask.innerHTML = `
-            <div class="auth-box" style="max-width:360px;">
-                <button class="close-btn" type="button" aria-label="关闭">&times;</button>
-                <h3 class="auth-title" style="font-size:1.05rem;margin-bottom:10px;"><i class="fas fa-shield-alt"></i> 安全验证</h3>
-                <p style="font-size:0.86rem;opacity:0.85;margin-bottom:12px;">当前网络触发二次校验，请计算下方算式结果：</p>
-                <div class="pow-svg-captcha-row">
-                    <div class="pow-svg-captcha-img">${svgHtml}</div>
-                    <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
-                </div>
-                <button type="button" class="primary-btn full-width pow-svg-captcha-submit" style="margin-top:12px;">确认继续</button>
+            <div class="auth-box pow-captcha-dialog" role="dialog" aria-modal="true" aria-labelledby="${titleId}" style="max-width:400px;">
+                <button class="close-btn" type="button" aria-label="关闭安全验证窗口">&times;</button>
+                <h3 id="${titleId}" class="auth-title" style="font-size:1.05rem;margin-bottom:10px;"><i class="fas fa-shield-alt" aria-hidden="true"></i> 安全验证</h3>
+                <div class="pow-captcha-modal-body"></div>
             </div>`;
+        const dialog = mask.querySelector('.pow-captcha-dialog');
+        const bodySlot = mask.querySelector('.pow-captcha-modal-body');
+        const closeBtn = mask.querySelector('.close-btn');
+
+        let settled = false;
+        const cleanup = () => {
+            document.removeEventListener('keydown', onKeyDown, true);
+            widget.destroy();
+            mask.classList.remove('is-open');
+            setTimeout(() => {
+                mask.remove();
+                if (previousActive && typeof previousActive.focus === 'function' && document.contains(previousActive)) {
+                    previousActive.focus();
+                }
+            }, 220);
+        };
+
+        const cancel = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            reject(new Error('已取消人机验证'));
+        };
+
+        const widget = createAccessibleCaptchaWidget(captchaInfo, {
+            mode: 'modal',
+            onSubmit: (value) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve(value);
+            }
+        });
+        dialog.setAttribute('aria-describedby', widget.helpId);
+        bodySlot.appendChild(widget.element);
+
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                cancel();
+                return;
+            }
+            if (e.key === 'Tab') {
+                const focusables = getFocusableElements(dialog);
+                if (!focusables.length) return;
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (e.shiftKey) {
+                    if (document.activeElement === first || !dialog.contains(document.activeElement)) {
+                        e.preventDefault();
+                        last.focus();
+                    }
+                } else if (document.activeElement === last || !dialog.contains(document.activeElement)) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        };
+
+        document.addEventListener('keydown', onKeyDown, true);
+        closeBtn.onclick = cancel;
         document.body.appendChild(mask);
         requestAnimationFrame(() => requestAnimationFrame(() => mask.classList.add('is-open')));
-        const input = mask.querySelector('.pow-svg-captcha-input');
-        const submitBtn = mask.querySelector('.pow-svg-captcha-submit');
-        const closeBtn = mask.querySelector('.close-btn');
-        const cleanup = () => {
-            mask.classList.remove('is-open');
-            setTimeout(() => mask.remove(), 220);
-        };
-        closeBtn.onclick = () => { cleanup(); reject(new Error('已取消人机验证')); };
-        const submit = () => {
-            const v = (input.value || '').trim();
-            if (!v) { input.focus(); return; }
-            cleanup();
-            resolve(v);
-        };
-        submitBtn.onclick = submit;
-        input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
-        setTimeout(() => input.focus(), 140);
+        setTimeout(() => {
+            if (!settled && widget.input) widget.input.focus();
+        }, 140);
     });
 }
 
@@ -513,17 +825,18 @@ async function solvePowChallenge(onProgress, escalateBits, action, bindFields, o
         if (onProgress) onProgress({ step: 0, hash: '', phase: 'benchmark_done', challenge: '', hashRate });
         const bindHash = (bindFields && bindFields.length) ? await powBindHash(action, bindFields) : '';
         if (onProgress) onProgress({ step: 0, hash: '', phase: 'fetching', challenge: '' });
-        const { challenge, bits, steps, interval, envNonce, penalty, envFallback, requiresCaptcha, captchaSvg } =
+        const { challenge, bits, steps, interval, envNonce, penalty, envFallback, requiresCaptcha, captchaSvg, captchaAudioPath, captchaAudioToken } =
             await fetchPowChallenge(hashRate, escalateBits, action, bindHash, useFallback);
         if (onProgress) onProgress({ step: 0, hash: '', phase: 'solving', challenge, penalty, powBits: bits });
         const solvePromise = solveChainInWorker(challenge, steps, interval, bindHash, (p) => {
             if (onProgress) onProgress({ step: p.step, hash: p.hash, phase: p.phase || 'computing', totalSteps: steps });
         });
         const envPromise = envNonce ? buildEnvProof(envNonce, hashRate) : Promise.resolve(null);
+        const captchaPayload = { challenge, captchaSvg, captchaAudioPath, captchaAudioToken };
         const captchaPromise = (requiresCaptcha && captchaSvg)
             ? (typeof options.promptCaptcha === 'function'
-                ? options.promptCaptcha(captchaSvg)
-                : promptGatewayCaptchaModal(captchaSvg))
+                ? options.promptCaptcha(captchaPayload)
+                : promptGatewayCaptchaModal(captchaPayload))
             : Promise.resolve('');
         const [{ checkpoints }, powEnv, captchaCode] = await Promise.all([solvePromise, envPromise, captchaPromise]);
 
@@ -760,41 +1073,43 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         if (!solving && !solved) updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' });
     };
 
+    let activeInlineWidget = null;
     const clearInlineCaptcha = () => {
+        if (activeInlineWidget) {
+            activeInlineWidget.destroy();
+            activeInlineWidget = null;
+        }
         const old = powEl.parentElement && powEl.parentElement.querySelector('.pow-svg-captcha-box');
         if (old) old.remove();
     };
 
-    const promptInlineCaptcha = (svgHtml) => new Promise((resolve, reject) => {
+    const promptInlineCaptcha = (captchaInfo) => new Promise((resolve, reject) => {
         clearInlineCaptcha();
         const parent = powEl.parentElement;
         if (!parent) {
-            promptGatewayCaptchaModal(svgHtml).then(resolve, reject);
+            promptGatewayCaptchaModal(captchaInfo).then(resolve, reject);
             return;
         }
         const box = document.createElement('div');
         box.className = 'pow-svg-captcha-box';
-        box.innerHTML = `
-            <div class="pow-svg-captcha-tip"><i class="fas fa-shield-alt"></i><span>当前环境需二次校验 · 请计算算式结果</span></div>
-            <div class="pow-svg-captcha-row">
-                <div class="pow-svg-captcha-img">${svgHtml}</div>
-                <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
-                <button type="button" class="pow-svg-captcha-btn">确认</button>
-            </div>`;
+        box.innerHTML = `<div class="pow-svg-captcha-tip"><i class="fas fa-shield-alt" aria-hidden="true"></i><span>当前环境需二次校验 · 支持图形与语音验证</span></div>`;
+        const widget = createAccessibleCaptchaWidget(captchaInfo, {
+            mode: 'inline',
+            onSubmit: (value) => {
+                widget.destroy();
+                if (activeInlineWidget === widget) activeInlineWidget = null;
+                box.classList.remove('is-open');
+                setTimeout(() => box.remove(), 220);
+                resolve(value);
+            }
+        });
+        activeInlineWidget = widget;
+        box.appendChild(widget.element);
         powEl.insertAdjacentElement('afterend', box);
         requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('is-open')));
-        const input = box.querySelector('.pow-svg-captcha-input');
-        const btn = box.querySelector('.pow-svg-captcha-btn');
-        const submit = () => {
-            const v = (input.value || '').trim();
-            if (!v) { input.focus(); return; }
-            box.classList.remove('is-open');
-            setTimeout(() => box.remove(), 220);
-            resolve(v);
-        };
-        btn.onclick = (e) => { e.stopPropagation(); submit(); };
-        input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); } };
-        setTimeout(() => input.focus(), 140);
+        setTimeout(() => {
+            if (widget.input) widget.input.focus();
+        }, 140);
     });
 
     powEl.onclick = async () => {

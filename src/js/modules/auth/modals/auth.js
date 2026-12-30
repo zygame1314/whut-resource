@@ -9,8 +9,8 @@ function showAuthModal(mode = 'login') {
     if (isLogin || isSso) {
         modal.innerHTML = `
             <div class="auth-box ${isSso ? 'sso-box' : ''}">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button id="close-modal" type="button" class="close-modal-btn" aria-label="关闭登录窗口">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             ${isSso ? `
                 <div class="sso-brand">
@@ -36,28 +36,28 @@ function showAuthModal(mode = 'login') {
             <form id="auth-form">
                 ${isSso ? `
                 <div class="form-group">
-                    <label>学号 (Student ID)</label>
+                    <label for="auth-email">学号 (Student ID)</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-user-graduate"></i>
+                        <i class="fas fa-user-graduate" aria-hidden="true"></i>
                         <input type="text" id="auth-email" required class="form-control" placeholder="请输入学号或卡号">
                     </div>
                 </div>
                 ` : `
                 <div class="form-group">
-                    <label>邮箱或卡号</label>
+                    <label for="auth-email">邮箱或卡号</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-envelope"></i>
+                        <i class="fas fa-envelope" aria-hidden="true"></i>
                         <input type="text" id="auth-email" required class="form-control" placeholder="输入学校邮箱前缀或校园卡号">
                     </div>
                 </div>
                 `}
                 <div class="form-group">
-                    <label>密码 (Password)</label>
+                    <label for="auth-password">密码 (Password)</label>
                     <div class="input-with-icon password-input-wrapper">
-                        <i class="fas fa-lock"></i>
+                        <i class="fas fa-lock" aria-hidden="true"></i>
                         <input type="password" id="auth-password" required class="form-control" placeholder="${isSso ? '平台查询密码 / 初始密码' : '请输入密码'}">
-                        <button type="button" class="password-toggle" data-target="auth-password" title="显示/隐藏密码">
-                            <i class="fas fa-eye"></i>
+                        <button type="button" class="password-toggle" data-target="auth-password" title="显示/隐藏密码" aria-label="显示或隐藏密码">
+                            <i class="fas fa-eye" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
@@ -83,24 +83,26 @@ function showAuthModal(mode = 'login') {
                 </div>
                 ${isSso ? `
                 <div id="sso-captcha-container" class="form-group" style="display: none;">
-                    <label>验证码 (Verification Code)</label>
+                    <label for="sso-captcha-code">验证码 (Verification Code)</label>
                     <div class="sso-captcha-wrapper">
                         <div class="input-with-icon">
-                            <i class="fas fa-barcode"></i>
-                            <input type="text" id="sso-captcha-code" class="form-control" placeholder="请输入验证码">
+                            <i class="fas fa-barcode" aria-hidden="true"></i>
+                            <input type="text" id="sso-captcha-code" class="form-control" placeholder="请输入验证码" autocomplete="off" aria-describedby="sso-captcha-hint sso-captcha-status">
                         </div>
-                        <div class="sso-captcha-img-box">
-                            <img id="sso-captcha-img" src="" alt="验证码" title="点击刷新">
-                        </div>
+                        <button type="button" id="sso-captcha-refresh-btn" class="sso-captcha-img-box sso-captcha-refresh-btn" aria-label="刷新学校认证图形验证码" title="点击或按回车刷新验证码">
+                            <img id="sso-captcha-img" src="" alt="学校统一认证图形验证码">
+                        </button>
                     </div>
+                    <div id="sso-captcha-hint" class="form-hint"><i class="fas fa-info-circle" aria-hidden="true"></i> 看不清可点击右侧图片按钮或按回车刷新验证码</div>
+                    <div id="sso-captcha-status" class="sso-captcha-status" role="status" aria-live="polite" aria-atomic="true"></div>
                 </div>
                 <div id="sso-sms-container" class="form-group" style="display: none;">
-                    <label>短信验证码 (SMS Code)</label>
+                    <label for="sso-sms-code">短信验证码 (SMS Code)</label>
                     <div class="input-with-icon">
-                        <i class="fas fa-sms"></i>
+                        <i class="fas fa-sms" aria-hidden="true"></i>
                         <input type="text" id="sso-sms-code" class="form-control" placeholder="请输入手机收到的短信验证码" autocomplete="one-time-code" inputmode="numeric">
                     </div>
-                    <div class="form-hint"><i class="fas fa-info-circle"></i> 验证码已发送到你绑定的手机号</div>
+                    <div class="form-hint"><i class="fas fa-info-circle" aria-hidden="true"></i> 验证码已发送到你绑定的手机号</div>
                 </div>
                 ` : ''}
                 <button type="submit" class="primary-btn full-width ${isSso ? 'sso-btn' : ''}">
@@ -530,13 +532,23 @@ function showAuthModal(mode = 'login') {
                     if (isSso && data.ssoCaptchaRequired) {
                         const ssoCaptchaContainer = modal.querySelector('#sso-captcha-container');
                         const ssoCaptchaImg = modal.querySelector('#sso-captcha-img');
+                        const ssoCaptchaStatus = modal.querySelector('#sso-captcha-status');
+                        const ssoCaptchaInput = modal.querySelector('#sso-captcha-code');
                         if (ssoCaptchaContainer && ssoCaptchaImg) {
+                            const msg = data.error || '请输入验证码以继续';
                             ssoCaptchaContainer.style.display = 'block';
                             ssoCaptchaImg.src = data.ssoCaptchaImage;
                             currentSsoCookies = data.ssoCookies;
-                            modal.querySelector('#sso-captcha-code').value = '';
-                            modal.querySelector('#sso-captcha-code').focus();
-                            showNotification(data.error || '请输入验证码以继续', 'error');
+                            if (ssoCaptchaStatus) {
+                                ssoCaptchaStatus.textContent = msg;
+                                ssoCaptchaStatus.classList.add('is-error');
+                            }
+                            if (ssoCaptchaInput) {
+                                ssoCaptchaInput.value = '';
+                                ssoCaptchaInput.setAttribute('aria-invalid', 'true');
+                                ssoCaptchaInput.focus();
+                            }
+                            showNotification(msg, 'error');
                             return;
                         }
                     }
@@ -599,11 +611,24 @@ function showAuthModal(mode = 'login') {
         };
         if (isSso) {
             const ssoCaptchaImg = modal.querySelector('#sso-captcha-img');
-            if (ssoCaptchaImg) {
-                ssoCaptchaImg.style.cursor = 'pointer';
-                ssoCaptchaImg.onclick = async () => {
-                    if (!currentSsoCookies) return;
+            const ssoCaptchaRefreshBtn = modal.querySelector('#sso-captcha-refresh-btn');
+            const ssoCaptchaStatus = modal.querySelector('#sso-captcha-status');
+            const ssoCaptchaInput = modal.querySelector('#sso-captcha-code');
+            if (ssoCaptchaInput) {
+                ssoCaptchaInput.addEventListener('input', () => {
+                    ssoCaptchaInput.removeAttribute('aria-invalid');
+                });
+            }
+            if (ssoCaptchaRefreshBtn && ssoCaptchaImg) {
+                ssoCaptchaRefreshBtn.onclick = async () => {
+                    if (!currentSsoCookies || ssoCaptchaRefreshBtn.disabled) return;
+                    ssoCaptchaRefreshBtn.disabled = true;
+                    ssoCaptchaRefreshBtn.setAttribute('aria-busy', 'true');
                     ssoCaptchaImg.style.opacity = '0.5';
+                    if (ssoCaptchaStatus) {
+                        ssoCaptchaStatus.textContent = '正在刷新验证码...';
+                        ssoCaptchaStatus.classList.remove('is-error');
+                    }
                     try {
                         const res = await fetch(AUTH_API_URL, {
                             method: 'POST',
@@ -614,15 +639,34 @@ function showAuthModal(mode = 'login') {
                         if (data.success) {
                             ssoCaptchaImg.src = data.captchaImage;
                             currentSsoCookies = data.cookies;
-                            modal.querySelector('#sso-captcha-code').value = '';
-                            modal.querySelector('#sso-captcha-code').focus();
+                            if (ssoCaptchaInput) {
+                                ssoCaptchaInput.value = '';
+                                ssoCaptchaInput.removeAttribute('aria-invalid');
+                                ssoCaptchaInput.focus();
+                            }
+                            if (ssoCaptchaStatus) {
+                                ssoCaptchaStatus.textContent = '验证码已刷新，请输入新的验证码';
+                                ssoCaptchaStatus.classList.remove('is-error');
+                            }
                         } else {
-                            showNotification(data.error || '刷新验证码失败', 'error');
+                            const errMsg = data.error || '刷新验证码失败';
+                            if (ssoCaptchaStatus) {
+                                ssoCaptchaStatus.textContent = errMsg;
+                                ssoCaptchaStatus.classList.add('is-error');
+                            }
+                            showNotification(errMsg, 'error');
                         }
                     } catch (err) {
-                        showNotification('刷新验证码失败: ' + err.message, 'error');
+                        const errMsg = '刷新验证码失败: ' + err.message;
+                        if (ssoCaptchaStatus) {
+                            ssoCaptchaStatus.textContent = errMsg;
+                            ssoCaptchaStatus.classList.add('is-error');
+                        }
+                        showNotification(errMsg, 'error');
                     } finally {
                         ssoCaptchaImg.style.opacity = '1';
+                        ssoCaptchaRefreshBtn.disabled = false;
+                        ssoCaptchaRefreshBtn.removeAttribute('aria-busy');
                     }
                 };
             }
