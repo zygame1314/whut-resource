@@ -432,6 +432,16 @@ CREATE TABLE IF NOT EXISTS user_passkeys (
 );
 CREATE INDEX IF NOT EXISTS idx_passkeys_user ON user_passkeys(user_id);
 
+CREATE TABLE IF NOT EXISTS passkey_challenges (
+    challenge_hash TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    user_id INTEGER,
+    expires_at INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_passkey_challenges_expires ON passkey_challenges(expires_at);
+
 DROP TRIGGER IF EXISTS update_registered_users_after_insert;
 CREATE TRIGGER update_registered_users_after_insert
 AFTER INSERT ON users
