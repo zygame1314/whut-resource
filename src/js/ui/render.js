@@ -149,7 +149,14 @@ function renderFolderTree(tree, container) {
 function highlightCurrentFolder(prefix) {
     document.querySelectorAll('.folder-tree-item.active').forEach(item => item.classList.remove('active'));
     document.querySelectorAll('.folder-tree-list .folder-tree-list').forEach(ul => ul.style.display = 'none');
-    document.querySelectorAll('.folder-tree-item[data-expanded="true"]').forEach(item => item.dataset.expanded = 'false');
+    document.querySelectorAll('.folder-tree-item[data-expanded="true"]').forEach(item => {
+        item.dataset.expanded = 'false';
+        const treeItem = item.querySelector('[role="treeitem"]') || item;
+        if (treeItem && treeItem.hasAttribute('aria-expanded')) {
+            treeItem.setAttribute('aria-expanded', 'false');
+        }
+    });
+    document.querySelectorAll('#folder-tree [role="treeitem"]').forEach(item => item.setAttribute('aria-selected', 'false'));
     document.querySelectorAll('.folder-toggle-icon.expanded').forEach(icon => icon.classList.remove('expanded'));
     if (!prefix) return;
     if (sidebarTree) {
@@ -158,6 +165,9 @@ function highlightCurrentFolder(prefix) {
     const target = document.querySelector(`.folder-tree-item[data-path="${CSS.escape(prefix)}"]`);
     if (!target) return;
     target.classList.add('active');
+    if (sidebarTree && typeof sidebarTree.setSelected === 'function') {
+        sidebarTree.setSelected(target);
+    }
     let parent = target.closest('.folder-tree-node');
     while (parent) {
         const sublist = parent.querySelector(':scope > .folder-tree-list');
@@ -165,7 +175,13 @@ function highlightCurrentFolder(prefix) {
         const toggle = parent.querySelector(':scope > .folder-tree-item .folder-toggle-icon');
         const item = parent.querySelector(':scope > .folder-tree-item');
         if (toggle) toggle.classList.add('expanded');
-        if (item) item.dataset.expanded = 'true';
+        if (item) {
+            item.dataset.expanded = 'true';
+            const treeItem = item.querySelector('[role="treeitem"]') || item;
+            if (treeItem && treeItem.hasAttribute('aria-expanded')) {
+                treeItem.setAttribute('aria-expanded', 'true');
+            }
+        }
         parent = parent.parentElement ? parent.parentElement.closest('.folder-tree-node') : null;
     }
     const scrollContainer = document.querySelector('#folder-tree .folder-tree-scroll-wrapper');
@@ -191,16 +207,20 @@ function highlightCurrentFolder(prefix) {
     });
 }
 function updateFolderTreeScrollIndicator(scrollContainer, scrollIndicator) {
-    const topNodes = scrollContainer.querySelectorAll(':scope > .folder-tree-list > .folder-tree-node');
-    if (!topNodes || topNodes.length === 0) {
+    const hideIndicator = () => {
         scrollIndicator.classList.remove('visible');
         scrollIndicator.dataset.currentPath = '';
+        scrollIndicator.setAttribute('aria-hidden', 'true');
+        scrollIndicator.setAttribute('tabindex', '-1');
+    };
+    const topNodes = scrollContainer.querySelectorAll(':scope > .folder-tree-list > .folder-tree-node');
+    if (!topNodes || topNodes.length === 0) {
+        hideIndicator();
         return;
     }
     const scrollTop = scrollContainer.scrollTop;
     if (scrollTop < 10) {
-        scrollIndicator.classList.remove('visible');
-        scrollIndicator.dataset.currentPath = '';
+        hideIndicator();
         return;
     }
     const containerTop = scrollContainer.getBoundingClientRect().top;
@@ -220,14 +240,16 @@ function updateFolderTreeScrollIndicator(scrollContainer, scrollIndicator) {
     }
     const indicatorText = scrollIndicator.querySelector('.folder-tree-scroll-indicator-text');
     if (!currentTopFolder) {
-        scrollIndicator.classList.remove('visible');
-        scrollIndicator.dataset.currentPath = '';
+        hideIndicator();
     } else {
         const folderName = currentTopFolder.querySelector('.folder-name');
         if (folderName) {
             indicatorText.textContent = folderName.textContent;
             scrollIndicator.classList.add('visible');
             scrollIndicator.dataset.currentPath = currentTopFolder.dataset.path || '';
+            scrollIndicator.setAttribute('aria-label', '折叠文件夹 ' + folderName.textContent);
+            scrollIndicator.removeAttribute('aria-hidden');
+            scrollIndicator.removeAttribute('tabindex');
         }
     }
 }
@@ -248,6 +270,7 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     checkbox.type = 'checkbox';
     checkbox.className = 'file-checkbox';
     checkbox.dataset.key = item.key;
+    checkbox.setAttribute('aria-label', `选择 ${item.name}`);
     checkbox.onchange = (e) => handleItemSelection(e.target, item);
     if (typeof selectedItems !== 'undefined' && selectedItems.has(item.key)) {
         checkbox.checked = true;
@@ -257,7 +280,7 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     fileItemDiv.className = 'file-item';
     let metaContent = '';
     if (isDirectory) {
-        const descHtml = item.description ? `<span class="folder-desc-badge clickable-badge" title="点击查看说明"><i class="fas fa-file-alt"></i> 查看说明</span>` : '';
+        const descHtml = item.description ? `<button type="button" class="folder-desc-badge clickable-badge" title="点击查看说明" aria-label="查看 ${escapeHtml(item.name)} 说明"><i class="fas fa-file-alt" aria-hidden="true"></i> 查看说明</button>` : '';
         metaContent = `<div class="file-meta">文件夹${descHtml ? ' • ' + descHtml : ''}</div>`;
     } else if (isLink) {
         const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(item) : '';
@@ -266,13 +289,19 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         const uploaderHtml = typeof renderUploaderBadge === 'function' ? renderUploaderBadge(item) : '';
         metaContent = `<div class="file-meta"><span class="file-meta-stats"><span class="file-meta-seg">${formatBytes(item.size)}</span><span class="file-meta-seg">${formatDate(item.uploaded)}</span><span class="file-meta-seg"><i class="fas fa-download"></i> ${item.downloads || 0}</span></span>${uploaderHtml ? `<span class="file-meta-uploader">${uploaderHtml}</span>` : ''}</div>`;
     }
+    const fileNameHtml = (isDirectory || isLink)
+        ? `<button type="button" class="file-name file-name-btn" aria-label="${escapeHtml((isDirectory ? '打开文件夹 ' : '打开链接 ') + item.name)}">${item.name}${isLink ? ' <span class="link-badge" aria-hidden="true"><i class="fas fa-external-link-alt"></i></span>' : ''}</button>`
+        : `<div class="file-name">${item.name}</div>`;
+    const filePathHtml = (isGlobalSearch && typeof item.parent_path === 'string')
+        ? `<button type="button" class="file-path clickable" aria-label="${escapeHtml('跳转到目录 ' + (item.parent_path || '根目录'))}">${escapeHtml(item.parent_path || '根目录')}</button>`
+        : '';
     fileItemDiv.innerHTML = `
-        <div class="file-icon ${fileType}">
+        <div class="file-icon ${fileType}" aria-hidden="true">
             <i class="${iconClass}"></i>
         </div>
         <div class="file-info">
-            <div class="file-name">${item.name}${isLink ? ' <span class="link-badge"><i class="fas fa-external-link-alt"></i></span>' : ''}</div>
-            ${isGlobalSearch && typeof item.parent_path === 'string' ? `<div class="file-path clickable">${item.parent_path || '根目录'}</div>` : ''}
+            ${fileNameHtml}
+            ${filePathHtml}
             ${metaContent}
         </div>
     `;
@@ -286,33 +315,33 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         const previewDisabled = item.size > sizeLimit;
         const disabledTitle = isVideo ? '视频文件超过300MB，不支持在线播放' : '文件超过300MB，不支持预览';
         if (previewDisabled) {
-            previewButtonHTML = `<button class="preview-button" disabled title="${disabledTitle}">
-                                   <i class="fas fa-eye-slash"></i>
+            previewButtonHTML = `<button type="button" class="preview-button" disabled title="${disabledTitle}" aria-label="${disabledTitle}">
+                                   <i class="fas fa-eye-slash" aria-hidden="true"></i>
                                </button>`;
         } else {
-            previewButtonHTML = `<button class="preview-button" title="预览">
-                                   <i class="fas fa-eye"></i>
+            previewButtonHTML = `<button type="button" class="preview-button" title="预览" aria-label="预览 ${escapeHtml(item.name)}">
+                                   <i class="fas fa-eye" aria-hidden="true"></i>
                                </button>`;
         }
-        downloadButtonHTML = `<button class="download-button" title="下载">
-                <i class="fas fa-download"></i>
+        downloadButtonHTML = `<button type="button" class="download-button" title="下载" aria-label="下载 ${escapeHtml(item.name)}">
+                <i class="fas fa-download" aria-hidden="true"></i>
             </button>`;
     } else if (isLink) {
-        downloadButtonHTML = `<button class="open-link-button" title="打开链接">
-                <i class="fas fa-external-link-alt"></i>
+        downloadButtonHTML = `<button type="button" class="open-link-button" title="打开链接" aria-label="打开链接 ${escapeHtml(item.name)}">
+                <i class="fas fa-external-link-alt" aria-hidden="true"></i>
             </button>`;
     }
-    const shareButtonHTML = `<button class="share-button" title="生成分享链">
-            <i class="fas fa-share-alt"></i>
+    const shareButtonHTML = `<button type="button" class="share-button" title="生成分享链" aria-label="分享 ${escapeHtml(item.name)}">
+            <i class="fas fa-share-alt" aria-hidden="true"></i>
         </button>`;
     const isFavorited = !!(item.is_favorited);
-    const favoriteButtonHTML = `<button class="share-button favorite-toggle-btn${isFavorited ? ' active' : ''}" title="${isFavorited ? '取消收藏' : '收藏'}" data-favorited="${isFavorited ? 1 : 0}">
-            <i class="${isFavorited ? 'fas' : 'far'} fa-star"></i>
+    const favoriteButtonHTML = `<button type="button" class="share-button favorite-toggle-btn${isFavorited ? ' active' : ''}" title="${isFavorited ? '取消收藏' : '收藏'}" aria-label="${isFavorited ? '取消收藏' : '收藏'} ${escapeHtml(item.name)}" data-favorited="${isFavorited ? 1 : 0}">
+            <i class="${isFavorited ? 'fas' : 'far'} fa-star" aria-hidden="true"></i>
         </button>`;
     const isSubscribed = !!(item.is_subscribed);
     const canSubscribe = isDirectory && (isSubscribed || getFolderDepth(item.key) >= 2);
-    const subscribeButtonHTML = canSubscribe ? `<button class="share-button subscribe-toggle-btn${isSubscribed ? ' active' : ''}" title="${isSubscribed ? '取消订阅' : '订阅文件夹更新'}" data-subscribed="${isSubscribed ? 1 : 0}">
-            <i class="${isSubscribed ? 'fas' : 'far'} fa-bell"></i>
+    const subscribeButtonHTML = canSubscribe ? `<button type="button" class="share-button subscribe-toggle-btn${isSubscribed ? ' active' : ''}" title="${isSubscribed ? '取消订阅' : '订阅文件夹更新'}" aria-label="${isSubscribed ? '取消订阅' : '订阅文件夹更新'} ${escapeHtml(item.name)}" data-subscribed="${isSubscribed ? 1 : 0}">
+            <i class="${isSubscribed ? 'fas' : 'far'} fa-bell" aria-hidden="true"></i>
         </button>` : '';
     const isAdmin = typeof currentUser !== 'undefined' && currentUser && (currentUser.role === 'admin' || currentUser.role === 'super_admin');
     let reactionButtonsHTML = '';
@@ -322,12 +351,12 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         const boostCount = item.boost_count || 0;
         reactionButtonsHTML = `
             <div class="reaction-group">
-                <button class="reaction-btn like-btn${isLiked ? ' active' : ''}" title="点赞" data-count="${likeCount}">
-                    <i class="fas fa-thumbs-up reaction-icon"></i>
+                <button type="button" class="reaction-btn like-btn${isLiked ? ' active' : ''}" title="点赞" aria-label="点赞 ${escapeHtml(item.name)}" data-count="${likeCount}">
+                    <i class="fas fa-thumbs-up reaction-icon" aria-hidden="true"></i>
                     ${likeCount > 0 ? `<span class="reaction-count">${likeCount}</span>` : ''}
                 </button>
-                <button class="reaction-btn boost-btn" title="评论" data-count="${boostCount}">
-                    <i class="fas fa-comment-dots reaction-icon"></i>
+                <button type="button" class="reaction-btn boost-btn" title="评论" aria-label="评论 ${escapeHtml(item.name)}" data-count="${boostCount}">
+                    <i class="fas fa-comment-dots reaction-icon" aria-hidden="true"></i>
                     ${boostCount > 0 ? `<span class="reaction-count">${boostCount}</span>` : ''}
                 </button>
             </div>
@@ -337,8 +366,8 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         ${!isDirectory ? reactionButtonsHTML : ''}
         <div class="file-action-buttons">
             ${isDirectory ? `
-                <button class="enter-folder-button" title="进入文件夹">
-                    <i class="fas fa-folder-open"></i>
+                <button type="button" class="enter-folder-button" title="进入文件夹" aria-label="进入文件夹 ${escapeHtml(item.name)}">
+                    <i class="fas fa-folder-open" aria-hidden="true"></i>
                 </button>
             ` : `
                 ${previewButtonHTML}
@@ -349,23 +378,23 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
             ${subscribeButtonHTML}
             ${isAdmin ? `
             ${isLink ? `
-            <button class="edit-link-button" title="编辑链接地址">
-              <i class="fas fa-link"></i>
+            <button type="button" class="edit-link-button" title="编辑链接地址" aria-label="编辑链接地址 ${escapeHtml(item.name)}">
+              <i class="fas fa-link" aria-hidden="true"></i>
             </button>
             ` : ''}
             ${isDirectory ? `
-            <button class="edit-desc-button" title="编辑描述">
-              <i class="fas fa-quote-left"></i>
+            <button type="button" class="edit-desc-button" title="编辑描述" aria-label="编辑描述 ${escapeHtml(item.name)}">
+              <i class="fas fa-quote-left" aria-hidden="true"></i>
             </button>
             ` : ''}
-            <button class="rename-button" title="重命名">
-              <i class="fas fa-pencil-alt"></i>
+            <button type="button" class="rename-button" title="重命名" aria-label="重命名 ${escapeHtml(item.name)}">
+              <i class="fas fa-pencil-alt" aria-hidden="true"></i>
             </button>
-            <button class="move-button" title="移动到...">
-               <i class="fas fa-folder-tree"></i>
+            <button type="button" class="move-button" title="移动到..." aria-label="移动 ${escapeHtml(item.name)}">
+               <i class="fas fa-folder-tree" aria-hidden="true"></i>
             </button>
-            <button class="delete-button" title="删除">
-                <i class="fas fa-trash"></i>
+            <button type="button" class="delete-button" title="删除" aria-label="删除 ${escapeHtml(item.name)}">
+                <i class="fas fa-trash" aria-hidden="true"></i>
             </button>
             ` : ''}
         </div>
@@ -408,9 +437,11 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     }
     if (isTouchDevice) {
         const mobileToggle = document.createElement('button');
+        mobileToggle.type = 'button';
         mobileToggle.className = 'mobile-actions-toggle';
         mobileToggle.title = '更多操作';
-        mobileToggle.innerHTML = '<i class="fas fa-ellipsis-v"></i>';
+        mobileToggle.setAttribute('aria-label', `更多操作 ${item.name}`);
+        mobileToggle.innerHTML = '<i class="fas fa-ellipsis-v" aria-hidden="true"></i>';
         mobileToggle.addEventListener('click', (e) => {
             e.stopPropagation();
             const allVisibleItems = document.querySelectorAll('.file-list-item.actions-visible');
@@ -575,6 +606,7 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         }, 3000);
         highlightKey = null;
     }
+    const fileNameBtn = fileItemDiv.querySelector('.file-name-btn');
     if (isLink) {
         const openLinkBtn = fileActionsDiv.querySelector('.open-link-button');
         if (openLinkBtn) {
@@ -583,11 +615,23 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
                 openLink(item.key, item.link_url, openLinkBtn);
             };
         }
-        fileItemDiv.style.cursor = 'pointer';
-        fileItemDiv.onclick = (e) => {
+        const activateLink = (e) => {
             if (!isSelectionMode) {
                 openLink(item.key, item.link_url);
             }
+        };
+        if (fileNameBtn) {
+            fileNameBtn.onclick = (e) => {
+                if (!isSelectionMode) {
+                    e.stopPropagation();
+                    activateLink(e);
+                }
+            };
+        }
+        fileItemDiv.style.cursor = 'pointer';
+        fileItemDiv.onclick = (e) => {
+            if (e.target.closest('button')) return;
+            activateLink(e);
         };
     }
     const deleteBtn = fileActionsDiv.querySelector('.delete-button');
@@ -634,16 +678,29 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
         };
     }
     if (isDirectory) {
-        fileItemDiv.style.cursor = 'pointer';
-        fileItemDiv.onclick = (e) => {
+        const openDirectory = () => {
             if (!isSelectionMode) {
                 if (searchInput) searchInput.value = '';
                 fetchAndDisplayFiles(item.key);
             }
         };
+        if (fileNameBtn) {
+            fileNameBtn.onclick = (e) => {
+                if (!isSelectionMode) {
+                    e.stopPropagation();
+                    openDirectory();
+                }
+            };
+        }
+        fileItemDiv.style.cursor = 'pointer';
+        fileItemDiv.onclick = (e) => {
+            if (e.target.closest('button')) return;
+            openDirectory();
+        };
     }
     li.onclick = (e) => {
         if (isSelectionMode && e.target.type !== 'checkbox') {
+            if (e.target.closest('.file-actions') || e.target.closest('.folder-desc-badge') || e.target.closest('.file-path')) return;
             checkbox.checked = !checkbox.checked;
             checkbox.dispatchEvent(new Event('change'));
         }
@@ -727,22 +784,24 @@ function renderFileList(prefix, data, isGlobalSearch = false, localSearchTerm = 
             const backLi = document.createElement('li');
             backLi.className = 'file-list-item back-item';
             backLi.innerHTML = `
-                <div class="file-item">
-                    <div class="file-icon back-folder">
+                <button type="button" class="file-item file-item-trigger" aria-label="返回上一级目录">
+                    <span class="file-icon back-folder" aria-hidden="true">
                         <i class="fas fa-arrow-left"></i>
-                    </div>
-                    <div class="file-info">
-                        <div class="file-name">返回上一级</div>
-                        <div class="file-meta">上级目录</div>
-                    </div>
-                </div>
+                    </span>
+                    <span class="file-info">
+                        <span class="file-name">返回上一级</span>
+                        <span class="file-meta">上级目录</span>
+                    </span>
+                </button>
             `;
-            backLi.style.cursor = 'pointer';
-            backLi.onclick = (e) => {
-                e.preventDefault();
-                if (searchInput) searchInput.value = '';
-                fetchAndDisplayFiles(parentPrefix);
-            };
+            const backBtn = backLi.querySelector('.file-item-trigger');
+            if (backBtn) {
+                backBtn.onclick = (e) => {
+                    e.preventDefault();
+                    if (searchInput) searchInput.value = '';
+                    fetchAndDisplayFiles(parentPrefix);
+                };
+            }
             fileListElement.appendChild(backLi);
         }
     }

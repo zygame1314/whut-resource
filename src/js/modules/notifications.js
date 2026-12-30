@@ -18,7 +18,8 @@
         nextCursor: null,
         isLoading: false,
         hasMore: true,
-        panelOpen: false
+        panelOpen: false,
+        disclosure: null
     };
 
     function authed() {
@@ -40,10 +41,15 @@
         const container = document.querySelector('.nav-icon-buttons');
         if (!container) return;
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.id = BELL_BTN_ID;
         btn.className = 'icon-btn';
         btn.title = '通知';
-        btn.innerHTML = '<i class="fas fa-bell"></i><span id="' + BADGE_ID + '" class="notification-badge u-hidden"></span>';
+        btn.setAttribute('aria-label', '通知');
+        btn.setAttribute('aria-controls', PANEL_ID);
+        btn.setAttribute('aria-expanded', 'false');
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.innerHTML = '<i class="fas fa-bell" aria-hidden="true"></i><span id="' + BADGE_ID + '" class="notification-badge u-hidden"></span>';
         container.appendChild(btn);
         btn.addEventListener('click', togglePanel);
     }
@@ -65,30 +71,47 @@
         const panel = document.createElement('div');
         panel.id = PANEL_ID;
         panel.className = 'notification-panel';
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-label', '通知中心');
         panel.innerHTML = `
             <div class="notification-panel-header">
-                <span class="notification-panel-title"><i class="fas fa-bell"></i> 通知中心</span>
+                <span class="notification-panel-title"><i class="fas fa-bell" aria-hidden="true"></i> 通知中心</span>
                 <div class="notification-panel-actions">
-                    <button class="notif-mark-all" title="全部标记为已读">全部已读</button>
-                    <button class="notif-clear-all" title="清空全部通知">清空</button>
+                    <button type="button" class="notif-mark-all" title="全部标记为已读">全部已读</button>
+                    <button type="button" class="notif-clear-all" title="清空全部通知">清空</button>
                 </div>
             </div>
             <div class="notification-panel-body"></div>
             <div class="notification-panel-footer u-hidden">
-                <button class="notif-load-more">加载更多</button>
+                <button type="button" class="notif-load-more">加载更多</button>
             </div>
         `;
         document.body.appendChild(panel);
         panel.addEventListener('click', onPanelClick);
-        document.addEventListener('click', (e) => {
-            if (!state.panelOpen) return;
-            const bell = document.getElementById(BELL_BTN_ID);
-            if (e.target.closest('#' + PANEL_ID) || (bell && e.target.closest('#' + BELL_BTN_ID))) return;
-            closePanel();
-        });
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && state.panelOpen) closePanel();
-        });
+        const bell = document.getElementById(BELL_BTN_ID);
+        if (bell && typeof window.A11yWidgets !== 'undefined' && typeof window.A11yWidgets.createDisclosure === 'function') {
+            state.disclosure = window.A11yWidgets.createDisclosure({
+                trigger: bell,
+                panel: panel,
+                openClass: 'open',
+                hasPopup: 'dialog',
+                bindTriggerClick: false,
+                isOpen: () => state.panelOpen,
+                onClose: () => {
+                    state.panelOpen = false;
+                }
+            });
+        } else {
+            document.addEventListener('click', (e) => {
+                if (!state.panelOpen) return;
+                const bellEl = document.getElementById(BELL_BTN_ID);
+                if (e.target.closest('#' + PANEL_ID) || (bellEl && e.target.closest('#' + BELL_BTN_ID))) return;
+                closePanel(false);
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && state.panelOpen) closePanel(true);
+            });
+        }
         return panel;
     }
 
@@ -98,15 +121,18 @@
             if (typeof showAuthModal === 'function') showAuthModal('login');
             return;
         }
-        if (state.panelOpen) closePanel();
+        if (state.panelOpen) closePanel(false);
         else openPanel();
     }
 
     function openPanel() {
         const panel = ensurePanel();
         state.panelOpen = true;
+        const bell = document.getElementById(BELL_BTN_ID);
+        if (bell) bell.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => {
             panel.classList.add('open');
+            if (state.disclosure) state.disclosure.sync();
         });
         renderLoading();
         loadInitial();
@@ -119,10 +145,16 @@
         body.innerHTML = `<div class="skeleton-dl-list">${item.repeat(5)}</div>`;
     }
 
-    function closePanel() {
+    function closePanel(restoreFocus) {
         const panel = document.getElementById(PANEL_ID);
         if (panel) panel.classList.remove('open');
         state.panelOpen = false;
+        const bell = document.getElementById(BELL_BTN_ID);
+        if (bell) {
+            bell.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) bell.focus();
+        }
+        if (state.disclosure) state.disclosure.sync();
     }
 
     async function loadInitial() {
@@ -222,18 +254,21 @@
         const meta = metaFor(n.type, n.icon);
         const unread = !n.is_read;
         const link = n.link ? ` data-link="${escapeHtml(n.link)}"` : '';
+        const safeTitle = escapeHtml(n.title);
         return `
             <div class="notification-item${unread ? ' unread' : ''}" data-id="${n.id}"${link}>
-                <div class="notification-item-icon"><i class="${meta.icon}"></i></div>
-                <div class="notification-item-content">
-                    <div class="notification-item-title">${escapeHtml(n.title)}</div>
-                    ${n.body ? `<div class="notification-item-body">${escapeHtml(n.body)}</div>` : ''}
-                    <div class="notification-item-meta">
-                        <span class="notification-item-type">${meta.label}</span>
-                        <span class="notification-item-time">${timeAgo(n.created_at)}</span>
-                    </div>
-                </div>
-                <button class="notification-item-del" title="删除"><i class="fas fa-times"></i></button>
+                <button type="button" class="notification-item-trigger">
+                    <span class="notification-item-icon" aria-hidden="true"><i class="${meta.icon}"></i></span>
+                    <span class="notification-item-content">
+                        <span class="notification-item-title">${safeTitle}</span>
+                        ${n.body ? `<span class="notification-item-body">${escapeHtml(n.body)}</span>` : ''}
+                        <span class="notification-item-meta">
+                            <span class="notification-item-type">${meta.label}</span>
+                            <span class="notification-item-time">${timeAgo(n.created_at)}</span>
+                        </span>
+                    </span>
+                </button>
+                <button type="button" class="notification-item-del" title="删除" aria-label="删除通知：${safeTitle}"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
         `;
     }
@@ -251,7 +286,8 @@
         if (clearAll) { await clearAllNotifications(); return; }
         const loadMoreBtn = e.target.closest('.notif-load-more');
         if (loadMoreBtn) { await loadMore(); return; }
-        const item = e.target.closest('.notification-item');
+        const trigger = e.target.closest('.notification-item-trigger');
+        const item = trigger ? trigger.closest('.notification-item') : null;
         if (item) {
             if (item.dataset.link) {
                 const link = item.dataset.link;

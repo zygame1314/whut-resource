@@ -16,7 +16,112 @@ function LazyFolderTree(options) {
     this.onGoTo = options.onGoTo || null;
     this.useTransformToggle = options.useTransformToggle || false;
     this.scrollWrapper = options.scrollWrapper || false;
+    this.ariaLabel = options.ariaLabel || '文件夹目录树';
+    this.treeView = null;
 }
+
+LazyFolderTree.prototype._getTreeItemEl = function(nodeContent) {
+    if (!nodeContent) return null;
+    return this.showGoToBtn ? (nodeContent.querySelector('.folder-item-main') || nodeContent) : nodeContent;
+};
+
+LazyFolderTree.prototype.setSelected = function(nodeContent) {
+    if (!this.container) return;
+    var targetTreeItem = this._getTreeItemEl(nodeContent);
+    var treeItems = this.container.querySelectorAll('[role="treeitem"]');
+    for (var i = 0; i < treeItems.length; i++) {
+        treeItems[i].setAttribute('aria-selected', treeItems[i] === targetTreeItem ? 'true' : 'false');
+    }
+    if (this.treeView && targetTreeItem) {
+        this.treeView.setTabbable(targetTreeItem);
+    }
+};
+
+LazyFolderTree.prototype._syncScrollableFallback = function(hasItems) {
+    if (!this.container) return;
+    var aside = this.container.closest('#folder-tree-container');
+    if (aside) {
+        if (hasItems) {
+            aside.removeAttribute('tabindex');
+        } else {
+            aside.setAttribute('tabindex', '0');
+        }
+    }
+    var wrapper = this.container.querySelector('.folder-tree-scroll-wrapper');
+    if (wrapper) {
+        if (hasItems) {
+            wrapper.removeAttribute('tabindex');
+        } else {
+            wrapper.setAttribute('tabindex', '0');
+        }
+    }
+};
+
+LazyFolderTree.prototype._initKeyboard = function() {
+    if (this.treeView && typeof this.treeView.destroy === 'function') {
+        this.treeView.destroy();
+        this.treeView = null;
+    }
+    var self = this;
+    if (typeof window !== 'undefined' && window.A11yWidgets && typeof window.A11yWidgets.createTreeView === 'function') {
+        var treeItemSelector = this.showGoToBtn ? '.folder-item-main[role="treeitem"]' : '.' + this.itemClassName + '[role="treeitem"]';
+        this.treeView = window.A11yWidgets.createTreeView({
+            container: this.container,
+            itemSelector: treeItemSelector,
+            nodeSelector: '.' + this.nodeClassName,
+            listSelector: '.' + this.listClassName,
+            isExpanded: function(el) {
+                var item = el.closest('.' + self.itemClassName) || el;
+                return item.dataset.expanded === 'true';
+            },
+            hasChildren: function(el) {
+                var item = el.closest('.' + self.itemClassName) || el;
+                return item.dataset.hasChildren === 'true';
+            },
+            onExpand: function(el) {
+                var item = el.closest('.' + self.itemClassName) || el;
+                var li = item.closest('.' + self.nodeClassName);
+                if (li && item.dataset.hasChildren === 'true' && item.dataset.expanded !== 'true') {
+                    self._toggleNode(li, item);
+                }
+            },
+            onCollapse: function(el) {
+                var item = el.closest('.' + self.itemClassName) || el;
+                var li = item.closest('.' + self.nodeClassName);
+                if (li && item.dataset.hasChildren === 'true' && item.dataset.expanded === 'true') {
+                    self._toggleNode(li, item);
+                }
+            },
+            onActivate: function(el, e) {
+                var item = el.closest('.' + self.itemClassName) || el;
+                var li = item.closest('.' + self.nodeClassName);
+                var fullPath = item.dataset.path || '';
+                var hasChildren = item.dataset.hasChildren === 'true';
+                if (self.selectionMode) {
+                    if (self.onSelect) {
+                        self.onSelect(item, fullPath, e);
+                    }
+                    self.setSelected(item);
+                } else {
+                    if (e.key === 'Enter' && self.onGoTo) {
+                        self.onGoTo(fullPath, item);
+                        self.setSelected(item);
+                    } else if (hasChildren) {
+                        if (li) self._toggleNode(li, item);
+                        if (self.onToggle) self.onToggle(li, item, fullPath, e);
+                    } else if (self.onGoTo) {
+                        self.onGoTo(fullPath, item);
+                        self.setSelected(item);
+                    } else if (self.onToggle) {
+                        self.onToggle(li, item, fullPath, e);
+                    }
+                }
+            }
+        });
+    }
+    var itemCount = this.container ? this.container.querySelectorAll('[role="treeitem"]').length : 0;
+    this._syncScrollableFallback(itemCount > 0);
+};
 
 LazyFolderTree._escapeHtml = function(text) {
     if (!text) return '';
@@ -78,6 +183,8 @@ LazyFolderTree.prototype.render = function(directories) {
 
     var listEl = document.createElement('ul');
     listEl.className = this.listClassName;
+    listEl.setAttribute('role', 'tree');
+    listEl.setAttribute('aria-label', this.ariaLabel);
 
     var self = this;
 
@@ -92,9 +199,13 @@ LazyFolderTree.prototype.render = function(directories) {
         if (this.scrollWrapper) {
             var scrollContainer = document.createElement('div');
             scrollContainer.className = 'folder-tree-scroll-wrapper';
-            var scrollIndicator = document.createElement('div');
+            var scrollIndicator = document.createElement('button');
+            scrollIndicator.type = 'button';
             scrollIndicator.className = 'folder-tree-scroll-indicator';
-            scrollIndicator.innerHTML = '<i class="fas fa-folder-tree"></i> <span class="folder-tree-scroll-indicator-text"></span> <i class="fas fa-chevron-up folder-tree-scroll-collapse-icon"></i>';
+            scrollIndicator.setAttribute('aria-label', '折叠当前置顶文件夹');
+            scrollIndicator.setAttribute('aria-hidden', 'true');
+            scrollIndicator.setAttribute('tabindex', '-1');
+            scrollIndicator.innerHTML = '<i class="fas fa-folder-tree" aria-hidden="true"></i> <span class="folder-tree-scroll-indicator-text"></span> <i class="fas fa-chevron-up folder-tree-scroll-collapse-icon" aria-hidden="true"></i>';
             scrollContainer.appendChild(scrollIndicator);
 
             keys.forEach(function(key) {
@@ -118,7 +229,13 @@ LazyFolderTree.prototype.render = function(directories) {
                     var toggleIcon = node ? node.querySelector(':scope > .folder-tree-item .folder-toggle-icon') : null;
                     if (sublist) {
                         sublist.style.display = 'none';
+                        targetItem.dataset.expanded = 'false';
+                        var treeItemEl = self._getTreeItemEl(targetItem);
+                        if (treeItemEl && treeItemEl.hasAttribute('aria-expanded')) {
+                            treeItemEl.setAttribute('aria-expanded', 'false');
+                        }
                         if (toggleIcon) toggleIcon.classList.remove('expanded');
+                        if (self.treeView) self.treeView.refresh();
                     }
                     requestAnimationFrame(function() {
                         updateFolderTreeScrollIndicator(scrollContainer, scrollIndicator);
@@ -132,6 +249,7 @@ LazyFolderTree.prototype.render = function(directories) {
             this.container.appendChild(listEl);
         }
     }
+    this._initKeyboard();
 };
 
 LazyFolderTree.prototype._getIconSelectorClass = function(iconClass) {
@@ -147,6 +265,7 @@ LazyFolderTree.prototype._getIconSelectorClass = function(iconClass) {
 LazyFolderTree.prototype._createNode = function(name, nodeData, parentPath, isRoot) {
     var li = document.createElement('li');
     li.className = this.nodeClassName;
+    li.setAttribute('role', 'none');
 
     var fullPath = isRoot ? '' : (parentPath ? parentPath + name + '/' : name + '/');
     var hasChildren = Object.keys(nodeData).length > 0;
@@ -160,16 +279,27 @@ LazyFolderTree.prototype._createNode = function(name, nodeData, parentPath, isRo
     var iconClass = (isRoot && this.rootIconClass) ? this.rootIconClass : this.folderIconClass;
     var toggleVisibility = hasChildren ? '' : (this.useTransformToggle ? 'invisible' : 'hidden');
     var folderIconSelectorClass = this._getIconSelectorClass(iconClass);
+    var escapedName = LazyFolderTree._escapeHtml(name);
 
-    var goToBtnHtml = this.showGoToBtn ? '<button class="go-to-folder-btn" title="' + LazyFolderTree._escapeHtml('进入文件夹') + '"><i class="fas fa-arrow-right"></i></button>' : '';
+    var goToBtnHtml = this.showGoToBtn
+        ? '<button type="button" class="go-to-folder-btn" role="treeitem" tabindex="-1" title="' + LazyFolderTree._escapeHtml('进入文件夹') + '" aria-label="' + LazyFolderTree._escapeHtml('进入文件夹 ' + name) + '"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>'
+        : '';
 
     nodeContent.innerHTML =
         '<span class="folder-item-main">' +
-            '<i class="fas fa-chevron-right ' + this.toggleClassName + ' ' + toggleVisibility + '"></i>' +
-            '<i class="' + iconClass + '"></i>' +
-            '<span class="' + this.nameClassName + '" title="' + LazyFolderTree._escapeHtml(name) + '">' + LazyFolderTree._escapeHtml(name) + '</span>' +
+            '<i class="fas fa-chevron-right ' + this.toggleClassName + ' ' + toggleVisibility + '" aria-hidden="true"></i>' +
+            '<i class="' + iconClass + '" aria-hidden="true"></i>' +
+            '<span class="' + this.nameClassName + '" title="' + escapedName + '">' + escapedName + '</span>' +
         '</span>' +
         goToBtnHtml;
+
+    var treeItemEl = this._getTreeItemEl(nodeContent);
+    treeItemEl.setAttribute('role', 'treeitem');
+    treeItemEl.setAttribute('tabindex', '-1');
+    treeItemEl.setAttribute('aria-selected', 'false');
+    if (hasChildren) {
+        treeItemEl.setAttribute('aria-expanded', 'false');
+    }
 
     var self = this;
     nodeContent.addEventListener('click', function(e) {
@@ -190,6 +320,7 @@ LazyFolderTree.prototype._createNode = function(name, nodeData, parentPath, isRo
                 self._toggleNode(li, nodeContent);
             } else if (self.onSelect) {
                 self.onSelect(nodeContent, fullPath, e);
+                self.setSelected(nodeContent);
             }
         } else {
             if (hasChildren) {
@@ -207,6 +338,7 @@ LazyFolderTree.prototype._createNode = function(name, nodeData, parentPath, isRo
             goToBtn.addEventListener('click', function(e) {
                 e.stopPropagation();
                 if (self.onGoTo) self.onGoTo(fullPath, nodeContent);
+                self.setSelected(nodeContent);
             });
         }
     }
@@ -216,6 +348,7 @@ LazyFolderTree.prototype._createNode = function(name, nodeData, parentPath, isRo
     if (hasChildren) {
         var sublist = document.createElement('ul');
         sublist.className = this.listClassName;
+        sublist.setAttribute('role', 'group');
         sublist.style.display = isRoot ? 'block' : 'none';
         li.appendChild(sublist);
     }
@@ -228,10 +361,12 @@ LazyFolderTree.prototype._toggleNode = function(li, nodeContent) {
     if (!sublist) return;
 
     var isExpanded = nodeContent.dataset.expanded === 'true';
+    var treeItemEl = this._getTreeItemEl(nodeContent);
 
     if (isExpanded) {
         sublist.style.display = 'none';
         nodeContent.dataset.expanded = 'false';
+        if (treeItemEl) treeItemEl.setAttribute('aria-expanded', 'false');
         var toggleIcon = nodeContent.querySelector('.' + this.toggleClassName);
         if (toggleIcon) {
             if (this.useTransformToggle) {
@@ -246,6 +381,7 @@ LazyFolderTree.prototype._toggleNode = function(li, nodeContent) {
         }
         sublist.style.display = 'block';
         nodeContent.dataset.expanded = 'true';
+        if (treeItemEl) treeItemEl.setAttribute('aria-expanded', 'true');
         var toggleIcon = nodeContent.querySelector('.' + this.toggleClassName);
         if (toggleIcon) {
             if (this.useTransformToggle) {
@@ -254,6 +390,10 @@ LazyFolderTree.prototype._toggleNode = function(li, nodeContent) {
                 toggleIcon.classList.add('expanded');
             }
         }
+    }
+
+    if (this.treeView) {
+        this.treeView.refresh();
     }
 
     if (!this.useTransformToggle && !this.rootLabel && typeof updateFolderTreeScrollIndicator === 'function') {

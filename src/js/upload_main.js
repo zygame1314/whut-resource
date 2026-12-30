@@ -11,8 +11,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     let isDragging = false;
     if (fileDropZone) {
-        fileDropZone.addEventListener('click', () => {
-            if (fileInput) fileInput.click();
+        fileDropZone.addEventListener('click', (e) => {
+            if (e.target === fileDropZone && fileInput) {
+                fileInput.click();
+            }
         });
         fileDropZone.addEventListener('dragover', (e) => {
             e.preventDefault();

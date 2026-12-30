@@ -239,13 +239,31 @@
 
 .notification-item {
     display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 12px 16px;
-    cursor: pointer;
+    align-items: stretch;
+    padding: 0;
     position: relative;
     transition: background var(--transition-fast), border-left-color var(--transition-fast);
     border-left: 3px solid transparent;
+}
+
+.notification-item-trigger {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 36px 12px 16px;
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.notification-item-trigger:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
 }
 
 .notification-item:hover {
@@ -280,9 +298,11 @@
 .notification-item-content {
     flex: 1;
     min-width: 0;
+    display: block;
 }
 
 .notification-item-title {
+    display: block;
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text-primary, #333);
@@ -291,6 +311,7 @@
 }
 
 .notification-item-body {
+    display: block;
     font-size: 0.82rem;
     color: var(--text-secondary, #666);
     line-height: 1.4;
@@ -331,7 +352,9 @@
     font-size: 0.7rem;
 }
 
-.notification-item:hover .notification-item-del {
+.notification-item:hover .notification-item-del,
+.notification-item:focus-within .notification-item-del,
+.notification-item-del:focus-visible {
     opacity: 1;
 }
 

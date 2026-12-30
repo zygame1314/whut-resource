@@ -348,17 +348,36 @@ function showUploadStatus(message, type = 'info') {
 function switchUploadType(type) {
     if (type === currentUploadType) return;
     currentUploadType = type;
+    if (typeof uploadTypeTabList !== 'undefined' && uploadTypeTabList && typeof uploadTypeTabList.syncById === 'function') {
+        uploadTypeTabList.syncById(type);
+    }
     if (type === 'file') {
-        if (uploadTypeFileBtn) uploadTypeFileBtn.classList.add('active');
-        if (uploadTypeLinkBtn) uploadTypeLinkBtn.classList.remove('active');
+        if (uploadTypeFileBtn) {
+            uploadTypeFileBtn.classList.add('active');
+            uploadTypeFileBtn.setAttribute('aria-selected', 'true');
+            uploadTypeFileBtn.setAttribute('tabindex', '0');
+        }
+        if (uploadTypeLinkBtn) {
+            uploadTypeLinkBtn.classList.remove('active');
+            uploadTypeLinkBtn.setAttribute('aria-selected', 'false');
+            uploadTypeLinkBtn.setAttribute('tabindex', '-1');
+        }
         if (watermarkOption) watermarkOption.classList.remove('hidden');
         animateHide(linkUploadZone, () => {
             animateShow(fileDropZone, 'flex');
         });
         if (uploadSubmitBtn) uploadSubmitBtn.innerHTML = '<i class="fas fa-upload"></i><span>开始上传</span>';
     } else {
-        if (uploadTypeFileBtn) uploadTypeFileBtn.classList.remove('active');
-        if (uploadTypeLinkBtn) uploadTypeLinkBtn.classList.add('active');
+        if (uploadTypeFileBtn) {
+            uploadTypeFileBtn.classList.remove('active');
+            uploadTypeFileBtn.setAttribute('aria-selected', 'false');
+            uploadTypeFileBtn.setAttribute('tabindex', '-1');
+        }
+        if (uploadTypeLinkBtn) {
+            uploadTypeLinkBtn.classList.add('active');
+            uploadTypeLinkBtn.setAttribute('aria-selected', 'true');
+            uploadTypeLinkBtn.setAttribute('tabindex', '0');
+        }
         if (watermarkOption) watermarkOption.classList.add('hidden');
         animateHide(fileDropZone, () => {
             if (selectedFileInfo) {

@@ -689,9 +689,11 @@ function updatePowUI(powEl, progress) {
     if (progress.penalty) applyPowPenalty(powEl, progress.penalty);
     if (progress.powBits) markPowPenaltyKnown(powEl, progress.powBits);
 
+    const isWorking = phase === 'benchmark' || phase === 'benchmark_done' || phase === 'fetching' || phase === 'solving' || phase === 'computing' || phase === 'captcha';
     powEl.classList.toggle('pow-idle', phase === 'idle');
     powEl.classList.toggle('pow-done', phase === 'done');
     powEl.classList.toggle('pow-working', phase === 'benchmark' || phase === 'benchmark_done' || phase === 'fetching' || phase === 'solving' || phase === 'computing');
+    powEl.setAttribute('aria-busy', isWorking ? 'true' : 'false');
 
     if (rankEl && progress.hashRate) {
         const rank = getDeviceRank(progress.hashRate);
@@ -742,6 +744,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
     let action = riskAction || '';
     powEl.classList.add('pow-idle');
     powEl.style.cursor = 'pointer';
+    powEl.setAttribute('aria-busy', 'false');
 
     const syncEscalatePenalty = () => {
         if (escalateBits > 0) {
@@ -800,6 +803,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
     powEl.onclick = async () => {
         if (solved || solving) return;
         solving = true;
+        powEl.setAttribute('aria-busy', 'true');
         powEl.style.cursor = 'default';
         clearInlineCaptcha();
         try {
@@ -812,10 +816,13 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
                 { envFallback, promptCaptcha: promptInlineCaptcha }
             );
             solved = true;
+            solving = false;
+            powEl.setAttribute('aria-busy', 'false');
             setTimeout(() => { if (onSolved) onSolved(result); }, 600);
         } catch (e) {
             clearInlineCaptcha();
             solving = false;
+            powEl.setAttribute('aria-busy', 'false');
             powEl.style.cursor = 'pointer';
             powEl.classList.remove('pow-working');
             powEl.classList.add('pow-idle');
@@ -834,7 +841,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         setEscalateBits: (b) => { escalateBits = clampPowEscalateBits(b); syncEscalatePenalty(); },
         setMinBits: (b) => { escalateBits = Math.max(escalateBits, clampPowEscalateBits(b)); syncEscalatePenalty(); },
         setEnvFallback: (v) => { envFallback = !!v; },
-        reset: () => { clearInlineCaptcha(); solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
+        reset: () => { clearInlineCaptcha(); solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.setAttribute('aria-busy', 'false'); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
         meetsRequired: () => solved && !!result && result.powBits >= escalateBits,
         requiredBits: () => escalateBits,
         el: powEl

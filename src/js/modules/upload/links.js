@@ -10,7 +10,19 @@ function isValidUrl(string) {
         return false;
     }
 }
+let uploadTypeTabList = null;
 function initLinkUpload() {
+    const tabContainer = document.querySelector('.upload-type-toggle');
+    if (tabContainer && typeof window.A11yWidgets !== 'undefined' && typeof window.A11yWidgets.createTabList === 'function') {
+        uploadTypeTabList = window.A11yWidgets.createTabList({
+            container: tabContainer,
+            tabs: [
+                { id: 'file', button: uploadTypeFileBtn, panel: fileDropZone },
+                { id: 'link', button: uploadTypeLinkBtn, panel: linkUploadZone }
+            ],
+            onSelect: (id) => switchUploadType(id)
+        });
+    }
     if (uploadTypeFileBtn) {
         uploadTypeFileBtn.addEventListener('click', () => switchUploadType('file'));
     }

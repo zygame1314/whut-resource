@@ -9,8 +9,8 @@ function showAuthModal(mode = 'login') {
     if (isLogin || isSso) {
         modal.innerHTML = `
             <div class="auth-box ${isSso ? 'sso-box' : ''}">
-            <button id="close-modal" class="close-modal-btn">
-                <i class="fas fa-times"></i>
+            <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             ${isSso ? `
                 <div class="sso-brand">
@@ -62,24 +62,24 @@ function showAuthModal(mode = 'login') {
                     </div>
                 </div>
                 <div id="login-captcha-container" class="form-group" style="display: none;">
-                    <div id="pow-login-status" class="pow-card">
-                        <div class="pow-visual">
+                    <button type="button" id="pow-login-status" class="pow-card" aria-busy="false">
+                        <span class="pow-visual" aria-hidden="true">
                             <svg class="pow-ring-svg" viewBox="0 0 44 44">
                                 <circle class="pow-ring-bg" cx="22" cy="22" r="18"/>
                                 <circle class="pow-ring-progress" cx="22" cy="22" r="18"/>
                             </svg>
-                            <div class="pow-ring-content">
+                            <span class="pow-ring-content">
                                 <i class="fas fa-shield-alt pow-icon"></i>
                                 <i class="fas fa-check pow-check" style="display:none;"></i>
-                            </div>
-                        </div>
-                        <div class="pow-info">
-                            <div class="pow-label">点击完成人机验证</div>
-                            <div class="pow-rank" style="display:none;"></div>
-                            <div class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></div>
-                            <div class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></div>
-                        </div>
-                    </div>
+                            </span>
+                        </span>
+                        <span class="pow-info">
+                            <span class="pow-label" aria-live="polite">点击完成人机验证</span>
+                            <span class="pow-rank" style="display:none;"></span>
+                            <span class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></span>
+                            <span class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></span>
+                        </span>
+                    </button>
                 </div>
                 ${isSso ? `
                 <div id="sso-captcha-container" class="form-group" style="display: none;">
@@ -141,8 +141,8 @@ function showAuthModal(mode = 'login') {
     } else {
         modal.innerHTML = `
             <div class="auth-box">
-                <button id="close-modal" class="close-modal-btn">
-                    <i class="fas fa-times"></i>
+                <button type="button" id="close-modal" class="close-modal-btn" aria-label="关闭">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
                 <h2 class="auth-title">${title}</h2>
                 <div id="register-step-1">
@@ -196,24 +196,24 @@ function showAuthModal(mode = 'login') {
                                 <div class="warning-help-link"><a href="https://home.haolishare.com/pages/blog-view?id=WHUT%E6%A0%A1%E5%9B%AD%E9%82%AE%E7%AE%B1%E7%94%B3%E8%AF%B7%E5%8F%8A%E7%99%BB%E5%BD%95%E6%8C%87%E5%8D%97" target="_blank" rel="noopener noreferrer"><i class="fas fa-question-circle"></i> 邮箱申请教程</a></div>
                             </div>
                             <div id="hcaptcha-widget" class="captcha-widget" style="display:none;"></div>
-                            <div id="pow-register-status" class="pow-card">
-                                <div class="pow-visual">
+                            <button type="button" id="pow-register-status" class="pow-card" aria-busy="false">
+                                <span class="pow-visual" aria-hidden="true">
                                     <svg class="pow-ring-svg" viewBox="0 0 44 44">
                                         <circle class="pow-ring-bg" cx="22" cy="22" r="18"/>
                                         <circle class="pow-ring-progress" cx="22" cy="22" r="18"/>
                                     </svg>
-                                    <div class="pow-ring-content">
+                                    <span class="pow-ring-content">
                                         <i class="fas fa-shield-alt pow-icon"></i>
                                         <i class="fas fa-check pow-check" style="display:none;"></i>
-                                    </div>
-                                </div>
-                                <div class="pow-info">
-                                    <div class="pow-label">点击完成人机验证</div>
-                                    <div class="pow-rank" style="display:none;"></div>
-                                    <div class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></div>
-                                    <div class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></div>
-                                </div>
-                            </div>
+                                    </span>
+                                </span>
+                                <span class="pow-info">
+                                    <span class="pow-label" aria-live="polite">点击完成人机验证</span>
+                                    <span class="pow-rank" style="display:none;"></span>
+                                    <span class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></span>
+                                    <span class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></span>
+                                </span>
+                            </button>
                         </div>
                         <button type="submit" id="get-code-btn" class="primary-btn full-width">获取验证码</button>
                         <p class="policy-notice">

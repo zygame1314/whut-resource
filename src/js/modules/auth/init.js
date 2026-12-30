@@ -65,16 +65,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         updateToggleIcon();
 
+        themeMenu.setAttribute('role', 'menu');
+        themeMenu.setAttribute('aria-label', '选择主题');
+        let themeDisclosure = null;
+
         function renderMenu() {
             themeMenu.innerHTML = '';
             THEMES.forEach(function (th) {
                 const item = document.createElement('button');
+                item.type = 'button';
                 item.className = 'theme-menu-item' + (th.id === currentTheme ? ' active' : '');
                 item.setAttribute('data-theme-id', th.id);
-                const preview = '<span class="theme-preview">' +
+                item.setAttribute('role', 'menuitemradio');
+                item.setAttribute('aria-checked', th.id === currentTheme ? 'true' : 'false');
+                const preview = '<span class="theme-preview" aria-hidden="true">' +
                     getThemePreview(th.id).map(function (c) { return '<span style="background:' + c + '"></span>'; }).join('') +
                     '</span>';
-                item.innerHTML = '<i class="' + th.icon + '"></i><span>' + th.name + '</span>' + preview;
+                item.innerHTML = '<i class="' + th.icon + '" aria-hidden="true"></i><span>' + th.name + '</span>' + preview;
                 item.addEventListener('click', function (e) {
                     e.stopPropagation();
                     currentTheme = th.id;
@@ -84,9 +91,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateToggleIcon();
                     updateElementIcons();
                     themeMenu.querySelectorAll('.theme-menu-item').forEach(function (el) {
-                        el.classList.toggle('active', el.getAttribute('data-theme-id') === th.id);
+                        const isActive = el.getAttribute('data-theme-id') === th.id;
+                        el.classList.toggle('active', isActive);
+                        el.setAttribute('aria-checked', isActive ? 'true' : 'false');
                     });
-                    themeMenu.classList.remove('show');
+                    if (themeDisclosure) {
+                        themeDisclosure.close(true);
+                    } else {
+                        themeMenu.classList.remove('show');
+                        themeToggle.setAttribute('aria-expanded', 'false');
+                        themeToggle.focus();
+                    }
                     if (typeof createParticleBackground === 'function') {
                         createParticleBackground();
                     }
@@ -96,21 +111,42 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         renderMenu();
 
-        themeToggle.addEventListener('click', function (e) {
-            e.stopPropagation();
-            const willShow = !themeMenu.classList.contains('show');
-            themeMenu.classList.toggle('show');
-            if (willShow && !themeToggle.dataset.triedOnce) {
-                themeToggle.dataset.triedOnce = 'true';
-            }
-        });
-        document.addEventListener('click', function (e) {
-            if (themeMenu.classList.contains('show') &&
-                !themeMenu.contains(e.target) &&
-                !themeToggle.contains(e.target)) {
-                themeMenu.classList.remove('show');
-            }
-        });
+        if (typeof window.A11yWidgets !== 'undefined' && typeof window.A11yWidgets.createDisclosure === 'function') {
+            themeDisclosure = window.A11yWidgets.createDisclosure({
+                trigger: themeToggle,
+                panel: themeMenu,
+                openClass: 'show',
+                hasPopup: 'menu',
+                menuMode: true,
+                itemSelector: '.theme-menu-item',
+                onOpen: function () {
+                    if (!themeToggle.dataset.triedOnce) {
+                        themeToggle.dataset.triedOnce = 'true';
+                    }
+                }
+            });
+        } else {
+            themeToggle.setAttribute('aria-haspopup', 'menu');
+            themeToggle.setAttribute('aria-controls', themeMenu.id);
+            themeToggle.setAttribute('aria-expanded', 'false');
+            themeToggle.addEventListener('click', function (e) {
+                e.stopPropagation();
+                const willShow = !themeMenu.classList.contains('show');
+                themeMenu.classList.toggle('show');
+                themeToggle.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+                if (willShow && !themeToggle.dataset.triedOnce) {
+                    themeToggle.dataset.triedOnce = 'true';
+                }
+            });
+            document.addEventListener('click', function (e) {
+                if (themeMenu.classList.contains('show') &&
+                    !themeMenu.contains(e.target) &&
+                    !themeToggle.contains(e.target)) {
+                    themeMenu.classList.remove('show');
+                    themeToggle.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
 
         if (!themeToggle.dataset.triedOnce &&
             !localStorage.getItem('themeTriedOnce')) {

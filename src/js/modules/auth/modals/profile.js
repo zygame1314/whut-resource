@@ -101,24 +101,24 @@ function showForgotPasswordModal(prefillEmail = '') {
                     </div>
                     <div class="form-group">
                         <div id="hcaptcha-reset-widget" class="captcha-widget" style="display:none;"></div>
-                        <div id="pow-reset-status" class="pow-card">
-                            <div class="pow-visual">
+                        <button type="button" id="pow-reset-status" class="pow-card" aria-busy="false">
+                            <span class="pow-visual" aria-hidden="true">
                                 <svg class="pow-ring-svg" viewBox="0 0 44 44">
                                     <circle class="pow-ring-bg" cx="22" cy="22" r="18"/>
                                     <circle class="pow-ring-progress" cx="22" cy="22" r="18"/>
                                 </svg>
-                                <div class="pow-ring-content">
+                                <span class="pow-ring-content">
                                     <i class="fas fa-shield-alt pow-icon"></i>
                                     <i class="fas fa-check pow-check" style="display:none;"></i>
-                                </div>
-                            </div>
-                            <div class="pow-info">
-                                <div class="pow-label">点击完成人机验证</div>
-                                <div class="pow-rank" style="display:none;"></div>
-                                <div class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></div>
-                                <div class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></div>
-                            </div>
-                        </div>
+                                </span>
+                            </span>
+                            <span class="pow-info">
+                                <span class="pow-label" aria-live="polite">点击完成人机验证</span>
+                                <span class="pow-rank" style="display:none;"></span>
+                                <span class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></span>
+                                <span class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></span>
+                            </span>
+                        </button>
                     </div>
                     <button type="submit" id="get-reset-code-btn" class="primary-btn full-width">获取验证码</button>
                 </form>
@@ -491,24 +491,24 @@ function showChangeEmailModal() {
                     </div>
                     <div class="form-group">
                         <div id="hcaptcha-change-email-widget" class="captcha-widget" style="display:none;"></div>
-                        <div id="pow-change-email-status" class="pow-card">
-                            <div class="pow-visual">
+                        <button type="button" id="pow-change-email-status" class="pow-card" aria-busy="false">
+                            <span class="pow-visual" aria-hidden="true">
                                 <svg class="pow-ring-svg" viewBox="0 0 44 44">
                                     <circle class="pow-ring-bg" cx="22" cy="22" r="18"/>
                                     <circle class="pow-ring-progress" cx="22" cy="22" r="18"/>
                                 </svg>
-                                <div class="pow-ring-content">
+                                <span class="pow-ring-content">
                                     <i class="fas fa-shield-alt pow-icon"></i>
                                     <i class="fas fa-check pow-check" style="display:none;"></i>
-                                </div>
-                            </div>
-                            <div class="pow-info">
-                                <div class="pow-label">点击完成人机验证</div>
-                                <div class="pow-rank" style="display:none;"></div>
-                                <div class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></div>
-                                <div class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></div>
-                            </div>
-                        </div>
+                                </span>
+                            </span>
+                            <span class="pow-info">
+                                <span class="pow-label" aria-live="polite">点击完成人机验证</span>
+                                <span class="pow-rank" style="display:none;"></span>
+                                <span class="pow-hash"><span class="pow-hash-label">hash</span> <span class="pow-hash-value">--------</span></span>
+                                <span class="pow-nonce-row"><span class="pow-nonce-label">nonce</span> <span class="pow-nonce">0</span></span>
+                            </span>
+                        </button>
                     </div>
                     <button type="submit" id="get-change-code-btn" class="primary-btn full-width">获取验证码</button>
                 </form>

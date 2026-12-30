@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 
 <head>
@@ -43,8 +43,8 @@
                 <div class="nav-actions">
                     <div class="nav-icon-buttons">
                         <div class="theme-switcher">
-                            <button id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题">
-                                <i class="fas fa-moon"></i>
+                            <button type="button" id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">
+                                <i class="fas fa-moon" aria-hidden="true"></i>
                                 <span class="theme-toggle-label">主题</span>
                             </button>
                             <div id="theme-menu" class="theme-menu"></div>
@@ -150,13 +150,13 @@
                         </p>
                     </div>
 
-                    <div class="upload-type-toggle">
-                        <button type="button" id="upload-type-file" class="upload-type-btn active">
-                            <i class="fas fa-file"></i>
+                    <div class="upload-type-toggle" role="tablist" aria-label="上传方式">
+                        <button type="button" id="upload-type-file" class="upload-type-btn active" role="tab" aria-selected="true" aria-controls="file-drop-zone" tabindex="0">
+                            <i class="fas fa-file" aria-hidden="true"></i>
                             <span>上传文件</span>
                         </button>
-                        <button type="button" id="upload-type-link" class="upload-type-btn">
-                            <i class="fas fa-link"></i>
+                        <button type="button" id="upload-type-link" class="upload-type-btn" role="tab" aria-selected="false" aria-controls="link-upload-zone" tabindex="-1">
+                            <i class="fas fa-link" aria-hidden="true"></i>
                             <span>添加链接</span>
                         </button>
                     </div>
@@ -164,13 +164,13 @@
                     <form id="upload-form" class="upload-form">
                         <div id="upload-path-selector" class="upload-path-selector">
                             <label>
-                                <i class="fas fa-folder-open"></i>
+                                <i class="fas fa-folder-open" aria-hidden="true"></i>
                                 上传目录：
                             </label>
                             <div class="path-dropdown-wrapper">
-                                <button type="button" id="upload-path-btn" class="path-dropdown-btn">
+                                <button type="button" id="upload-path-btn" class="path-dropdown-btn" aria-haspopup="true" aria-expanded="false" aria-controls="upload-path-dropdown">
                                     <span class="selected-path">根目录</span>
-                                    <i class="fas fa-chevron-down"></i>
+                                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
                                 </button>
                                 <button type="button" id="ai-path-assist-btn" class="ai-assist-btn">
                                     <i class="fas fa-magic"></i>
@@ -230,23 +230,23 @@
                                 </label>
                             </div>
                         </div>
-                        <div class="file-drop-zone" id="file-drop-zone">
-                            <div class="drop-zone-content">
-                                <div class="drop-zone-icon">
+                        <div class="file-drop-zone" id="file-drop-zone" role="tabpanel" aria-labelledby="upload-type-file">
+                            <label for="file-input" class="drop-zone-content">
+                                <span class="drop-zone-icon" aria-hidden="true">
                                     <i class="fas fa-cloud-upload-alt"></i>
-                                </div>
-                                <div class="drop-zone-text">
+                                </span>
+                                <span class="drop-zone-text">
                                     <h3>拖拽文件或文件夹到此处</h3>
                                     <p>或者 <span class="browse-text">点击选择文件或文件夹</span></p>
-                                </div>
-                                <div class="file-types">
+                                </span>
+                                <span class="file-types">
                                     <span>支持: PDF, DOC, PPT, XLS, 图片, 视频等</span>
-                                </div>
-                            </div>
-                            <input type="file" id="file-input" name="file" hidden multiple>
+                                </span>
+                            </label>
+                            <input type="file" id="file-input" name="file" class="sr-only" multiple>
                         </div>
 
-                        <div id="link-upload-zone" class="link-upload-zone" style="display: none;">
+                        <div id="link-upload-zone" class="link-upload-zone" role="tabpanel" aria-labelledby="upload-type-link" style="display: none;">
                             <div class="link-input-group">
                                 <label for="link-name-input">
                                     <i class="fas fa-tag"></i>

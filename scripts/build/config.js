@@ -71,7 +71,7 @@ const jsBundles = {
     'upload.js': uploadModules,
     'auth.js': authModules,
     'guestbook.js': guestbookModules,
-    'config.js': ['config.js', 'modules/lazy-loader.js', 'modules/particles.js', 'modules/time.js', 'modules/popup-queue.js'],
+    'config.js': ['config.js', 'modules/a11y-widgets.js', 'modules/lazy-loader.js', 'modules/particles.js', 'modules/time.js', 'modules/popup-queue.js'],
     'oauth.js': ['modules/oauth.js'],
     'announcements.js': ['modules/announcements.js'],
     'graph.js': ['modules/graph.js'],

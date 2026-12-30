@@ -433,21 +433,41 @@ async function initUploadPathSelector() {
                 });
             }
         }
-        uploadPathBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const isOpen = uploadPathDropdown.classList.contains('open');
-            uploadPathDropdown.classList.toggle('open');
-            uploadPathBtn.classList.toggle('open');
-            if (!isOpen && searchInput) {
-                setTimeout(() => searchInput.focus(), 100);
-            }
-        });
-        document.addEventListener('click', (e) => {
-            if (!uploadPathDropdown.contains(e.target) && !uploadPathBtn.contains(e.target)) {
-                uploadPathDropdown.classList.remove('open');
-                uploadPathBtn.classList.remove('open');
-            }
-        });
+        if (typeof window.A11yWidgets !== 'undefined' && typeof window.A11yWidgets.createDisclosure === 'function') {
+            window.A11yWidgets.createDisclosure({
+                trigger: uploadPathBtn,
+                panel: uploadPathDropdown,
+                openClass: 'open',
+                triggerOpenClass: 'open',
+                hasPopup: 'true',
+                onOpen: () => {
+                    if (searchInput) {
+                        setTimeout(() => searchInput.focus(), 100);
+                    }
+                }
+            });
+        } else {
+            uploadPathBtn.setAttribute('aria-haspopup', 'true');
+            uploadPathBtn.setAttribute('aria-controls', uploadPathDropdown.id);
+            uploadPathBtn.setAttribute('aria-expanded', 'false');
+            uploadPathBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const isOpen = uploadPathDropdown.classList.contains('open');
+                uploadPathDropdown.classList.toggle('open');
+                uploadPathBtn.classList.toggle('open');
+                uploadPathBtn.setAttribute('aria-expanded', !isOpen ? 'true' : 'false');
+                if (!isOpen && searchInput) {
+                    setTimeout(() => searchInput.focus(), 100);
+                }
+            });
+            document.addEventListener('click', (e) => {
+                if (!uploadPathDropdown.contains(e.target) && !uploadPathBtn.contains(e.target)) {
+                    uploadPathDropdown.classList.remove('open');
+                    uploadPathBtn.classList.remove('open');
+                    uploadPathBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
     }
 }
