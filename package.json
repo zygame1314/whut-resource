@@ -11,6 +11,7 @@
         "clean": "node scripts/clean.js",
         "dev": "node scripts/dev.js",
         "test:search": "node scripts/search-smoke.mjs",
+        "test:watermark": "node scripts/watermark-smoke.mjs",
         "context": "node scripts/export-context.mjs",
         "context:readable": "node scripts/export-context.mjs --compress none",
         "context:code": "node scripts/export-context.mjs --mode code",

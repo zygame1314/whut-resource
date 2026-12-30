@@ -1,3 +1,43 @@
+function preserveRelativePath(source, target) {
+    const originalPath = source._webkitRelativePath || source.webkitRelativePath || source.originalRelativePath;
+    if (originalPath) {
+        target._webkitRelativePath = originalPath;
+        target.originalRelativePath = originalPath;
+    }
+    return target;
+}
+
+const TRACE_TEXT_EXTS = new Set(['txt', 'md', 'log', 'csv', 'srt', 'lrc']);
+const TRACE_LSB_MAGIC = [0x57, 0x55, 0x54, 0x31]; // "WUT1"
+
+function getFileExt(fileName) {
+    const dotIdx = (fileName || '').lastIndexOf('.');
+    return dotIdx >= 0 ? fileName.slice(dotIdx + 1).toLowerCase() : '';
+}
+
+function getTraceMode(file) {
+    const ext = getFileExt(file.name);
+    if (ext === 'pdf' || file.type === 'application/pdf') return 'pdf';
+    if (ext === 'png' || file.type === 'image/png') return 'png-lsb';
+    if (ext === 'webp' || file.type === 'image/webp') return 'webp-xmp';
+    if (ext === 'jpg' || ext === 'jpeg' || file.type === 'image/jpeg') return 'jpeg-com';
+    if (TRACE_TEXT_EXTS.has(ext)) return 'text';
+    return null;
+}
+
+function applyAntiResellMetadata(pdfDoc, fileName) {
+    try {
+        pdfDoc.setTitle((fileName || '').replace(/\.[^/.]+$/, ''));
+        pdfDoc.setAuthor('WHUT-Resource-Share');
+        pdfDoc.setSubject('本资料为武理无偿分享，如果你是花钱购买的，说明你已被骗，请立刻退款并反手举报！');
+        pdfDoc.setKeywords(['WUT', '资源共享', '无偿', '严禁倒卖', 'FREE-SHARE']);
+        pdfDoc.setCreator('WUT-Resource-Uploader');
+        pdfDoc.setProducer('wut-share-platform-hidden-trace');
+    } catch (e) {
+        console.warn('写入元数据警告信息异常', e);
+    }
+}
+
 function compressImage(file, quality = 0.8) {
     return new Promise((resolve) => {
         if (!['image/jpeg', 'image/png', 'image/gif'].includes(file.type)) {
@@ -73,16 +113,7 @@ async function addWatermarkToPDF(file, onProgress) {
         const arrayBuffer = await file.arrayBuffer();
         const { PDFDocument } = PDFLib;
         const pdfDoc = await PDFDocument.load(arrayBuffer);
-        try {
-            pdfDoc.setTitle(file.name.replace(/\.[^/.]+$/, ""));
-            pdfDoc.setAuthor("WHUT-Resource-Share");
-            pdfDoc.setSubject("本资料为武理无偿分享，如果你是花钱购买的，说明你已被骗，请立刻退款并反手举报！");
-            pdfDoc.setKeywords(["WUT", "资源共享", "无偿", "严禁倒卖", "FREE-SHARE"]);
-            pdfDoc.setCreator("WUT-Resource-Uploader");
-            pdfDoc.setProducer("wut-share-platform-hidden-trace");
-        } catch (e) {
-            console.warn("写入元数据警告信息异常", e);
-        }
+        applyAntiResellMetadata(pdfDoc, file.name);
         const pages = pdfDoc.getPages();
         let logoBitmap = null;
         try {
@@ -174,7 +205,7 @@ async function addWatermarkToPDF(file, onProgress) {
                 notify({ stage: 'bake', file: file.name, page: 0, totalPages: null });
                 const bakedBytes = await bakeWatermarkIntoPages(pdfBytes, (page, totalPages) => {
                     notify({ stage: 'bake', file: file.name, page, totalPages });
-                });
+                }, file.name);
                 if (bakedBytes) pdfBytes = bakedBytes;
             } catch (e) {
                 console.warn('像素烘焙水印跳过（不影响常规水印）:', e);
@@ -184,18 +215,14 @@ async function addWatermarkToPDF(file, onProgress) {
             type: 'application/pdf',
             lastModified: Date.now()
         });
-        if (file.webkitRelativePath || file._webkitRelativePath || file.originalRelativePath) {
-            newFile._webkitRelativePath = file.webkitRelativePath || file._webkitRelativePath || file.originalRelativePath;
-            newFile.originalRelativePath = newFile._webkitRelativePath;
-        }
-        return newFile;
+        return preserveRelativePath(file, newFile);
     } catch (error) {
         console.error('添加水印失败:', error);
         showNotification(`添加水印失败: ${error.message}，将上传原文件`, 'error');
         return file;
     }
 }
-async function bakeWatermarkIntoPages(pdfBytes, onProgress) {
+async function bakeWatermarkIntoPages(pdfBytes, onProgress, fileName) {
     const pdfjsLib = await window.LazyLoader.loadPDFJS();
     if (!pdfjsLib) return null;
     const srcData = new Uint8Array(pdfBytes);
@@ -203,108 +230,331 @@ async function bakeWatermarkIntoPages(pdfBytes, onProgress) {
     const pdfjsDoc = await loadingTask.promise;
     const { PDFDocument } = PDFLib;
     const outDoc = await PDFDocument.create();
-    const toBytes = (canvas, type, q) => new Promise(res => canvas.toBlob(b => b.arrayBuffer().then(res), type, q));
+    applyAntiResellMetadata(outDoc, fileName);
+    const toBytes = (canvas, type, q) => new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (!blob) {
+                reject(new Error(`页面渲染编码失败 (${type})`));
+                return;
+            }
+            blob.arrayBuffer().then(resolve, reject);
+        }, type, q);
+    });
     const totalPages = pdfjsDoc.numPages;
-    for (let i = 1; i <= totalPages; i++) {
-        if (onProgress) {
-            try { onProgress(i, totalPages); } catch (e) { }
-        }
-        const page = await pdfjsDoc.getPage(i);
-        const baseViewport = page.getViewport({ scale: 1 });
-        const longSide = Math.max(baseViewport.width, baseViewport.height);
-        let scale;
-        if (longSide <= 600) scale = 2;
-        else if (longSide <= 900) scale = 1.6;
-        else scale = 1.4;
-        const viewport = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        const candidates = [
-            { type: 'image/png', q: undefined },
-            { type: 'image/jpeg', q: 0.72 },
-            { type: 'image/jpeg', q: 0.6 }
-        ];
-        let best = null;
-        for (const c of candidates) {
+    try {
+        for (let i = 1; i <= totalPages; i++) {
+            if (onProgress) {
+                try { onProgress(i, totalPages); } catch (e) { }
+            }
+            const page = await pdfjsDoc.getPage(i);
             try {
-                const bytes = await toBytes(canvas, c.type, c.q);
-                if (!best || bytes.byteLength < best.bytes.byteLength) {
-                    best = { bytes, type: c.type, q: c.q };
+                const baseViewport = page.getViewport({ scale: 1 });
+                const longSide = Math.max(baseViewport.width, baseViewport.height);
+                let scale;
+                if (longSide <= 600) scale = 2;
+                else if (longSide <= 900) scale = 1.6;
+                else scale = 1.4;
+                const viewport = page.getViewport({ scale });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.ceil(viewport.width);
+                canvas.height = Math.ceil(viewport.height);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                const candidates = [
+                    { type: 'image/png', q: undefined },
+                    { type: 'image/jpeg', q: 0.72 },
+                    { type: 'image/jpeg', q: 0.6 }
+                ];
+                let best = null;
+                for (const c of candidates) {
+                    try {
+                        const bytes = await toBytes(canvas, c.type, c.q);
+                        if (!best || bytes.byteLength < best.bytes.byteLength) {
+                            best = { bytes, type: c.type, q: c.q };
+                        }
+                    } catch (e) { }
                 }
-            } catch (e) { }
+                if (!best) {
+                    throw new Error(`第 ${i} 页图像编码失败`);
+                }
+                let img;
+                if (best.type === 'image/png') img = await outDoc.embedPng(best.bytes);
+                else img = await outDoc.embedJpg(best.bytes);
+                const ptW = viewport.width / scale;
+                const ptH = viewport.height / scale;
+                const newPage = outDoc.addPage([ptW, ptH]);
+                newPage.drawImage(img, { x: 0, y: 0, width: ptW, height: ptH });
+            } finally {
+                page.cleanup();
+            }
         }
-        let img;
-        if (best.type === 'image/png') img = await outDoc.embedPng(best.bytes);
-        else img = await outDoc.embedJpg(best.bytes);
-        const ptW = viewport.width / scale;
-        const ptH = viewport.height / scale;
-        const newPage = outDoc.addPage([ptW, ptH]);
-        newPage.drawImage(img, { x: 0, y: 0, width: ptW, height: ptH });
-        page.cleanup();
+    } finally {
+        await pdfjsDoc.destroy();
     }
-    await pdfjsDoc.destroy();
     return outDoc.save();
 }
+function insertPDFTraceComment(buf, traceTag) {
+    let eofPos = -1;
+    for (let i = buf.length - 5; i >= 0; i--) {
+        if (buf[i] === 0x25 && buf[i + 1] === 0x25 && buf[i + 2] === 0x45 && buf[i + 3] === 0x4F && buf[i + 4] === 0x46) {
+            eofPos = i;
+            break;
+        }
+    }
+    if (eofPos < 0) eofPos = buf.length;
+    const prevByte = eofPos > 0 ? buf[eofPos - 1] : 0x0A;
+    const prefix = (prevByte === 0x0A || prevByte === 0x0D) ? '' : '\n';
+    const commentBytes = new TextEncoder().encode(`${prefix}%WUT-FREE-SHARE-TRACE:${traceTag}\n`);
+    const merged = new Uint8Array(buf.byteLength + commentBytes.byteLength);
+    merged.set(buf.subarray(0, eofPos), 0);
+    merged.set(commentBytes, eofPos);
+    merged.set(buf.subarray(eofPos), eofPos + commentBytes.byteLength);
+    return merged;
+}
+
+function escapeXml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildXmpPayload(traceTag) {
+    const escaped = escapeXml(traceTag);
+    const xml = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" dc:description="${escaped}"/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+    return new TextEncoder().encode(xml);
+}
+
+function readFourCC(bytes, offset) {
+    return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+}
+
+function writeUint24LE(view, offset, value) {
+    view[offset] = value & 0xFF;
+    view[offset + 1] = (value >> 8) & 0xFF;
+    view[offset + 2] = (value >> 16) & 0xFF;
+}
+
+function embedWebPTraceChunk(buf, traceTag) {
+    if (buf.byteLength < 20) return null;
+    if (readFourCC(buf, 0) !== 'RIFF' || readFourCC(buf, 8) !== 'WEBP') return null;
+
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let offset = 12;
+    let vp8xFlagOffset = -1;
+    let firstFrame = null;
+    let hasXmp = false;
+    let hasAlph = false;
+
+    while (offset + 8 <= buf.byteLength) {
+        const fourCC = readFourCC(buf, offset);
+        const chunkSize = view.getUint32(offset + 4, true);
+        const payloadStart = offset + 8;
+        const payloadEnd = payloadStart + chunkSize;
+        if (payloadEnd > buf.byteLength) return null;
+
+        if (fourCC === 'VP8X' && chunkSize >= 10) {
+            vp8xFlagOffset = payloadStart;
+        } else if (fourCC === 'XMP ') {
+            hasXmp = true;
+        } else if (fourCC === 'ALPH') {
+            hasAlph = true;
+        } else if (!firstFrame && (fourCC === 'VP8 ' || fourCC === 'VP8L')) {
+            firstFrame = { fourCC, payloadStart, chunkSize };
+        }
+        offset = payloadEnd + (chunkSize & 1);
+    }
+    if (hasXmp) return null;
+    if (vp8xFlagOffset < 0 && hasAlph) return null;
+
+    let vp8xChunk = null;
+    if (vp8xFlagOffset < 0) {
+        if (!firstFrame) return null;
+        let width = 0;
+        let height = 0;
+        let hasAlpha = false;
+        if (firstFrame.fourCC === 'VP8 ' && firstFrame.chunkSize >= 10) {
+            const p = firstFrame.payloadStart;
+            if (buf[p + 3] !== 0x9D || buf[p + 4] !== 0x01 || buf[p + 5] !== 0x2A) return null;
+            width = view.getUint16(p + 6, true) & 0x3FFF;
+            height = view.getUint16(p + 8, true) & 0x3FFF;
+        } else if (firstFrame.fourCC === 'VP8L' && firstFrame.chunkSize >= 5) {
+            const p = firstFrame.payloadStart;
+            if (buf[p] !== 0x2F) return null;
+            const bits = view.getUint32(p + 1, true);
+            width = (bits & 0x3FFF) + 1;
+            height = ((bits >> 14) & 0x3FFF) + 1;
+            hasAlpha = ((bits >> 28) & 1) === 1;
+        } else {
+            return null;
+        }
+        if (width <= 0 || height <= 0 || width > 16777216 || height > 16777216) return null;
+
+        vp8xChunk = new Uint8Array(18);
+        vp8xChunk.set([0x56, 0x50, 0x38, 0x58], 0); // "VP8X"
+        new DataView(vp8xChunk.buffer).setUint32(4, 10, true);
+        vp8xChunk[8] = 0x04 | (hasAlpha ? 0x10 : 0x00); // XMP (+ alpha if VP8L has alpha)
+        writeUint24LE(vp8xChunk, 12, width - 1);
+        writeUint24LE(vp8xChunk, 15, height - 1);
+    }
+
+    const xmpData = buildXmpPayload(traceTag);
+    const pad = xmpData.byteLength & 1;
+    const xmpChunk = new Uint8Array(8 + xmpData.byteLength + pad);
+    xmpChunk.set([0x58, 0x4D, 0x50, 0x20], 0); // "XMP "
+    new DataView(xmpChunk.buffer).setUint32(4, xmpData.byteLength, true);
+    xmpChunk.set(xmpData, 8);
+
+    const baseLen = buf.byteLength;
+    const bodyStart = vp8xChunk ? 12 : 0;
+    const out = new Uint8Array(
+        (vp8xChunk ? 12 + vp8xChunk.byteLength + (baseLen - bodyStart) : baseLen) + xmpChunk.byteLength
+    );
+    let cursor = 0;
+    if (vp8xChunk) {
+        out.set(buf.subarray(0, 12), 0);
+        cursor = 12;
+        out.set(vp8xChunk, cursor);
+        cursor += vp8xChunk.byteLength;
+        out.set(buf.subarray(12), cursor);
+        cursor += baseLen - 12;
+    } else {
+        out.set(buf, 0);
+        out[vp8xFlagOffset] |= 0x04;
+        cursor = baseLen;
+    }
+    out.set(xmpChunk, cursor);
+    new DataView(out.buffer).setUint32(4, out.byteLength - 8, true);
+    return out;
+}
+
+function embedJpegComment(buf, traceTag) {
+    if (buf.byteLength < 2 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+    const commentBytes = new TextEncoder().encode(`WUT-FREE-SHARE-TRACE:${traceTag}`);
+    const segLen = commentBytes.byteLength + 2;
+    if (segLen > 0xFFFF) return null;
+    const seg = new Uint8Array(2 + segLen);
+    seg[0] = 0xFF;
+    seg[1] = 0xFE;
+    seg[2] = (segLen >> 8) & 0xFF;
+    seg[3] = segLen & 0xFF;
+    seg.set(commentBytes, 4);
+    const out = new Uint8Array(buf.byteLength + seg.byteLength);
+    out.set(buf.subarray(0, 2), 0);
+    out.set(seg, 2);
+    out.set(buf.subarray(2), 2 + seg.byteLength);
+    return out;
+}
+
+function encodeLSBIntoRGBA(data, tag) {
+    const payload = new TextEncoder().encode(tag);
+    if (payload.byteLength > 0xFFFF) return false;
+    const frame = new Uint8Array(TRACE_LSB_MAGIC.length + 2 + payload.byteLength);
+    frame.set(TRACE_LSB_MAGIC, 0);
+    frame[4] = (payload.byteLength >> 8) & 0xFF;
+    frame[5] = payload.byteLength & 0xFF;
+    frame.set(payload, 6);
+
+    const totalBits = frame.byteLength * 8;
+    const pixelCount = Math.floor(data.length / 4);
+    if (totalBits > pixelCount * 3) return false;
+
+    let bitIdx = 0;
+    for (let i = 0; i < frame.byteLength; i++) {
+        const byte = frame[i];
+        for (let b = 7; b >= 0; b--) {
+            const bit = (byte >> b) & 1;
+            const pixel = Math.floor(bitIdx / 3);
+            const channel = bitIdx % 3; // R/G/B only, skip Alpha to keep transparency intact
+            const dataIdx = pixel * 4 + channel;
+            data[dataIdx] = (data[dataIdx] & 0xFE) | bit;
+            bitIdx++;
+        }
+    }
+    return true;
+}
+
+function decodeLSBFromRGBA(data) {
+    const pixelCount = Math.floor(data.length / 4);
+    const maxBits = pixelCount * 3;
+    const readByte = (byteOffset) => {
+        const startBit = byteOffset * 8;
+        if (startBit + 8 > maxBits) return null;
+        let value = 0;
+        for (let b = 0; b < 8; b++) {
+            const bitIdx = startBit + b;
+            const pixel = Math.floor(bitIdx / 3);
+            const channel = bitIdx % 3;
+            value = (value << 1) | (data[pixel * 4 + channel] & 1);
+        }
+        return value;
+    };
+    const headerLen = TRACE_LSB_MAGIC.length + 2;
+    if (headerLen * 8 > maxBits) return null;
+    for (let i = 0; i < TRACE_LSB_MAGIC.length; i++) {
+        if (readByte(i) !== TRACE_LSB_MAGIC[i]) return null;
+    }
+    const lenHi = readByte(4);
+    const lenLo = readByte(5);
+    const len = (lenHi << 8) | lenLo;
+    if ((headerLen + len) * 8 > maxBits) return null;
+    const payload = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        payload[i] = readByte(headerLen + i);
+    }
+    return new TextDecoder().decode(payload);
+}
+
 async function injectTraceCode(file) {
-    const excludeExts = [
-        'zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', '7zip',
-        'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm',
-        'doc', 'xls', 'ppt',
-        'odt', 'ods', 'odp',
-        'iso', 'dmg', 'pkg', 'apk', 'ipa',
-        'exe', 'msi'
-    ];
-    const ext = file.name.split('.').pop().toLowerCase();
+    const mode = getTraceMode(file);
+    if (!mode) return file;
     const traceTag = `WUT-FREE|${Date.now().toString(36)}|${(file.size).toString(36)}`;
-    if (ext === 'pdf') {
+    if (mode === 'pdf') {
         try {
             const buf = new Uint8Array(await file.arrayBuffer());
-            const commentLine = `%WUT-FREE-SHARE-TRACE:${traceTag}\n`;
-            const commentBytes = new TextEncoder().encode(commentLine);
-            let insertPos = -1;
-            for (let i = buf.length - 5; i >= 0; i--) {
-                if (buf[i] === 0x25 && buf[i + 1] === 0x25 && buf[i + 2] === 0x45 && buf[i + 3] === 0x4F && buf[i + 4] === 0x46) {
-                    let j = i - 1;
-                    while (j >= 0 && (buf[j] === 0x0A || buf[j] === 0x0D || buf[j] === 0x20)) j--;
-                    insertPos = j + 1;
-                    break;
-                }
-            }
-            if (insertPos < 0) insertPos = buf.length;
-            const merged = new Uint8Array(buf.byteLength + commentBytes.byteLength);
-            merged.set(buf.subarray(0, insertPos), 0);
-            merged.set(commentBytes, insertPos);
-            merged.set(buf.subarray(insertPos), insertPos + commentBytes.byteLength);
-            const newFile = new File([merged], file.name, { type: file.type, lastModified: file.lastModified });
-            if (file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath) {
-                newFile._webkitRelativePath = file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath;
-                newFile.originalRelativePath = newFile._webkitRelativePath;
-            }
-            return newFile;
+            const merged = insertPDFTraceComment(buf, traceTag);
+            const newFile = new File([merged], file.name, { type: file.type || 'application/pdf', lastModified: file.lastModified });
+            return preserveRelativePath(file, newFile);
         } catch (e) {
-            console.warn("PDF 追踪标记失败", e);
+            console.warn('PDF 追踪标记失败', e);
             return file;
         }
     }
-    if (['jpg', 'jpeg', 'png'].includes(ext)) {
+    if (mode === 'png-lsb') {
         try {
             const stegoFile = await embedImageLSB(file, traceTag);
-            if (file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath) {
-                stegoFile._webkitRelativePath = file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath;
-                stegoFile.originalRelativePath = stegoFile._webkitRelativePath;
-            }
-            return stegoFile;
+            return preserveRelativePath(file, stegoFile);
         } catch (e) {
-            console.warn("图片隐写失败", e);
+            console.warn('PNG 隐写失败', e);
+            return file;
         }
     }
-    if (excludeExts.includes(ext)) {
-        return file;
+    if (mode === 'webp-xmp') {
+        try {
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const updated = embedWebPTraceChunk(buf, traceTag);
+            if (!updated) return file;
+            const newFile = new File([updated], file.name, { type: file.type || 'image/webp', lastModified: file.lastModified });
+            return preserveRelativePath(file, newFile);
+        } catch (e) {
+            console.warn('WebP 追踪元数据写入失败', e);
+            return file;
+        }
+    }
+    if (mode === 'jpeg-com') {
+        try {
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const updated = embedJpegComment(buf, traceTag);
+            if (!updated) return file;
+            const newFile = new File([updated], file.name, { type: file.type || 'image/jpeg', lastModified: file.lastModified });
+            return preserveRelativePath(file, newFile);
+        } catch (e) {
+            console.warn('JPEG 追踪注释写入失败', e);
+            return file;
+        }
     }
     try {
         const traceBuffer = new TextEncoder().encode(`\n[WARNING: WUT-FREE-SHARE DO NOT SELL | trace:${traceTag}]\n`);
@@ -313,39 +563,35 @@ async function injectTraceCode(file) {
             type: file.type,
             lastModified: file.lastModified
         });
-        if (file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath) {
-            newFile._webkitRelativePath = file._webkitRelativePath || file.webkitRelativePath || file.originalRelativePath;
-            newFile.originalRelativePath = newFile._webkitRelativePath;
-        }
-        return newFile;
+        return preserveRelativePath(file, newFile);
     } catch (e) {
-        console.warn("注入追踪码失败", e);
+        console.warn('注入追踪码失败', e);
         return file;
     }
 }
 async function embedImageLSB(file, tag) {
     const img = await createImageBitmap(file);
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0);
-    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imgData.data;
-    const bytes = new TextEncoder().encode(tag + '\0');
-    if (bytes.length * 3 > data.length) {
-        return file;
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        if (!encodeLSBIntoRGBA(imgData.data, tag)) {
+            return file;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const blob = await new Promise((resolve, reject) => {
+            canvas.toBlob((b) => {
+                if (!b) reject(new Error('PNG 隐写编码失败'));
+                else resolve(b);
+            }, 'image/png');
+        });
+        return new File([blob], file.name, { type: 'image/png', lastModified: file.lastModified });
+    } finally {
+        if (typeof img.close === 'function') img.close();
     }
-    for (let i = 0; i < bytes.length; i++) {
-        const base = i * 3;
-        data[base] = (data[base] & 0xFE) | ((bytes[i] >> 7) & 1);
-        data[base + 1] = (data[base + 1] & 0xFE) | ((bytes[i] >> 6) & 1);
-        data[base + 2] = (data[base + 2] & 0xFE) | ((bytes[i] >> 5) & 1);
-    }
-    ctx.putImageData(imgData, 0, 0);
-    const outType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise(res => canvas.toBlob(res, outType, 0.95));
-    return new File([blob], file.name, { type: outType, lastModified: file.lastModified });
 }
 async function handleFileSelect(files, append) {
     showNotification('正在处理文件，图片将被压缩...', 'info');
@@ -767,11 +1013,8 @@ async function handleUpload(event) {
                                 setProcessingDetail(`正在给 "${info.file}" 加水印...`, 'watermark');
                             }
                         }) : file;
-                        if (enableTrace && f === file) {
-                            const ext = file.name.split('.').pop().toLowerCase();
-                            if (ext !== 'pdf' && !['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', '7zip', 'docx', 'xlsx', 'pptx', 'docm', 'xlsm', 'pptm', 'doc', 'xls', 'ppt', 'odt', 'ods', 'odp', 'iso', 'dmg', 'pkg', 'apk', 'ipa', 'exe', 'msi'].includes(ext)) {
-                                setProcessingDetail(`正在给 "${file.name}" 注入追踪码...`, 'trace');
-                            }
+                        if (enableTrace && getTraceMode(f)) {
+                            setProcessingDetail(`正在给 "${f.name}" 注入追踪码...`, 'trace');
                         }
                         f = enableTrace ? await injectTraceCode(f) : f;
                         processingCount = Math.max(0, processingCount - 1);
