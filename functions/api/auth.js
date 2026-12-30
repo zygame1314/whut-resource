@@ -1,4 +1,4 @@
-import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, DEFAULT_USER_QUOTA_LIMIT, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken } from '../utils.js';
+import { hashPassword, verifyPasswordHash, passwordNeedsRehash, signToken, verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, fetchAIChat, runClefDecision, getUserFromRequest, checkRateLimit, getUserRateLimitKey, parseUtcTimestamp, getClientIp, ensureDeviceCookie, withDeviceCookieHeader, DEFAULT_USER_QUOTA_LIMIT, getEffectiveQuotaLimit, isNewUserQuotaCapped, getBeijingToday, verifyPowGatewayToken, getBatchPolicy, getBatchUsageToday } from '../utils.js';
 import { verifyWHUTCredentials, refreshSsoCaptcha, verifySsoSmsCode } from './sso-utils.js';
 const MIN_BITS = 16;
 const MAX_BITS = 21;
@@ -765,6 +765,13 @@ export async function onRequestGet({ request, env, waitUntil }) {
   safeUser.quota_limit = effectiveLimit;
   safeUser.quota_capped = isNewUserQuotaCapped(safeUser);
   safeUser.quota_remaining = Math.max(0, effectiveLimit - safeUser.quota_used);
+  const batchPolicy = getBatchPolicy(safeUser);
+  const batchUsed = batchPolicy.unlimited ? 0 : await getBatchUsageToday(env, safeUser.id, today);
+  safeUser.batch_used = batchUsed;
+  safeUser.batch_limit = batchPolicy.limit;
+  safeUser.batch_max_files = batchPolicy.maxFiles;
+  safeUser.batch_unlimited = batchPolicy.unlimited;
+  safeUser.batch_remaining = batchPolicy.unlimited ? 9999 : Math.max(0, batchPolicy.limit - batchUsed);
   const { setCookie } = await ensureDeviceCookie(request, env);
   const realMaintenance = maintenanceRow?.maintenance_mode === 1 || maintenanceRow?.maintenance_mode === true;
   const maintenance = realMaintenance && !isAdmin(safeUser);

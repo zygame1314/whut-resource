@@ -90,6 +90,19 @@ CREATE TABLE downloads (
     FOREIGN KEY (file_key) REFERENCES files(key) ON DELETE CASCADE
 );
 
+DROP TABLE IF EXISTS batch_download_usage;
+CREATE TABLE batch_download_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    usage_date TEXT NOT NULL,
+    file_count INTEGER NOT NULL,
+    quota_cost INTEGER NOT NULL,
+    parent_path TEXT DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_batch_download_usage_user_date ON batch_download_usage(user_id, usage_date);
+
 DROP TABLE IF EXISTS announcements;
 CREATE TABLE announcements (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

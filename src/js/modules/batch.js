@@ -268,7 +268,27 @@ async function handleBatchDownload() {
             name: files.length === 1 ? files[0].filename : `批量下载 (${files.length} 个文件)`,
             zipName: `批量下载_${formatDateForZip()}.zip`
         });
-        showNotification(`已添加 ${files.length} 个文件到下载队列`, 'success');
+        const batchInfo = result.batch;
+        if (batchInfo && !batchInfo.unlimited) {
+            if (typeof currentUser !== 'undefined' && currentUser) {
+                currentUser.batch_used = batchInfo.used;
+                currentUser.batch_limit = batchInfo.limit;
+                currentUser.batch_max_files = batchInfo.max_files;
+                currentUser.batch_remaining = batchInfo.remaining;
+            }
+            if (typeof updateQuotaDisplay === 'function') {
+                updateQuotaDisplay(batchInfo.quota_used, batchInfo.quota_limit);
+            }
+            showNotification(
+                `已添加 ${files.length} 个文件到下载队列（扣 1 次批量 + ${batchInfo.quota_cost} 次额度，今日剩余批量 ${batchInfo.remaining}/${batchInfo.limit} 次）`,
+                'success'
+            );
+        } else {
+            showNotification(`已添加 ${files.length} 个文件到下载队列`, 'success');
+        }
+        if (typeof refreshQuotaFromServer === 'function') {
+            refreshQuotaFromServer();
+        }
         if (isSelectionMode) {
             toggleSelectionMode();
         }

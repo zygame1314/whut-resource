@@ -120,7 +120,7 @@ async function serveHeadResponse(env, { key, filename, isInline, isSignedUrl, ex
   return new Response(null, { status: 200, headers });
 }
 
-async function recordAndGuardDownload(context, { user, key, fileSize, effectiveDeviceId, isOfficeSignedPath, signature }) {
+async function recordAndGuardDownload(context, { user, key, fileSize, effectiveDeviceId, isOfficeSignedPath, isBatchPrepaid = false, signature }) {
   const { request, env } = context;
   const dedupeWindowSeconds = isOfficeSignedPath ? OFFICE_PREVIEW_DEDUP_SECONDS : NORMAL_DEDUP_SECONDS;
   const dedupeWindowMs = dedupeWindowSeconds * 1000;
@@ -171,26 +171,28 @@ async function recordAndGuardDownload(context, { user, key, fileSize, effectiveD
           request,
           userId: user.id,
           deviceId: effectiveDeviceId,
-          requestedCount: 1
+          requestedCount: isBatchPrepaid ? 0 : 1
         });
         if (riskCheck.blocked) {
           return { allowed: false, status: 429, error: riskCheck.error };
         }
       }
-      const today = getBeijingToday();
-      const effectiveLimit = getEffectiveQuotaLimit(user);
-      let quotaUpdated = false;
-      if (user.last_download_date !== today) {
-        await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
-        quotaUpdated = true;
-      } else {
-        const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
-        if (result.success && result.meta.changes > 0) {
+      if (!isBatchPrepaid) {
+        const today = getBeijingToday();
+        const effectiveLimit = getEffectiveQuotaLimit(user);
+        let quotaUpdated = false;
+        if (user.last_download_date !== today) {
+          await env.DB.prepare('UPDATE users SET quota_used = 1, last_download_date = ? WHERE id = ?').bind(today, user.id).run();
           quotaUpdated = true;
+        } else {
+          const result = await env.DB.prepare('UPDATE users SET quota_used = quota_used + 1 WHERE id = ? AND quota_used < ?').bind(user.id, effectiveLimit).run();
+          if (result.success && result.meta.changes > 0) {
+            quotaUpdated = true;
+          }
         }
-      }
-      if (!quotaUpdated) {
-        return { allowed: false, status: 403, error: getQuotaExceededMessage(user) };
+        if (!quotaUpdated) {
+          return { allowed: false, status: 403, error: getQuotaExceededMessage(user) };
+        }
       }
     }
 
@@ -306,6 +308,7 @@ export async function onRequest(context) {
     expires = expiresNum;
     const userId = url.searchParams.get('user');
     const signedDid = url.searchParams.get('did') || '';
+    const isBatchPrepaid = !isOfficeSignedPath && Boolean(userId) && url.searchParams.get('mode') === 'batch';
     let tokenPayload;
     if (userId && signedDid) {
       tokenPayload = `${key}:${expires}:${userId}:${signedDid}`;
@@ -313,6 +316,9 @@ export async function onRequest(context) {
       tokenPayload = `${key}:${expires}:${userId}`;
     } else {
       tokenPayload = `${key}:${expires}`;
+    }
+    if (isBatchPrepaid) {
+      tokenPayload = `${tokenPayload}:batch`;
     }
     const expectedSignature = await computeDownloadSignature(secret, tokenPayload);
     if (!timingSafeEqualString(signature, expectedSignature)) {
@@ -344,6 +350,7 @@ export async function onRequest(context) {
           fileSize,
           effectiveDeviceId,
           isOfficeSignedPath,
+          isBatchPrepaid,
           signature
         });
         if (!guardResult.allowed) {

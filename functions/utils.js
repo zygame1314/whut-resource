@@ -2663,6 +2663,48 @@ export const DATACENTER_POW_MIN_BITS = 18;
 export const DEFAULT_USER_QUOTA_LIMIT = 20;
 export const NEW_USER_WINDOW_HOURS = 48;
 export const NEW_USER_UNVERIFIED_QUOTA_CAP = 8;
+export const BATCH_VERIFIED_DAILY_LIMIT = 2;
+export const BATCH_UNVERIFIED_DAILY_LIMIT = 1;
+export const BATCH_VERIFIED_MAX_FILES = 10;
+export const BATCH_UNVERIFIED_MAX_FILES = 5;
+export const BATCH_ADMIN_MAX_FILES = 50;
+export const BATCH_QUOTA_COST_CAP = 5;
+
+export function getBatchPolicy(user) {
+  if (!user) {
+    return { unlimited: false, limit: BATCH_UNVERIFIED_DAILY_LIMIT, maxFiles: BATCH_UNVERIFIED_MAX_FILES };
+  }
+  if (isAdmin(user)) {
+    return { unlimited: true, limit: 9999, maxFiles: BATCH_ADMIN_MAX_FILES };
+  }
+  if (isNewUserQuotaCapped(user)) {
+    return { unlimited: false, limit: BATCH_UNVERIFIED_DAILY_LIMIT, maxFiles: BATCH_UNVERIFIED_MAX_FILES };
+  }
+  return { unlimited: false, limit: BATCH_VERIFIED_DAILY_LIMIT, maxFiles: BATCH_VERIFIED_MAX_FILES };
+}
+
+export function computeBatchQuotaCost(fileCount) {
+  const n = Math.max(1, Math.floor(Number(fileCount) || 1));
+  return Math.min(BATCH_QUOTA_COST_CAP, Math.ceil(n / 2));
+}
+
+export function getFileParentDir(key) {
+  const s = String(key || '');
+  const idx = s.lastIndexOf('/');
+  return idx >= 0 ? s.slice(0, idx) : '';
+}
+
+export async function getBatchUsageToday(env, userId, today) {
+  if (!env?.DB || !userId || !today) return 0;
+  try {
+    const row = await env.DB.prepare(
+      'SELECT COUNT(*) AS cnt FROM batch_download_usage WHERE user_id = ? AND usage_date = ?'
+    ).bind(userId, today).first();
+    return Number(row?.cnt || 0);
+  } catch (e) {
+    return 0;
+  }
+}
 export function getClientAsn(request, env) {
   const asn = Number(resolveClientContext(request, env)?.cf?.asn);
   return Number.isFinite(asn) && asn > 0 ? asn : null;

@@ -237,6 +237,12 @@ function updateQuotaDisplay(quotaUsed, quotaLimit) {
             popup.querySelector('.quota-popup-bar-fill').style.background = barColor;
             const ssoNotice = popup.querySelector('.quota-popup-sso-tip');
             if (ssoNotice) ssoNotice.style.display = currentUser.quota_capped ? '' : 'none';
+            const batchNotice = popup.querySelector('.quota-popup-batch-tip');
+            if (batchNotice && currentUser.batch_limit !== undefined) {
+                batchNotice.textContent = currentUser.batch_unlimited
+                    ? '批量下载：管理员不限次数'
+                    : `批量下载：剩余 ${currentUser.batch_remaining ?? 0} / ${currentUser.batch_limit} 次（同目录，每批 ≤ ${currentUser.batch_max_files ?? 10} 份，按 ⌈n/2⌉ 折算上限 5）`;
+            }
         }
     }
 }
@@ -253,6 +259,13 @@ function refreshQuotaFromServer() {
         if (data.success && data.user) {
             currentUser.quota_capped = Boolean(data.user.quota_capped);
             if (data.user.school_id !== undefined) currentUser.school_id = data.user.school_id;
+            if (data.user.batch_limit !== undefined) {
+                currentUser.batch_used = data.user.batch_used;
+                currentUser.batch_limit = data.user.batch_limit;
+                currentUser.batch_max_files = data.user.batch_max_files;
+                currentUser.batch_unlimited = Boolean(data.user.batch_unlimited);
+                currentUser.batch_remaining = data.user.batch_remaining;
+            }
             updateQuotaDisplay(data.user.quota_used, data.user.quota_limit);
         }
     }).catch(() => { });
@@ -288,12 +301,18 @@ function initQuotaPopup() {
             const barColor = pct >= 90 ? '#e74c3c' : pct >= 70 ? '#f39c12' : '#007bff';
             const cappedStyle = currentUser.quota_capped ? '' : 'display:none;';
             const cappedRule = `<li class="quota-popup-sso-tip" style="color:var(--text-secondary);${cappedStyle}">未核验账号限 8 次/日，完成校内认证后为 20 次/日（<a href="#" id="quota-bind-sso-link" style="color:inherit;text-decoration:underline;">前往认证</a>）</li>`;
+            const batchRuleText = currentUser.batch_limit !== undefined
+                ? (currentUser.batch_unlimited
+                    ? '批量下载：管理员不限次数'
+                    : `批量下载：剩余 ${currentUser.batch_remaining ?? 0} / ${currentUser.batch_limit} 次（同目录，每批 ≤ ${currentUser.batch_max_files ?? 10} 份，按 ⌈n/2⌉ 折算上限 5）`)
+                : '批量下载：仅限同目录，折算扣除下载额度';
             popup.innerHTML = `
                 <div class="quota-popup-title">今日下载配额</div>
                 <div class="quota-popup-detail">已用 <strong>${used}</strong> / <strong>${limit}</strong> 次</div>
                 <div class="quota-popup-bar"><div class="quota-popup-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>
                 <ul class="quota-popup-rules">
                     <li>每次下载或预览扣除 1 次</li>
+                    <li class="quota-popup-batch-tip">${batchRuleText}</li>
                     <li>30 秒内重复操作不扣次数</li>
                     <li>每日北京时间 00:00 自动重置</li>
                     ${cappedRule}
