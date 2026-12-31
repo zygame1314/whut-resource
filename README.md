@@ -127,14 +127,14 @@
 | Cloudflare Queues | 异步任务：留言板 AI 审核、文件 R2 搬移/删除、向量索引同步、R2 全量同步/清理、向量重建、批量删除（独立 consumer Worker） |
 | Cloudflare Workers AI | 文本向量化、搜索结果重排序、Clef 决策审核与主对话渠道失败回退 |
 
-> AI 能力由 Cloudflare Workers AI（向量嵌入 / 结果重排 / Clef 审核 / 对话回退）与兼容 OpenAI 的推理服务（主对话模型与轻量语义辅助）共同提供。需配置 `AI_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY`、`POW_GATEWAY_URL`、`POW_GATEWAY_SECRET` 等；队列 consumer（`worker-ai/`）需单独配置 `AI_API_KEY`。
+> AI 能力由 Cloudflare Workers AI（向量嵌入 / 结果重排 / Clef 审核 / 对话回退）与兼容 OpenAI 的推理服务（主对话模型与轻量语义辅助）共同提供。需配置 `AI_API_URL`、`AI_API_KEY`、`JWT_SECRET`、`JWT_PRIVATE_KEY`、`BOT_EMAIL`、`GOOGLE_SAFE_BROWSING_API_KEY`、`POW_GATEWAY_URL`、`POW_GATEWAY_SECRET` 等；队列 consumer（`worker-ai/`）需单独配置 `AI_API_URL` 与 `AI_API_KEY`。
 
 ### AI 服务
 | 模型 / 服务 | 用途 |
 |---|---|
 | @cf/qwen/qwen3-embedding-0.6b (Workers AI) | 文本向量化（MRL 256 维） |
 | @cf/baai/bge-reranker-base (Workers AI) | 搜索结果重排序 |
-| deepseek-v4.1-flash（`AI_MODEL` 可配） | 留言板 AI 审核与回复主模型、检索词解析及异常回退审核 |
+| whut-resource（`AI_MODEL` 可配，具体模型由中转后端配置） | 留言板 AI 审核与回复主模型、检索词解析及异常回退审核 |
 | @cf/zai-org/glm-4.7-flash (Workers AI) | 主推理渠道失败时自动回退（关闭思考模式） |
 | @cf/cloudflare/clef (Workers AI) | 昵称/评论/留言决策审核 |
 
@@ -375,6 +375,7 @@ npm run deploy
 # wrangler deploy -c worker/wrangler.toml
 
 # consumer Worker 密钥
+wrangler secret put AI_API_URL --config worker-ai/wrangler.toml
 wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 ```
 
@@ -393,8 +394,9 @@ wrangler secret put AI_API_KEY --config worker-ai/wrangler.toml
 ### 环境变量 / Secret
 
 在主站 Worker（`whut-resource`）的环境变量 / Secret 中配置：
+- `AI_API_URL` — 兼容 OpenAI 的 Chat Completions 接口完整地址（建议以 Secret 配置，避免暴露中转地址；`worker-ai/` consumer 也需配置）
 - `AI_API_KEY` — 对话/审核与轻量语义辅助模型密钥（`worker-ai/` consumer 也需配置）
-- `AI_MODEL` — 可选，对话模型名，默认 `deepseek-v4.1-flash`
+- `AI_MODEL` — 可选，对话模型名，默认 `whut-resource`（具体模型由中转后端配置）
 - `JWT_SECRET` — JWT 签名密钥（内部 access_token 验证用，HS256）。**必须配置且不能使用 `secret` 等弱默认值**，否则所有 `/api/*` 请求会直接返回 500；建议使用 ≥32 字符的随机值（如 `openssl rand -hex 32`）
 - `JWT_PRIVATE_KEY` — OpenID Connect ID Token 签名用 RSA 私钥（PKCS#8 PEM 格式，RS256），JWKS 公钥由其动态推导
 - `BOT_EMAIL` — 发件邮箱

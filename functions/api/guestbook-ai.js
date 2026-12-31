@@ -1,4 +1,4 @@
-import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, runWorkersAIChatFallback, AI_API_URL, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, parseTimeConstraint, rerankRows, resolveConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
+import { verifyToken, requireJwtSecret, addCorsHeaders, isAdmin, hybridSearch, retryWithBackoff, fetchAIChat, runWorkersAIChatFallback, getAIApiUrl, DEFAULT_AI_MODEL, runClefDecision, validateAIResponse, logAdminAction, cleanupOrphanTodos, deleteGuestbookWithChildren, createNotification, broadcastGuestbookUpdate, resolveConstraintScope, mergeScopeFirst, filterByRelevance, searchByLiteralTerms, applyTimeConstraint, parseTimeConstraint, rerankRows, resolveConstraintTerms, describeCurrentTime, prioritizeByTimeConstraint, hasCurrentSemesterHit } from '../utils.js';
 import { createOrMergeTodoSmart, parseTodoAliases, autoResolveCompletedTodos } from '../todo-ai.js';
 const TOOLS = [
     {
@@ -1037,11 +1037,12 @@ export async function onRequestGet(context) {
 }
 async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', temperature = 0.7, { maxRetries = 1, timeoutMs = 35000 } = {}) {
     const canFallback = Boolean(env?.AI && typeof env.AI.run === 'function');
-    if (!env.AI_API_KEY) {
+    const apiUrl = getAIApiUrl(env);
+    if (!env.AI_API_KEY || !apiUrl) {
         if (canFallback) {
             return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, timeoutMs });
         }
-        throw new Error('未配置 AI_API_KEY');
+        throw new Error(!env.AI_API_KEY ? '未配置 AI_API_KEY' : '未配置 AI_API_URL');
     }
     const aiModel = (env && env.AI_MODEL) || DEFAULT_AI_MODEL;
     try {
@@ -1049,7 +1050,7 @@ async function fetchAIChatCompletion(messages, tools, env, toolChoice = 'auto', 
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
             try {
-                const response = await fetch(AI_API_URL, {
+                const response = await fetch(apiUrl, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

@@ -2389,8 +2389,11 @@ export function mergeScopeFirst(scope, baseResults) {
   }
   return merged;
 }
-export const AI_API_URL = 'https://cpa.zygame1314-666.top/v1/chat/completions';
-export const DEFAULT_AI_MODEL = 'deepseek-v4.1-flash';
+export const DEFAULT_AI_MODEL = 'whut-resource';
+export function getAIApiUrl(env) {
+  const url = typeof env?.AI_API_URL === 'string' ? env.AI_API_URL.trim() : '';
+  return url || null;
+}
 export const WORKERS_AI_CHAT_FALLBACK_MODEL = '@cf/zai-org/glm-4.7-flash';
 export async function runWorkersAIChatFallback(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, maxTokens = null, timeoutMs = 20000 }) {
   if (!env?.AI || typeof env.AI.run !== 'function') {
@@ -2420,11 +2423,12 @@ export async function runWorkersAIChatFallback(env, { messages, tools = null, to
 }
 export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'auto', temperature = 0.1, model = null, maxTokens = null, timeoutMs = 15000 }) {
   const canFallback = Boolean(env?.AI && typeof env.AI.run === 'function');
-  if (!env?.AI_API_KEY) {
+  const apiUrl = getAIApiUrl(env);
+  if (!env?.AI_API_KEY || !apiUrl) {
     if (canFallback) {
       return await runWorkersAIChatFallback(env, { messages, tools, toolChoice, temperature, maxTokens, timeoutMs });
     }
-    throw new Error('未配置 AI_API_KEY');
+    throw new Error(!env?.AI_API_KEY ? '未配置 AI_API_KEY' : '未配置 AI_API_URL');
   }
   const targetModel = model || env.AI_MODEL || DEFAULT_AI_MODEL;
   const body = {
@@ -2445,7 +2449,7 @@ export async function fetchAIChat(env, { messages, tools = null, toolChoice = 'a
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const response = await fetch(AI_API_URL, {
+        const response = await fetch(apiUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

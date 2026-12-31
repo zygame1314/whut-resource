@@ -49,4 +49,4 @@ bindings = [
 binding = "AI"
 
 [vars]
-AI_MODEL = "deepseek-v4.1-flash"
+AI_MODEL = "whut-resource"
