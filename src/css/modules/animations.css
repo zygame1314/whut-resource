@@ -1554,23 +1554,153 @@
     0%,
     100% {
         transform: scale(1);
-        opacity: 0.7;
+        opacity: 0.78;
+        filter: drop-shadow(0 0 0 rgba(var(--pow-accent-rgb), 0));
+    }
+
+    50% {
+        transform: scale(1.08);
+        opacity: 1;
+        filter: drop-shadow(0 0 6px rgba(var(--pow-accent-rgb), 0.4));
+    }
+}
+
+@keyframes powWorkingPulse {
+
+    0%,
+    100% {
+        transform: scale(0.95);
+        opacity: 0.85;
+        filter: drop-shadow(0 0 3px rgba(var(--pow-accent-rgb), 0.25));
+    }
+
+    50% {
+        transform: scale(1.08);
+        opacity: 1;
+        filter: drop-shadow(0 0 9px rgba(var(--pow-accent-rgb), 0.55));
+    }
+}
+
+@keyframes powVerifyPulse {
+
+    0%,
+    100% {
+        transform: scale(0.94);
+        opacity: 0.8;
     }
 
     50% {
         transform: scale(1.1);
         opacity: 1;
+        filter: drop-shadow(0 0 10px rgba(var(--pow-accent-rgb), 0.65));
+    }
+}
+
+@keyframes powOrbitSpin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes powRingBreathe {
+
+    0%,
+    100% {
+        filter: drop-shadow(0 0 3px rgba(var(--pow-accent-rgb), 0.35));
+    }
+
+    50% {
+        filter: drop-shadow(0 0 8px rgba(var(--pow-accent-rgb), 0.75));
+    }
+}
+
+@keyframes powSheenPass {
+    0% {
+        opacity: 0;
+        transform: translateX(-120%) skewX(-18deg);
+    }
+
+    18% {
+        opacity: 0.9;
+    }
+
+    68% {
+        opacity: 0.9;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(260%) skewX(-18deg);
+    }
+}
+
+@keyframes powSheenOnce {
+    0% {
+        opacity: 0;
+        transform: translateX(-120%) skewX(-18deg);
+    }
+
+    25% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(260%) skewX(-18deg);
+    }
+}
+
+@keyframes powBarShimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes powDoneRipple {
+    0% {
+        opacity: 0.78;
+        transform: scale(0.86);
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(1.62);
+    }
+}
+
+@keyframes powRankIn {
+    0% {
+        opacity: 0;
+        transform: translateY(4px) scale(0.94);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
     }
 }
 
 @keyframes powCheckIn {
-    from {
-        transform: scale(0);
+    0% {
+        transform: scale(0.2) rotate(-28deg);
         opacity: 0;
     }
 
-    to {
-        transform: scale(1);
+    65% {
+        transform: scale(1.16) rotate(4deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(1) rotate(0deg);
         opacity: 1;
     }
 }
@@ -1622,18 +1752,6 @@
     }
 }
 
-@keyframes powStampIn {
-    0% {
-        transform: translateY(calc(-50% + 9px)) rotate(-18deg) scale(1.9);
-        opacity: 0;
-    }
-
-    100% {
-        transform: translateY(calc(-50% + 9px)) rotate(-4deg) scale(1);
-        opacity: 1;
-    }
-}
-
 @keyframes powPenaltyPulse {
 
     0%,
@@ -1682,14 +1800,80 @@
     }
 }
 
-@keyframes powPenaltyStamp {
+@keyframes powCaptchaShake {
+    0%, 100% {
+        transform: translateX(0);
+    }
+
+    20%, 60% {
+        transform: translateX(-5px);
+    }
+
+    40%, 80% {
+        transform: translateX(5px);
+    }
+}
+
+@keyframes powCharWave {
+    0%, 100% {
+        transform: translateY(0);
+    }
+
+    45% {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes powCharPulse {
+    0%, 100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+
+    50% {
+        opacity: 0.85;
+        transform: translateY(-2px);
+    }
+}
+
+@keyframes powLitePulse {
+    0%,
+    100% {
+        opacity: 0.78;
+        transform: scale(0.96);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.06);
+    }
+}
+
+@keyframes powCharStamp {
     0% {
-        transform: translateY(calc(-50% + 9px)) rotate(-24deg) scale(1.8);
+        transform: translateY(-10px) scale(1.65) rotate(-12deg);
+        opacity: 0.25;
+    }
+
+    65% {
+        transform: translateY(1px) scale(0.96) rotate(3deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(0) scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+@keyframes powSigPenaltyPop {
+    0% {
+        transform: translateY(-50%) rotate(-18deg) scale(1.55);
         opacity: 0;
     }
 
     100% {
-        transform: translateY(calc(-50% + 9px)) rotate(-4deg) scale(1);
+        transform: translateY(-50%) rotate(-4deg) scale(1);
         opacity: 1;
     }
 }

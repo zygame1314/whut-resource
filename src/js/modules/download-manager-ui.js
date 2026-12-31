@@ -205,6 +205,7 @@
         const statusText = getStatusText(task.status);
         const speed = task.status === status.DOWNLOADING ? formatSpeed(task.speed) : '';
         const progress = Math.round(task.progress);
+        const errorHTML = createErrorHTML(task);
         let actionButtons = '';
         if (task.status === status.DOWNLOADING) {
             actionButtons = `
@@ -249,9 +250,8 @@
                         <div class="dm-progress-fill ${statusClass}" style="width: ${progress}%"></div>
                     </div>
                 </div>
-                <div class="dm-task-actions">
-                    ${actionButtons}
-                </div>
+                ${errorHTML}
+                <div class="dm-task-actions">${actionButtons}</div>
             </div>
         `;
     }
@@ -347,6 +347,52 @@
             }
         } else if (speedEl) {
             speedEl.remove();
+        }
+        syncTaskError(item, task);
+    }
+    function getErrorReason(task) {
+        const status = window.DownloadTaskStatus;
+        if (!task || task.status !== status.ERROR || typeof task.error !== 'string') {
+            return '';
+        }
+        const reason = task.error.trim();
+        return reason && reason !== '下载失败' ? reason : '';
+    }
+    function createErrorHTML(task) {
+        const reason = getErrorReason(task);
+        if (!reason) return '';
+        const escaped = escapeHtml(reason);
+        return `
+            <div class="dm-task-error" title="${escaped}">
+                <i class="fas fa-info-circle"></i>
+                <span>${escaped}</span>
+            </div>
+        `;
+    }
+    function syncTaskError(item, task) {
+        const reason = getErrorReason(task);
+        let errorEl = item.querySelector('.dm-task-error');
+        if (!reason) {
+            if (errorEl) errorEl.remove();
+            return;
+        }
+        if (!errorEl) {
+            errorEl = document.createElement('div');
+            errorEl.className = 'dm-task-error';
+            errorEl.innerHTML = '<i class="fas fa-info-circle"></i><span></span>';
+            const actionsEl = item.querySelector('.dm-task-actions');
+            if (actionsEl) {
+                item.insertBefore(errorEl, actionsEl);
+            } else {
+                item.appendChild(errorEl);
+            }
+        }
+        if (errorEl.title !== reason) {
+            errorEl.title = reason;
+        }
+        const textEl = errorEl.querySelector('span');
+        if (textEl && textEl.textContent !== reason) {
+            textEl.textContent = reason;
         }
     }
     function bindTaskEvents(taskId) {

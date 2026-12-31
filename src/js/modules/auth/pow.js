@@ -380,7 +380,7 @@ function solveChainInWorker(challenge, steps, interval, bindHash, onProgress) {
                 if (onProgress) onProgress({ step: e.data.step, hash: e.data.hash, elapsed: e.data.elapsed });
             } else if (e.data.type === 'done') {
                 worker.terminate();
-                if (onProgress) onProgress({ step: e.data.step, hash: e.data.hash, phase: 'done' });
+                if (onProgress) onProgress({ step: e.data.step, hash: e.data.hash, phase: 'computed' });
                 resolve({ checkpoints: e.data.checkpoints, elapsed: e.data.elapsed });
             }
         };
@@ -444,20 +444,36 @@ async function verifyPowAtGateway(payload) {
     return data;
 }
 
+function triggerCaptchaInvalid(input) {
+    if (!input) return;
+    input.classList.remove('is-invalid');
+    void input.offsetWidth;
+    input.classList.add('is-invalid');
+    input.focus();
+}
+
 function promptGatewayCaptchaModal(svgHtml) {
     return new Promise((resolve, reject) => {
         const mask = document.createElement('div');
         mask.className = 'auth-modal pow-captcha-modal';
         mask.innerHTML = `
-            <div class="auth-box" style="max-width:360px;">
+            <div class="auth-box pow-captcha-modal-box">
                 <button class="close-btn" type="button" aria-label="关闭">&times;</button>
-                <h3 class="auth-title" style="font-size:1.05rem;margin-bottom:10px;"><i class="fas fa-shield-alt"></i> 安全验证</h3>
-                <p style="font-size:0.86rem;opacity:0.85;margin-bottom:12px;">当前网络触发二次校验，请计算下方算式结果：</p>
+                <div class="pow-captcha-modal-head">
+                    <div class="pow-captcha-modal-icon" aria-hidden="true"><i class="fas fa-shield-halved"></i></div>
+                    <div>
+                        <h3 class="auth-title pow-captcha-modal-title">安全二次校验</h3>
+                        <p class="pow-captcha-modal-desc">当前网络触发额外保护，请计算下方算式结果</p>
+                    </div>
+                </div>
                 <div class="pow-svg-captcha-row">
                     <div class="pow-svg-captcha-img">${svgHtml}</div>
-                    <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
+                    <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="结果">
                 </div>
-                <button type="button" class="primary-btn full-width pow-svg-captcha-submit" style="margin-top:12px;">确认继续</button>
+                <button type="button" class="primary-btn full-width pow-svg-captcha-submit">
+                    <span>确认继续</span>
+                    <i class="fas fa-arrow-right"></i>
+                </button>
             </div>`;
         document.body.appendChild(mask);
         requestAnimationFrame(() => requestAnimationFrame(() => mask.classList.add('is-open')));
@@ -489,11 +505,12 @@ function promptGatewayCaptchaModal(svgHtml) {
         }
         const submit = () => {
             const v = (input.value || '').trim();
-            if (!v) { input.focus(); return; }
+            if (!v) { triggerCaptchaInvalid(input); return; }
             if (cleanup()) {
                 resolve(v);
             }
         };
+        input.oninput = () => input.classList.remove('is-invalid');
         submitBtn.onclick = submit;
         input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
         setTimeout(() => {
@@ -539,17 +556,41 @@ async function solvePowChallenge(onProgress, escalateBits, action, bindFields, o
         const { challenge, bits, steps, interval, envNonce, penalty, envFallback, requiresCaptcha, captchaSvg } =
             await fetchPowChallenge(hashRate, escalateBits, action, bindHash, useFallback);
         if (onProgress) onProgress({ step: 0, hash: '', phase: 'solving', challenge, penalty, powBits: bits });
+        let lastHash = '';
+        let computeDone = false;
+        let captchaPending = !!(requiresCaptcha && captchaSvg);
         const solvePromise = solveChainInWorker(challenge, steps, interval, bindHash, (p) => {
+            if (p.hash) lastHash = p.hash;
+            if (p.phase === 'computed') {
+                computeDone = true;
+                if (onProgress) {
+                    onProgress({
+                        step: p.step,
+                        hash: lastHash,
+                        phase: captchaPending ? 'captcha' : 'verifying',
+                        totalSteps: steps
+                    });
+                }
+                return;
+            }
             if (onProgress) onProgress({ step: p.step, hash: p.hash, phase: p.phase || 'computing', totalSteps: steps });
         });
         const envPromise = envNonce ? buildEnvProof(envNonce, hashRate) : Promise.resolve(null);
-        const captchaPromise = (requiresCaptcha && captchaSvg)
+        const rawCaptchaPromise = captchaPending
             ? (typeof options.promptCaptcha === 'function'
                 ? options.promptCaptcha(captchaSvg)
                 : promptGatewayCaptchaModal(captchaSvg))
             : Promise.resolve('');
+        const captchaPromise = rawCaptchaPromise.then((code) => {
+            captchaPending = false;
+            if (computeDone && onProgress) {
+                onProgress({ step: steps, hash: lastHash, phase: 'verifying', totalSteps: steps });
+            }
+            return code;
+        });
         const [{ checkpoints }, powEnv, captchaCode] = await Promise.all([solvePromise, envPromise, captchaPromise]);
 
+        if (onProgress) onProgress({ step: steps, hash: lastHash, phase: 'verifying', totalSteps: steps });
         const verified = await verifyPowAtGateway({
             site: 'whut-resource',
             action: action || 'login',
@@ -559,7 +600,7 @@ async function solvePowChallenge(onProgress, escalateBits, action, bindFields, o
             envProof: powEnv || undefined,
             captchaCode: captchaCode || undefined
         });
-        if (onProgress) onProgress({ step: steps, hash: '', phase: 'done', challenge, totalSteps: steps });
+        if (onProgress) onProgress({ step: steps, hash: lastHash, phase: 'done', challenge, totalSteps: steps });
         return {
             powToken: verified.powToken,
             powBits: verified.bits || bits,
@@ -695,8 +736,942 @@ function applyPowPenalty(powEl, penalty) {
     renderPowPenalty(powEl, merged);
 }
 
+const POW_COLLIDER_PAIRS = [
+    ['∫', 'dx', 'F(x)'],
+    ['∑', '1/n²', 'π²/6'],
+    ['eⁱπ', '1', '0'],
+    ['lim', '∞', 'e'],
+    ['Δy', 'Δx', "f'"],
+    ['∂', 'f', '∇f'],
+    ['√', '-1', 'i'],
+    ['sin²', 'cos²', '1'],
+    ['∬', 'dS', '∮'],
+    ['λ', 'v', 'Av'],
+    ['Γ', 'n', 'n!'],
+    ['π', 'r²', 'S']
+];
+
+const POW_AMBIENT_SYMBOLS = ['∫', '∑', '∂', '∇', '∞', 'π', 'e', 'Δ', 'λ', 'θ', 'φ', 'ω', '√', '∮', 'σ'];
+
+const POW_MATH_FONT_AMBIENT_SM = 'italic 600 10px "Cambria Math", "STIX Two Math", Georgia, serif';
+const POW_MATH_FONT_AMBIENT_MD = 'italic 600 12px "Cambria Math", "STIX Two Math", Georgia, serif';
+const POW_MATH_FONT_AMBIENT_LG = 'italic 600 14px "Cambria Math", "STIX Two Math", Georgia, serif';
+const POW_MATH_FONT_COLLIDER = 'italic 700 13px "Cambria Math", "STIX Two Math", Georgia, serif';
+const POW_MATH_FONT_SPARK = 'italic 600 10px "Cambria Math", "STIX Two Math", Georgia, serif';
+const POW_MATH_FONT_POP = 'italic 700 12px "Cambria Math", "STIX Two Math", Georgia, serif';
+
+function detectLowPerfDevice() {
+    if (typeof window === 'undefined') return true;
+    const nav = navigator || {};
+    const cores = Number(nav.hardwareConcurrency) || 0;
+    const mem = Number(nav.deviceMemory) || 0;
+    const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(nav.userAgent || '');
+    if (mem > 0 && mem <= 4) return true;
+    if (cores > 0 && cores <= 4) return true;
+    if (isCoarse || isMobileUA) return true;
+    return false;
+}
+
+function parseRgbString(str, fallback) {
+    if (!str || typeof str !== 'string') return fallback;
+    const nums = str.match(/\d+/g);
+    if (!nums || nums.length < 3) return fallback;
+    return [
+        Math.min(255, parseInt(nums[0], 10) || 0),
+        Math.min(255, parseInt(nums[1], 10) || 0),
+        Math.min(255, parseInt(nums[2], 10) || 0)
+    ];
+}
+
+function rgba(rgb, a) {
+    return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
+}
+
+function createPowColliderFX(powEl) {
+    const noop = { setState() {}, pulse() {}, burstDone() {}, reset() {} };
+    if (!powEl || typeof window === 'undefined') return noop;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return noop;
+    }
+    let canvas = powEl.querySelector('.pow-fx-canvas');
+    if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.className = 'pow-fx-canvas';
+        canvas.setAttribute('aria-hidden', 'true');
+        powEl.insertBefore(canvas, powEl.firstChild);
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return noop;
+
+    let lowPerf = detectLowPerfDevice();
+    let slowFrames = 0;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let rafId = 0;
+    let lastTime = 0;
+    let lastDrawTime = 0;
+    let phase = 'idle';
+    let hovered = false;
+    let mouseX = 0;
+    let mouseY = 0;
+    let spawnTimer = 0;
+    let lastPulseAt = 0;
+    let doneElapsed = 0;
+    let pairCursor = 0;
+    let visualCenter = { x: 38, y: 36 };
+
+    let accentRgb = [59, 130, 246];
+    let secondRgb = [139, 92, 246];
+    const successRgb = [39, 174, 96];
+    const penaltyRgb = [255, 152, 0];
+    const penaltyHotRgb = [255, 102, 51];
+    let isDark = false;
+
+    const ambients = [];
+    const colliders = [];
+    const sparks = [];
+    const rings = [];
+    const pops = [];
+
+    function refreshPalette() {
+        const cs = getComputedStyle(powEl);
+        const primary = parseRgbString(cs.getPropertyValue('--pow-accent-rgb'), [46, 139, 87]);
+        const themeAttr = document.documentElement.getAttribute('data-theme') || '';
+        isDark = themeAttr === 'dark' || themeAttr === 'cyberpunk' || themeAttr === 'terminal' || themeAttr === 'volcano';
+        if (powEl.classList.contains('pow-penalty') && phase !== 'done') {
+            accentRgb = penaltyRgb;
+            secondRgb = penaltyHotRgb;
+        } else if (phase === 'done') {
+            accentRgb = successRgb;
+            secondRgb = [52, 211, 153];
+        } else {
+            accentRgb = primary;
+            secondRgb = [
+                Math.min(255, primary[0] + 45),
+                Math.min(255, primary[1] + 25),
+                Math.min(255, Math.max(80, primary[2] + 65))
+            ];
+        }
+    }
+
+    function updateVisualCenter() {
+        const visual = powEl.querySelector('.pow-visual');
+        if (visual && width > 0) {
+            const pr = powEl.getBoundingClientRect();
+            const vr = visual.getBoundingClientRect();
+            if (pr.width > 0 && vr.width > 0) {
+                visualCenter = {
+                    x: vr.left - pr.left + vr.width * 0.5,
+                    y: vr.top - pr.top + vr.height * 0.5
+                };
+                return;
+            }
+        }
+        visualCenter = { x: 38, y: Math.min(height * 0.5, 36) };
+    }
+
+    function resize(forceDpr) {
+        const rect = powEl.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width));
+        const h = Math.max(1, Math.round(rect.height));
+        const maxDpr = lowPerf ? 1 : 2;
+        const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        if (!forceDpr && w === width && h === height && nextDpr === dpr) {
+            updateVisualCenter();
+            return;
+        }
+        width = w;
+        height = h;
+        dpr = nextDpr;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        updateVisualCenter();
+        if (ambients.length === 0) initAmbients();
+    }
+
+    function initAmbients() {
+        ambients.length = 0;
+        const count = lowPerf ? 6 : (width < 280 ? 7 : 10);
+        const fontPool = [POW_MATH_FONT_AMBIENT_SM, POW_MATH_FONT_AMBIENT_MD, POW_MATH_FONT_AMBIENT_LG];
+        for (let i = 0; i < count; i++) {
+            ambients.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                vx: (Math.random() - 0.5) * 18,
+                vy: (Math.random() - 0.5) * 12,
+                sym: POW_AMBIENT_SYMBOLS[i % POW_AMBIENT_SYMBOLS.length],
+                font: fontPool[i % fontPool.length],
+                alpha: 0.14 + Math.random() * 0.14,
+                phase: Math.random() * Math.PI * 2,
+                orbitAngle: (i / count) * Math.PI * 2,
+                orbitRadiusX: 34 + (i % 3) * 18,
+                orbitRadiusY: 16 + (i % 2) * 10
+            });
+        }
+    }
+
+    function spawnColliderPair(customTarget) {
+        if (width < 40 || height < 20) return;
+        const pair = POW_COLLIDER_PAIRS[pairCursor % POW_COLLIDER_PAIRS.length];
+        pairCursor++;
+        const vc = visualCenter;
+        const tx = customTarget ? customTarget.x : width * (0.58 + Math.random() * 0.28);
+        const topArea = powEl.classList.contains('pow-penalty') ? Math.min(height, 68) : height;
+        const ty = customTarget ? customTarget.y : Math.max(18, Math.min(topArea - 16, topArea * (0.3 + Math.random() * 0.42)));
+        const arc = (Math.random() > 0.5 ? 1 : -1) * (10 + Math.random() * 14);
+        const duration = 0.56 + Math.random() * 0.22;
+        const startLeftX = Math.max(-10, vc.x + 12);
+        const startRightX = width + 10;
+        colliders.push({
+            t: 0,
+            duration,
+            tx,
+            ty,
+            arc,
+            leftSym: pair[0],
+            rightSym: pair[1],
+            product: pair[2],
+            sxL: startLeftX,
+            syL: ty + (Math.random() - 0.5) * 20,
+            sxR: startRightX,
+            syR: ty + (Math.random() - 0.5) * 20,
+            trailL: [],
+            trailR: [],
+            colorL: accentRgb,
+            colorR: secondRgb,
+            collided: false
+        });
+    }
+
+    function triggerImpact(x, y, product, intensity = 1) {
+        const baseCount = lowPerf ? 5 : (8 + Math.random() * 4);
+        const sparkCount = Math.round(baseCount * intensity);
+        const mainColor = phase === 'done' ? successRgb : accentRgb;
+        const altColor = phase === 'done' ? [110, 231, 183] : secondRgb;
+        rings.push({
+            x,
+            y,
+            r: 2,
+            maxR: 22 + 16 * intensity,
+            life: 0,
+            duration: 0.45 + 0.12 * intensity,
+            width: 1.8 * intensity,
+            color: mainColor
+        });
+        if (!lowPerf && intensity >= 1.15) {
+            rings.push({
+                x,
+                y,
+                r: 0,
+                maxR: 34 * intensity,
+                life: 0,
+                duration: 0.65,
+                width: 1.1,
+                color: altColor
+            });
+        }
+        for (let i = 0; i < sparkCount; i++) {
+            const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.45;
+            const speed = (42 + Math.random() * 68) * intensity;
+            const isSym = i % 3 === 0;
+            sparks.push({
+                x,
+                y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 0,
+                duration: 0.36 + Math.random() * 0.32,
+                size: isSym ? 9 + Math.random() * 3 : 1.5 + Math.random() * 1.6,
+                sym: isSym ? POW_AMBIENT_SYMBOLS[(Math.floor(Math.random() * POW_AMBIENT_SYMBOLS.length))] : '',
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 6,
+                color: i % 2 === 0 ? mainColor : altColor
+            });
+        }
+        if (product) {
+            pops.push({
+                x,
+                y,
+                text: product,
+                life: 0,
+                duration: 0.85,
+                color: isDark ? [255, 255, 255] : mainColor
+            });
+        }
+    }
+
+    function triggerDoneBurst() {
+        resize();
+        refreshPalette();
+        const vc = visualCenter;
+        rings.push(
+            { x: vc.x, y: vc.y, r: 10, maxR: 54, life: 0, duration: 0.68, width: 2.2, color: successRgb },
+            { x: vc.x, y: vc.y, r: 6, maxR: 92, life: 0, duration: 0.92, width: 1.3, color: [52, 211, 153] }
+        );
+        if (!lowPerf) {
+            rings.push({ x: vc.x, y: vc.y, r: 4, maxR: 138, life: 0, duration: 1.12, width: 0.9, color: [167, 243, 208] });
+        }
+        const burstCount = lowPerf ? 12 : 22;
+        for (let i = 0; i < burstCount; i++) {
+            const angle = (Math.PI * 2 * i) / burstCount + (Math.random() - 0.5) * 0.3;
+            const speed = 55 + Math.random() * 115;
+            const isSym = i % 2 === 0;
+            sparks.push({
+                x: vc.x,
+                y: vc.y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life: 0,
+                duration: 0.55 + Math.random() * 0.45,
+                size: isSym ? 11 + Math.random() * 4 : 1.8 + Math.random() * 1.8,
+                sym: isSym ? POW_AMBIENT_SYMBOLS[i % POW_AMBIENT_SYMBOLS.length] : '',
+                rot: (Math.random() - 0.5) * 0.8,
+                vRot: (Math.random() - 0.5) * 4.5,
+                color: i % 3 === 0 ? [110, 231, 183] : successRgb
+            });
+        }
+        pops.push({
+            x: vc.x + 56,
+            y: Math.max(20, vc.y - 4),
+            text: 'Q.E.D.',
+            life: 0,
+            duration: 1.15,
+            color: isDark ? [127, 216, 162] : [27, 122, 67]
+        });
+        doneElapsed = 0;
+        startLoop();
+    }
+
+    function easeInCubic(t) {
+        return t * t * t;
+    }
+
+    function step(dt) {
+        const isWorking = phase === 'working';
+        const isVerifying = phase === 'verifying';
+        const isCaptcha = phase === 'captcha';
+        const isDone = phase === 'done';
+
+        if (isWorking) {
+            const penalty = powEl.classList.contains('pow-penalty');
+            const interval = lowPerf ? (penalty ? 0.52 : 0.7) : (penalty ? 0.34 : 0.48);
+            const maxPairs = lowPerf ? 2 : 4;
+            spawnTimer += dt;
+            if (spawnTimer >= interval && colliders.length < maxPairs) {
+                spawnTimer = 0;
+                spawnColliderPair();
+            }
+        } else if (isDone) {
+            doneElapsed += dt;
+        }
+
+        const vc = visualCenter;
+
+        // Ambient math particles
+        for (let i = 0; i < ambients.length; i++) {
+            const p = ambients[i];
+            p.phase += dt * (isWorking ? 2.4 : 1.2);
+            if (isVerifying) {
+                const dx = vc.x - p.x;
+                const dy = vc.y - p.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                // Spiral inward toward shield ring
+                p.vx += ((dx / dist) * 260 - (dy / dist) * 140) * dt;
+                p.vy += ((dy / dist) * 260 + (dx / dist) * 140) * dt;
+                p.vx *= 0.92;
+                p.vy *= 0.92;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (dist < 16) {
+                    const ang = Math.random() * Math.PI * 2;
+                    p.x = vc.x + Math.cos(ang) * (width * 0.65);
+                    p.y = vc.y + Math.sin(ang) * Math.min(height * 0.8, 48);
+                    p.vx = 0;
+                    p.vy = 0;
+                    rings.push({ x: vc.x, y: vc.y, r: 16, maxR: 28, life: 0, duration: 0.28, width: 1.2, color: accentRgb });
+                }
+            } else if (isCaptcha) {
+                p.orbitAngle += dt * (0.42 + (i % 3) * 0.1);
+                const cx = width * 0.72;
+                const cy = height * 0.5;
+                const tx = cx + Math.cos(p.orbitAngle) * p.orbitRadiusX;
+                const ty = cy + Math.sin(p.orbitAngle) * p.orbitRadiusY;
+                p.x += (tx - p.x) * Math.min(1, dt * 4);
+                p.y += (ty - p.y) * Math.min(1, dt * 4);
+            } else {
+                const speedMult = isWorking ? 1.55 : (hovered ? 1.35 : 0.75);
+                if (hovered && phase === 'idle') {
+                    const dx = mouseX - p.x;
+                    const dy = mouseY - p.y;
+                    const d = Math.hypot(dx, dy);
+                    if (d > 8 && d < 120) {
+                        p.vx += (dx / d) * 24 * dt;
+                        p.vy += (dy / d) * 24 * dt;
+                    }
+                }
+                p.x += p.vx * dt * speedMult;
+                p.y += p.vy * dt * speedMult;
+                if (p.x < -16) p.x = width + 14;
+                if (p.x > width + 16) p.x = -14;
+                if (p.y < -12) p.y = height + 10;
+                if (p.y > height + 12) p.y = -10;
+                p.vx *= 0.996;
+                p.vy *= 0.996;
+                if (Math.hypot(p.vx, p.vy) < 8) {
+                    p.vx += (Math.random() - 0.5) * 6;
+                    p.vy += (Math.random() - 0.5) * 4;
+                }
+            }
+        }
+
+        // Collider pairs
+        for (let i = colliders.length - 1; i >= 0; i--) {
+            const c = colliders[i];
+            c.t += dt / c.duration;
+            const p = Math.min(1, c.t);
+            const ep = easeInCubic(p * 0.6) + (p * 0.4);
+            const eased = Math.min(1, ep * 0.85 + p * 0.15);
+            const curve = Math.sin(p * Math.PI) * c.arc;
+            const lx = c.sxL + (c.tx - c.sxL) * eased;
+            const ly = c.syL + (c.ty - c.syL) * eased + curve;
+            const rx = c.sxR + (c.tx - c.sxR) * eased;
+            const ry = c.syR + (c.ty - c.syR) * eased - curve;
+            c.trailL.push({ x: lx, y: ly });
+            c.trailR.push({ x: rx, y: ry });
+            const maxTrail = lowPerf ? 5 : 8;
+            if (c.trailL.length > maxTrail) c.trailL.shift();
+            if (c.trailR.length > maxTrail) c.trailR.shift();
+            if (c.t >= 1) {
+                if (!c.collided) {
+                    c.collided = true;
+                    const energy = powEl.classList.contains('pow-penalty') ? 1.25 : 1;
+                    triggerImpact(c.tx, c.ty, c.product, energy);
+                }
+                colliders.splice(i, 1);
+            }
+        }
+
+        // Rings
+        for (let i = rings.length - 1; i >= 0; i--) {
+            const r = rings[i];
+            r.life += dt;
+            const k = Math.min(1, r.life / r.duration);
+            r.r = r.maxR * (1 - Math.pow(1 - k, 3));
+            if (r.life >= r.duration) rings.splice(i, 1);
+        }
+
+        // Sparks
+        for (let i = sparks.length - 1; i >= 0; i--) {
+            const s = sparks[i];
+            s.life += dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vx *= Math.pow(0.2, dt);
+            s.vy *= Math.pow(0.2, dt);
+            s.rot += s.vRot * dt;
+            if (s.life >= s.duration) sparks.splice(i, 1);
+        }
+
+        // Formula pops
+        for (let i = pops.length - 1; i >= 0; i--) {
+            const f = pops[i];
+            f.life += dt;
+            f.y -= 18 * dt;
+            if (f.life >= f.duration) pops.splice(i, 1);
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+        const alphaBase = isDark ? 1.12 : 0.92;
+
+        // Ambient field lines (skip squared dist > maxDistSq to avoid Math.hypot)
+        const maxDist = lowPerf ? 58 : 72;
+        const maxDistSq = maxDist * maxDist;
+        ctx.lineWidth = 0.7;
+        for (let i = 0; i < ambients.length; i++) {
+            const a = ambients[i];
+            for (let j = i + 1; j < ambients.length; j++) {
+                const b = ambients[j];
+                const dx = a.x - b.x;
+                const dy = a.y - b.y;
+                const dSq = dx * dx + dy * dy;
+                if (dSq < maxDistSq) {
+                    const ratio = 1 - Math.sqrt(dSq) / maxDist;
+                    const lineA = ratio * (phase === 'working' ? 0.14 : (hovered ? 0.16 : 0.08)) * alphaBase;
+                    ctx.strokeStyle = rgba(accentRgb, Math.min(0.26, lineA));
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // Ambient math symbols
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        let lastFont = '';
+        for (let i = 0; i < ambients.length; i++) {
+            const p = ambients[i];
+            const twinkle = 0.72 + 0.28 * Math.sin(p.phase);
+            const boost = phase === 'working' ? 1.25 : (phase === 'verifying' ? 1.55 : (hovered ? 1.35 : 0.9));
+            const a = Math.min(0.55, p.alpha * twinkle * boost * alphaBase);
+            if (p.font !== lastFont) {
+                ctx.font = p.font;
+                lastFont = p.font;
+            }
+            ctx.fillStyle = rgba(i % 3 === 0 ? secondRgb : accentRgb, a);
+            ctx.fillText(p.sym, p.x, p.y);
+        }
+
+        // Collider trails + symbols
+        if (colliders.length > 0) {
+            ctx.lineCap = 'round';
+            for (let i = 0; i < colliders.length; i++) {
+                const c = colliders[i];
+                const drawTrail = (trail, col) => {
+                    for (let k = 1; k < trail.length; k++) {
+                        const ratio = k / trail.length;
+                        ctx.strokeStyle = rgba(col, ratio * 0.58 * alphaBase);
+                        ctx.lineWidth = ratio * 2.2;
+                        ctx.beginPath();
+                        ctx.moveTo(trail[k - 1].x, trail[k - 1].y);
+                        ctx.lineTo(trail[k].x, trail[k].y);
+                        ctx.stroke();
+                    }
+                };
+                drawTrail(c.trailL, c.colorL);
+                drawTrail(c.trailR, c.colorR);
+                const lPos = c.trailL[c.trailL.length - 1];
+                const rPos = c.trailR[c.trailR.length - 1];
+                ctx.font = POW_MATH_FONT_COLLIDER;
+                if (!lowPerf) {
+                    ctx.shadowBlur = 5;
+                }
+                if (lPos) {
+                    if (!lowPerf) ctx.shadowColor = rgba(c.colorL, 0.55);
+                    else {
+                        ctx.fillStyle = rgba(c.colorL, 0.2);
+                        ctx.beginPath();
+                        ctx.arc(lPos.x, lPos.y, 9, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = rgba(c.colorL, Math.min(0.95, 0.85 * alphaBase));
+                    ctx.fillText(c.leftSym, lPos.x, lPos.y);
+                }
+                if (rPos) {
+                    if (!lowPerf) ctx.shadowColor = rgba(c.colorR, 0.55);
+                    else {
+                        ctx.fillStyle = rgba(c.colorR, 0.2);
+                        ctx.beginPath();
+                        ctx.arc(rPos.x, rPos.y, 9, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = rgba(c.colorR, Math.min(0.95, 0.85 * alphaBase));
+                    ctx.fillText(c.rightSym, rPos.x, rPos.y);
+                }
+                if (!lowPerf) ctx.shadowBlur = 0;
+            }
+        }
+
+        // Shockwave rings
+        for (let i = 0; i < rings.length; i++) {
+            const r = rings[i];
+            const k = r.life / r.duration;
+            ctx.strokeStyle = rgba(r.color, (1 - k) * 0.65);
+            ctx.lineWidth = Math.max(0.5, r.width * (1 - k * 0.6));
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Sparks
+        if (sparks.length > 0) {
+            ctx.font = POW_MATH_FONT_SPARK;
+            for (let i = 0; i < sparks.length; i++) {
+                const s = sparks[i];
+                const k = s.life / s.duration;
+                const a = Math.max(0, (1 - k) * (isDark ? 0.92 : 0.78));
+                if (s.sym) {
+                    if (lowPerf) {
+                        ctx.fillStyle = rgba(s.color, a);
+                        ctx.fillText(s.sym, s.x, s.y);
+                    } else {
+                        ctx.save();
+                        ctx.translate(s.x, s.y);
+                        ctx.rotate(s.rot);
+                        ctx.fillStyle = rgba(s.color, a);
+                        ctx.fillText(s.sym, 0, 0);
+                        ctx.restore();
+                    }
+                } else {
+                    ctx.fillStyle = rgba(s.color, a);
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.size * (1 - k * 0.5), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // Formula impact pops
+        if (pops.length > 0) {
+            ctx.font = POW_MATH_FONT_POP;
+            if (!lowPerf) ctx.shadowBlur = 6;
+            for (let i = 0; i < pops.length; i++) {
+                const f = pops[i];
+                const k = f.life / f.duration;
+                const a = k < 0.2 ? k / 0.2 : Math.max(0, 1 - (k - 0.2) / 0.8);
+                const scale = k < 0.2 ? 0.75 + (k / 0.2) * 0.35 : 1.1;
+                if (!lowPerf) ctx.shadowColor = rgba(accentRgb, 0.45 * a);
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.scale(scale, scale);
+                ctx.fillStyle = rgba(f.color, a * (isDark ? 0.9 : 0.78));
+                ctx.fillText(f.text, 0, 0);
+                ctx.restore();
+            }
+            if (!lowPerf) ctx.shadowBlur = 0;
+        }
+    }
+
+    function shouldKeepRunning() {
+        if (!powEl.isConnected || document.hidden) return false;
+        if (phase === 'working' || phase === 'verifying' || phase === 'captcha') return true;
+        if (colliders.length || rings.length || sparks.length || pops.length) return true;
+        if (phase === 'done') return doneElapsed < 1.35;
+        return hovered;
+    }
+
+    function loop(ts) {
+        rafId = 0;
+        if (!powEl.isConnected || document.hidden) return;
+        const rawDelta = lastTime ? ts - lastTime : 16;
+        if (!lowPerf && lastTime && rawDelta > 42) {
+            slowFrames++;
+            if (slowFrames >= 6) {
+                lowPerf = true;
+                resize(true);
+            }
+        } else if (rawDelta < 28) {
+            slowFrames = Math.max(0, slowFrames - 1);
+        }
+        // Soft ~30fps cap on weak/mobile devices to save CPU & battery
+        if (lowPerf && lastDrawTime && ts - lastDrawTime < 30) {
+            if (shouldKeepRunning()) {
+                rafId = requestAnimationFrame(loop);
+            }
+            return;
+        }
+        lastDrawTime = ts;
+        const dt = lastTime ? Math.min(0.05, Math.max(0.001, rawDelta / 1000)) : 0.016;
+        lastTime = ts;
+        step(dt);
+        draw();
+        if (shouldKeepRunning()) {
+            rafId = requestAnimationFrame(loop);
+        } else {
+            lastTime = 0;
+            lastDrawTime = 0;
+            if (phase === 'idle') draw();
+        }
+    }
+
+    function startLoop() {
+        if (rafId || !powEl.isConnected || document.hidden) return;
+        if (!shouldKeepRunning()) return;
+        lastTime = 0;
+        rafId = requestAnimationFrame(loop);
+    }
+
+    powEl.addEventListener('pointerenter', () => {
+        if (phase !== 'idle') return;
+        hovered = true;
+        resize();
+        refreshPalette();
+        startLoop();
+    });
+    powEl.addEventListener('pointermove', (e) => {
+        const r = powEl.getBoundingClientRect();
+        mouseX = e.clientX - r.left;
+        mouseY = e.clientY - r.top;
+    });
+    powEl.addEventListener('pointerleave', () => {
+        hovered = false;
+    });
+
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+            if (!powEl.isConnected) { ro.disconnect(); return; }
+            resize();
+            draw();
+        });
+        ro.observe(powEl);
+    }
+
+    const onVisibilityChange = () => {
+        if (!powEl.isConnected) {
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            return;
+        }
+        if (!document.hidden && shouldKeepRunning()) {
+            startLoop();
+        }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    resize();
+    refreshPalette();
+    draw();
+
+    return {
+        setState(nextPhase) {
+            const mapped = (nextPhase === 'benchmark' || nextPhase === 'benchmark_done' || nextPhase === 'fetching' || nextPhase === 'solving' || nextPhase === 'computing')
+                ? 'working'
+                : nextPhase;
+            const changed = mapped !== phase;
+            phase = mapped;
+            resize();
+            refreshPalette();
+            if (changed && phase === 'working') {
+                spawnTimer = 0;
+                spawnColliderPair();
+            }
+            if (phase === 'working' || phase === 'verifying' || phase === 'captcha') {
+                startLoop();
+            } else if (phase === 'done') {
+                hovered = false;
+            } else if (phase === 'idle') {
+                draw();
+            }
+        },
+        pulse() {
+            const now = performance.now();
+            const minGap = lowPerf ? 260 : 110;
+            const maxPairs = lowPerf ? 2 : 5;
+            if (phase !== 'working' || now - lastPulseAt < minGap) return;
+            lastPulseAt = now;
+            if (colliders.length < maxPairs) {
+                spawnColliderPair();
+            }
+            startLoop();
+        },
+        burstDone() {
+            phase = 'done';
+            triggerDoneBurst();
+        },
+        reset() {
+            phase = 'idle';
+            spawnTimer = 0;
+            doneElapsed = 0;
+            colliders.length = 0;
+            rings.length = 0;
+            sparks.length = 0;
+            pops.length = 0;
+            refreshPalette();
+            initAmbients();
+            draw();
+        }
+    };
+}
+
+const POW_SIG_SCRAMBLE_CHARS = ['∫', '∑', '∂', 'π', '∞', 'Δ', '∇', 'λ', '0', '1', 'x', 'f', '≠', 'e'];
+
+function createPowSignature(powEl) {
+    const noop = { sync() {}, playDone() {}, reset() {} };
+    if (!powEl) return noop;
+    const reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let sig = powEl.querySelector('.pow-signature');
+    if (!sig) {
+        sig = document.createElement('div');
+        sig.className = 'pow-signature';
+        sig.setAttribute('aria-hidden', 'true');
+        sig.innerHTML =
+            '<div class="pow-sig-prefix">powered by</div>' +
+            '<div class="pow-sig-brand"></div>' +
+            '<svg class="pow-sig-underline" viewBox="0 0 120 12" preserveAspectRatio="none"><path d="M2 8 Q 36 1, 74 7 T 118 4"/></svg>';
+        powEl.appendChild(sig);
+    }
+    const prefixEl = sig.querySelector('.pow-sig-prefix');
+    const brandEl = sig.querySelector('.pow-sig-brand');
+    const underlineEl = sig.querySelector('.pow-sig-underline');
+
+    let currentText = '';
+    let decodeTimer = 0;
+    let lineTimer = 0;
+
+    function stopTimers() {
+        if (decodeTimer) {
+            clearInterval(decodeTimer);
+            decodeTimer = 0;
+        }
+        if (lineTimer) {
+            clearTimeout(lineTimer);
+            lineTimer = 0;
+        }
+    }
+
+    function renderChars(text, lockAll) {
+        currentText = text;
+        brandEl.innerHTML = '';
+        for (let i = 0; i < text.length; i++) {
+            const span = document.createElement('span');
+            span.className = lockAll ? 'pow-sig-char is-locked' : 'pow-sig-char';
+            span.style.setProperty('--i', String(i));
+            span.textContent = text[i];
+            brandEl.appendChild(span);
+        }
+    }
+
+    function sync(phase, isPenalty) {
+        const showPenalty = !!isPenalty && phase !== 'done';
+        const targetPrefix = showPenalty ? 'difficulty penalty' : 'powered by';
+        const targetBrand = showPenalty ? 'PENALTY' : 'zygame1314';
+        if (prefixEl.textContent !== targetPrefix) {
+            prefixEl.textContent = targetPrefix;
+        }
+        sig.classList.toggle('is-penalty', showPenalty);
+        sig.classList.toggle('is-done', phase === 'done');
+        sig.classList.toggle('is-working', phase === 'working' || phase === 'verifying');
+        if (targetBrand !== currentText) {
+            stopTimers();
+            underlineEl.classList.remove('is-drawn');
+            renderChars(targetBrand, false);
+            if (showPenalty && !reduced) {
+                sig.classList.remove('is-penalty-pop');
+                void sig.offsetWidth;
+                sig.classList.add('is-penalty-pop');
+            }
+        }
+        if (!showPenalty) {
+            sig.classList.remove('is-penalty-pop');
+        }
+    }
+
+    function playDone() {
+        stopTimers();
+        const target = 'zygame1314';
+        prefixEl.textContent = 'powered by';
+        sig.classList.remove('is-penalty', 'is-penalty-pop', 'is-working', 'is-decoding');
+        sig.classList.add('is-done');
+        underlineEl.classList.remove('is-drawn');
+        renderChars(target, false);
+        if (reduced) {
+            const chars = brandEl.querySelectorAll('.pow-sig-char');
+            chars.forEach(c => c.classList.add('is-locked'));
+            underlineEl.classList.add('is-drawn');
+            return;
+        }
+        const chars = Array.from(brandEl.querySelectorAll('.pow-sig-char'));
+        sig.classList.add('is-decoding');
+        const start = performance.now();
+        const stepMs = 58;
+        const leadMs = 120;
+        const totalMs = leadMs + target.length * stepMs + 80;
+        const locked = new Array(target.length).fill(false);
+
+        const tick = () => {
+            if (!powEl.isConnected) {
+                stopTimers();
+                return;
+            }
+            const elapsed = performance.now() - start;
+            let allDone = true;
+            for (let i = 0; i < chars.length; i++) {
+                if (locked[i]) continue;
+                const lockAt = leadMs + i * stepMs;
+                if (elapsed >= lockAt) {
+                    locked[i] = true;
+                    chars[i].textContent = target[i];
+                    chars[i].classList.remove('is-scrambling');
+                    chars[i].classList.add('is-locked');
+                } else {
+                    allDone = false;
+                    const rnd = POW_SIG_SCRAMBLE_CHARS[Math.floor(Math.random() * POW_SIG_SCRAMBLE_CHARS.length)];
+                    chars[i].textContent = rnd;
+                    chars[i].classList.add('is-scrambling');
+                }
+            }
+            if (allDone || elapsed >= totalMs) {
+                stopTimers();
+                sig.classList.remove('is-decoding');
+                for (let i = 0; i < chars.length; i++) {
+                    chars[i].textContent = target[i];
+                    chars[i].classList.remove('is-scrambling');
+                    chars[i].classList.add('is-locked');
+                }
+                lineTimer = setTimeout(() => {
+                    if (powEl.isConnected && sig.classList.contains('is-done')) {
+                        underlineEl.classList.add('is-drawn');
+                    }
+                }, 40);
+            }
+        };
+
+        tick();
+        decodeTimer = setInterval(tick, detectLowPerfDevice() ? 70 : 42);
+    }
+
+    function reset(isPenalty) {
+        stopTimers();
+        sig.classList.remove('is-done', 'is-working', 'is-decoding', 'is-penalty-pop');
+        underlineEl.classList.remove('is-drawn');
+        const showPenalty = !!isPenalty;
+        prefixEl.textContent = showPenalty ? 'difficulty penalty' : 'powered by';
+        sig.classList.toggle('is-penalty', showPenalty);
+        renderChars(showPenalty ? 'PENALTY' : 'zygame1314', false);
+    }
+
+    renderChars('zygame1314', false);
+    return { sync, playDone, reset };
+}
+
+function ensurePowDecorations(powEl) {
+    if (!powEl) return;
+    if (!powEl._powFX) {
+        powEl._powFX = createPowColliderFX(powEl);
+    }
+    if (!powEl._powSig) {
+        powEl._powSig = createPowSignature(powEl);
+    }
+    if (!powEl.querySelector('.pow-sheen')) {
+        const sheen = document.createElement('span');
+        sheen.className = 'pow-sheen';
+        sheen.setAttribute('aria-hidden', 'true');
+        powEl.appendChild(sheen);
+    }
+    if (!powEl.querySelector('.pow-card-bar')) {
+        const bar = document.createElement('span');
+        bar.className = 'pow-card-bar';
+        bar.setAttribute('aria-hidden', 'true');
+        bar.innerHTML = '<i></i>';
+        powEl.appendChild(bar);
+    }
+    const visual = powEl.querySelector('.pow-visual');
+    if (visual) {
+        if (!visual.querySelector('.pow-orbit')) {
+            const orbit = document.createElement('span');
+            orbit.className = 'pow-orbit';
+            orbit.setAttribute('aria-hidden', 'true');
+            visual.insertBefore(orbit, visual.firstChild);
+        }
+        if (!visual.querySelector('.pow-ripple')) {
+            const ripple = document.createElement('span');
+            ripple.className = 'pow-ripple';
+            ripple.setAttribute('aria-hidden', 'true');
+            visual.insertBefore(ripple, visual.firstChild);
+        }
+    }
+}
+
 function updatePowUI(powEl, progress) {
     if (!powEl) return;
+    ensurePowDecorations(powEl);
     const ring = powEl.querySelector('.pow-ring-progress');
     const nonceEl = powEl.querySelector('.pow-nonce');
     const hashEl = powEl.querySelector('.pow-hash-value') || powEl.querySelector('.pow-hash');
@@ -708,13 +1683,36 @@ function updatePowUI(powEl, progress) {
     const phase = progress.phase || 'computing';
     const step = progress.step || 0;
     const hash = progress.hash || '';
+    const wasDone = powEl.classList.contains('pow-done');
 
     if (progress.penalty) applyPowPenalty(powEl, progress.penalty);
     if (progress.powBits) markPowPenaltyKnown(powEl, progress.powBits);
 
     powEl.classList.toggle('pow-idle', phase === 'idle');
     powEl.classList.toggle('pow-done', phase === 'done');
+    powEl.classList.toggle('pow-captcha', phase === 'captcha');
+    powEl.classList.toggle('pow-verifying', phase === 'verifying');
     powEl.classList.toggle('pow-working', phase === 'benchmark' || phase === 'benchmark_done' || phase === 'fetching' || phase === 'solving' || phase === 'computing');
+
+    if (phase === 'done' && !wasDone) {
+        const ripple = powEl.querySelector('.pow-ripple');
+        if (ripple) {
+            ripple.classList.remove('is-active');
+            void ripple.offsetWidth;
+            ripple.classList.add('is-active');
+        }
+        const sheen = powEl.querySelector('.pow-sheen');
+        if (sheen) {
+            sheen.classList.remove('is-done-sweep');
+            void sheen.offsetWidth;
+            sheen.classList.add('is-done-sweep');
+        }
+    } else if (phase === 'idle') {
+        const ripple = powEl.querySelector('.pow-ripple');
+        if (ripple) ripple.classList.remove('is-active');
+        const sheen = powEl.querySelector('.pow-sheen');
+        if (sheen) sheen.classList.remove('is-done-sweep');
+    }
 
     if (rankEl && progress.hashRate) {
         const rank = getDeviceRank(progress.hashRate);
@@ -722,15 +1720,44 @@ function updatePowUI(powEl, progress) {
         rankEl.style.display = '';
     }
 
+    let pct = 0;
+    if (phase === 'benchmark' || phase === 'benchmark_done') pct = 6;
+    else if (phase === 'fetching') pct = 12;
+    else if (phase === 'solving') pct = 25;
+    else if (phase === 'computing' && progress.totalSteps) pct = 25 + Math.min(step / progress.totalSteps, 1) * 70;
+    else if (phase === 'captcha') pct = 95;
+    else if (phase === 'verifying') pct = 96;
+    else if (phase === 'done') pct = 100;
+    powEl.style.setProperty('--pow-pct', `${pct}%`);
+
+    if (powEl._powFX) {
+        powEl._powFX.setState(phase);
+        if (phase === 'computing') {
+            powEl._powFX.pulse();
+        } else if (phase === 'done' && !wasDone) {
+            powEl._powFX.burstDone();
+        } else if (phase === 'idle') {
+            powEl._powFX.reset();
+        }
+    }
+    if (powEl._powSig) {
+        const isPenalty = powEl.classList.contains('pow-penalty');
+        if (phase === 'done' && !wasDone) {
+            powEl._powSig.playDone();
+        } else if (phase === 'idle') {
+            powEl._powSig.reset(isPenalty);
+        } else {
+            powEl._powSig.sync(
+                (phase === 'benchmark' || phase === 'benchmark_done' || phase === 'fetching' || phase === 'solving' || phase === 'computing')
+                    ? 'working'
+                    : phase,
+                isPenalty
+            );
+        }
+    }
+
     if (ring) {
         const circumference = 2 * Math.PI * 18;
-        let pct = 0;
-        if (phase === 'benchmark' || phase === 'benchmark_done') pct = 5;
-        else if (phase === 'fetching') pct = 10;
-        else if (phase === 'solving') pct = 25;
-        else if (phase === 'computing' && progress.totalSteps) pct = 25 + Math.min(step / progress.totalSteps, 1) * 70;
-        else if (phase === 'captcha') pct = 95;
-        else if (phase === 'done') pct = 100;
         if (phase === 'idle') {
             ring.style.transition = 'none';
             ring.style.strokeDasharray = String(circumference);
@@ -746,7 +1773,7 @@ function updatePowUI(powEl, progress) {
     if (nonceEl) nonceEl.textContent = step.toLocaleString();
     if (hashEl) hashEl.textContent = hash || '--------';
     if (labelEl) {
-        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请计算算式结果', done: '验证完成' };
+        const labels = { idle: '点击完成人机验证', benchmark: '正在评估设备性能...', benchmark_done: '正在评估设备性能...', fetching: '正在获取挑战...', solving: '正在计算人机验证...', computing: '正在计算...', captcha: '请计算算式结果', verifying: '正在完成校验...', done: '验证完成' };
         let label = labels[phase] || '正在计算...';
         if (phase === 'idle' && powEl.classList.contains('pow-penalty')) label = '难度已提升，点击继续验证';
         labelEl.textContent = label;
@@ -763,6 +1790,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
     let escalateBits = 0;
     let envFallback = false;
     let action = riskAction || '';
+    ensurePowDecorations(powEl);
     powEl.classList.add('pow-idle');
     powEl.style.cursor = 'pointer';
 
@@ -798,11 +1826,17 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         const box = document.createElement('div');
         box.className = 'pow-svg-captcha-box';
         box.innerHTML = `
-            <div class="pow-svg-captcha-tip"><i class="fas fa-shield-alt"></i><span>当前环境需二次校验 · 请计算算式结果</span></div>
+            <div class="pow-svg-captcha-tip">
+                <span class="pow-svg-captcha-badge"><i class="fas fa-shield-halved"></i> 二次校验</span>
+                <span>请计算下方算式结果以继续</span>
+            </div>
             <div class="pow-svg-captcha-row">
                 <div class="pow-svg-captcha-img">${svgHtml}</div>
-                <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="计算结果">
-                <button type="button" class="pow-svg-captcha-btn">确认</button>
+                <input type="text" inputmode="numeric" class="pow-svg-captcha-input" maxlength="6" autocomplete="off" placeholder="结果">
+                <button type="button" class="pow-svg-captcha-btn">
+                    <span>确认</span>
+                    <i class="fas fa-arrow-right"></i>
+                </button>
             </div>`;
         powEl.insertAdjacentElement('afterend', box);
         requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('is-open')));
@@ -810,11 +1844,12 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         const btn = box.querySelector('.pow-svg-captcha-btn');
         const submit = () => {
             const v = (input.value || '').trim();
-            if (!v) { input.focus(); return; }
+            if (!v) { triggerCaptchaInvalid(input); return; }
             box.classList.remove('is-open');
             setTimeout(() => box.remove(), 220);
             resolve(v);
         };
+        input.oninput = () => input.classList.remove('is-invalid');
         btn.onclick = (e) => { e.stopPropagation(); submit(); };
         input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); } };
         setTimeout(() => input.focus(), 140);
@@ -835,7 +1870,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
                 { envFallback, promptCaptcha: promptInlineCaptcha }
             );
             solved = true;
-            setTimeout(() => { if (onSolved) onSolved(result); }, 600);
+            if (onSolved) onSolved(result);
         } catch (e) {
             clearInlineCaptcha();
             solving = false;
@@ -857,7 +1892,7 @@ function initPowCard(powEl, onSolved, riskAction, getBindFields) {
         setEscalateBits: (b) => { escalateBits = clampPowEscalateBits(b); syncEscalatePenalty(); },
         setMinBits: (b) => { escalateBits = Math.max(escalateBits, clampPowEscalateBits(b)); syncEscalatePenalty(); },
         setEnvFallback: (v) => { envFallback = !!v; },
-        reset: () => { clearInlineCaptcha(); solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
+        reset: () => { clearInlineCaptcha(); solved = false; solving = false; result = null; clearPowPenaltyUI(powEl); powEl.classList.add('pow-idle'); powEl.classList.remove('pow-done', 'pow-working', 'pow-captcha', 'pow-verifying'); powEl.style.cursor = 'pointer'; updatePowUI(powEl, { phase: 'idle', step: 0, hash: '' }); const rankEl = powEl.querySelector('.pow-rank'); if (rankEl) { rankEl.style.display = 'none'; rankEl.innerHTML = ''; } },
         meetsRequired: () => solved && !!result && result.powBits >= escalateBits,
         requiredBits: () => escalateBits,
         el: powEl

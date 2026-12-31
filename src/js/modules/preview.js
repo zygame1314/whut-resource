@@ -102,6 +102,93 @@ function hidePreviewLoader(previewLoader, sessionId, immediate = false) {
     }, 260);
 }
 
+async function parsePreviewErrorResponse(response, fallbackMsg) {
+    let rawText = '';
+    try {
+        rawText = await response.text();
+    } catch (_) { }
+    if (rawText) {
+        try {
+            const errData = JSON.parse(rawText);
+            if (errData && errData.error) {
+                return errData.error;
+            }
+        } catch (_) { }
+    }
+    return response.status ? `${fallbackMsg} (HTTP ${response.status})` : fallbackMsg;
+}
+
+function getMediaErrorReason(mediaEl, label) {
+    const code = mediaEl && mediaEl.error ? mediaEl.error.code : 0;
+    switch (code) {
+        case 1:
+            return `${label}加载已中断`;
+        case 2:
+            return `网络错误，${label}下载中断`;
+        case 3:
+            return `${label}解码失败，文件可能已损坏或编码不受当前浏览器支持`;
+        case 4:
+            return `浏览器不支持此${label}格式，或资源地址不可访问`;
+        default:
+            return `${label}加载失败，请稍后重试或直接下载查看`;
+    }
+}
+
+function clearPreviewErrorState() {
+    if (!previewModal) return;
+    const existingError = previewModal.querySelector('.preview-error-state');
+    if (existingError) {
+        existingError.remove();
+    }
+}
+
+function showPreviewErrorState(title, reason, options = {}) {
+    if (!previewIframe || !previewIframe.parentElement) return;
+    clearPreviewErrorState();
+    previewIframe.style.display = 'none';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'preview-error-state';
+    const card = document.createElement('div');
+    card.className = 'preview-error-card';
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'preview-error-icon';
+    iconWrap.innerHTML = '<i class="fas fa-exclamation-triangle"></i>';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'preview-error-title';
+    titleEl.textContent = title || '预览失败';
+    const reasonEl = document.createElement('div');
+    reasonEl.className = 'preview-error-reason';
+    reasonEl.textContent = reason || '发生未知错误，请稍后重试';
+    card.appendChild(iconWrap);
+    card.appendChild(titleEl);
+    card.appendChild(reasonEl);
+    const actions = document.createElement('div');
+    actions.className = 'preview-error-actions';
+    if (options.openUrl) {
+        try {
+            const parsed = new URL(options.openUrl, window.location.origin);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                const openLink = document.createElement('a');
+                openLink.className = 'preview-error-btn preview-error-btn-primary';
+                openLink.href = parsed.toString();
+                openLink.target = '_blank';
+                openLink.rel = 'noopener noreferrer';
+                openLink.innerHTML = '<i class="fas fa-external-link-alt"></i><span>直接打开</span>';
+                actions.appendChild(openLink);
+            }
+        } catch (_) { }
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'preview-error-btn';
+    closeBtn.innerHTML = '<i class="fas fa-times"></i><span>关闭</span>';
+    closeBtn.addEventListener('click', closePreviewModal);
+    actions.appendChild(closeBtn);
+    card.appendChild(actions);
+    wrapper.appendChild(card);
+    previewIframe.parentElement.appendChild(wrapper);
+}
+
 function closePreviewModal() {
     if (!previewModal) return;
     previewModal._previewSession = (previewModal._previewSession || 0) + 1;
@@ -159,6 +246,7 @@ function closePreviewModal() {
         if (typeof existingPdfWrapper._cleanup === 'function') existingPdfWrapper._cleanup();
         existingPdfWrapper.remove();
     }
+    clearPreviewErrorState();
 }
 window.closePreviewModal = closePreviewModal;
 
@@ -242,6 +330,7 @@ async function previewFile(fileKey, fileName, fileSize) {
         if (typeof existingPdfWrapper._cleanup === 'function') existingPdfWrapper._cleanup();
         existingPdfWrapper.remove();
     }
+    clearPreviewErrorState();
     previewIframe.removeAttribute('srcdoc');
     try {
         const isImagePreview = imageExtensions.includes(extension);
@@ -274,10 +363,18 @@ async function previewFile(fileKey, fileName, fileSize) {
                 }
             });
             if (sessionId !== previewModal._previewSession) return;
-            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(await parsePreviewErrorResponse(response, '无法获取文件预览链接'));
+            }
+            let data;
+            try {
+                data = await response.json();
+            } catch (_) {
+                throw new Error('服务器返回了无效的预览响应');
+            }
             if (sessionId !== previewModal._previewSession) return;
-            if (!response.ok || !data.success) {
-                throw new Error(data.error || '无法获取文件预览链接');
+            if (!data || !data.success) {
+                throw new Error((data && data.error) || '无法获取文件预览链接');
             }
             if (data.quota_deducted && typeof updateQuotaDisplay === 'function') {
                 updateQuotaDisplay(data.quota_used, undefined);
@@ -299,7 +396,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     setLoaderStage('正在拉取 PDF 文档流', 58);
                     const pdfResp = await fetch(previewUrl);
                     if (sessionId !== previewModal._previewSession) return;
-                    if (!pdfResp.ok) throw new Error('无法加载 PDF 文件');
+                    if (!pdfResp.ok) throw new Error(await parsePreviewErrorResponse(pdfResp, '无法加载 PDF 文件'));
                     const pdfData = await pdfResp.arrayBuffer();
                     if (renderCancelled || sessionId !== previewModal._previewSession) return;
                     setLoaderStage('正在解析文档页面结构', 76);
@@ -366,7 +463,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     console.error('pdf.js 渲染失败:', e);
                     if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
-                    showNotification('PDF 渲染失败，尝试直接打开', 'info');
+                    showNotification(`PDF 渲染失败（${(e && e.message) || '未知错误'}），尝试直接打开`, 'info');
                     previewIframe.removeAttribute('sandbox');
                     previewIframe.src = previewUrl;
                     previewIframe.style.display = 'block';
@@ -461,7 +558,10 @@ async function previewFile(fileKey, fileName, fileSize) {
                 htmlIframe.onerror = () => {
                     if (sessionId !== previewModal._previewSession) return;
                     hideLoader();
-                    showNotification('HTML 渲染失败', 'error');
+                    const reason = '浏览器无法加载此 HTML 内容，可能存在沙盒限制或内容异常';
+                    htmlPreviewWrapper.remove();
+                    showNotification(`HTML 渲染失败: ${reason}`, 'error');
+                    showPreviewErrorState('HTML 渲染失败', reason);
                 };
                 htmlPreviewWrapper.appendChild(htmlIframe);
                 previewIframe.parentElement.appendChild(htmlPreviewWrapper);
@@ -483,7 +583,7 @@ async function previewFile(fileKey, fileName, fileSize) {
                     const archiveResponse = await fetch(previewUrl);
                     if (sessionId !== previewModal._previewSession) return;
                     if (!archiveResponse.ok) {
-                        throw new Error('无法下载压缩包文件');
+                        throw new Error(await parsePreviewErrorResponse(archiveResponse, '无法下载压缩包文件'));
                     }
                     const archiveBuffer = await archiveResponse.arrayBuffer();
                     if (sessionId !== previewModal._previewSession) return;
@@ -545,7 +645,10 @@ async function previewFile(fileKey, fileName, fileSize) {
                     img.onerror = () => {
                         if (sessionId !== previewModal._previewSession) return;
                         hideLoader();
-                        showNotification('图片加载失败', 'error');
+                        const reason = '无法加载该图片，可能是格式不受支持、文件已损坏或链接已失效';
+                        imageWrapper.remove();
+                        showNotification(`图片加载失败: ${reason}`, 'error');
+                        showPreviewErrorState('图片加载失败', reason, { openUrl: previewUrl });
                     };
                     imageWrapper.appendChild(img);
                     previewContent.appendChild(imageWrapper);
@@ -574,8 +677,11 @@ async function previewFile(fileKey, fileName, fileSize) {
                         if (showVideoPlayer._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showVideoPlayer._timer);
                         hideLoader();
-                        showNotification('视频加载失败', 'error');
-                        console.error('视频加载错误:', e);
+                        const reason = getMediaErrorReason(video, '视频');
+                        videoWrapper.remove();
+                        showNotification(`视频加载失败: ${reason}`, 'error');
+                        showPreviewErrorState('视频加载失败', reason, { openUrl: previewUrl });
+                        console.error('视频加载错误:', e, video.error);
                     };
                     showVideoPlayer._timer = setTimeout(showVideoPlayer, 3000);
                     videoWrapper.appendChild(video);
@@ -621,8 +727,11 @@ async function previewFile(fileKey, fileName, fileSize) {
                         if (showAudioPlayer._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showAudioPlayer._timer);
                         hideLoader();
-                        showNotification('音频加载失败', 'error');
-                        console.error('音频加载错误:', e);
+                        const reason = getMediaErrorReason(audio, '音频');
+                        audioWrapper.remove();
+                        showNotification(`音频加载失败: ${reason}`, 'error');
+                        showPreviewErrorState('音频加载失败', reason, { openUrl: previewUrl });
+                        console.error('音频加载错误:', e, audio.error);
                     };
                     showAudioPlayer._timer = setTimeout(showAudioPlayer, 2000);
                     audioCard.appendChild(iconWrapper);
@@ -650,7 +759,11 @@ async function previewFile(fileKey, fileName, fileSize) {
                         if (showIframe._called || sessionId !== previewModal._previewSession) return;
                         clearTimeout(showIframe._timer);
                         hideLoader();
-                        showNotification('预览加载失败', 'error');
+                        const reason = isOfficePreview
+                            ? '无法连接 Office 在线预览服务或文件地址不可访问，请尝试直接打开或下载查看'
+                            : '预览视图加载失败，请稍后重试或直接下载查看';
+                        showNotification(`预览加载失败: ${reason}`, 'error');
+                        showPreviewErrorState('预览加载失败', reason, { openUrl: previewUrl });
                     };
                     if (isOfficePreview) {
                         const officeViewerUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(previewUrl)}`;
@@ -673,7 +786,7 @@ async function previewFile(fileKey, fileName, fileSize) {
     } catch (error) {
         console.error("预览文件时出错:", error);
         if (sessionId !== previewModal._previewSession) return;
-        showNotification(`预览失败: ${error.message}`, 'error');
+        showNotification(`预览失败: ${(error && error.message) || '未知错误'}`, 'error');
         hidePreviewLoader(previewLoader, sessionId, true);
         closePreviewModal();
     }
@@ -801,7 +914,7 @@ async function parseZipViaRange(url) {
 async function parseZipFallback(url) {
     await window.LazyLoader.loadJSZip();
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error('无法下载压缩包文件');
+    if (!resp.ok) throw new Error(await parsePreviewErrorResponse(resp, '无法下载压缩包文件'));
     const buf = await resp.arrayBuffer();
     const zip = await JSZip.loadAsync(buf);
     const entries = [];
